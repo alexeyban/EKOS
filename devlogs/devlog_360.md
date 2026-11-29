@@ -83,8 +83,15 @@ full functionality must work the same via Python." Phase 1 deliberately shipped 
 - `ekos mcp serve` over stdio exits at once when stdin is at end of file, so it cannot stand in
   for "a command that keeps running" in a timeout test; `--tcp 127.0.0.1:0` does.
 - `subprocess.run(timeout=)` kills the child before raising; no server was left behind.
+- **CI sets `RUST_BACKTRACE=1`, a developer's shell usually does not.** With it, `anyhow` prints
+  a stack trace after the error. An exception message made from the *end* of stderr was then 2000
+  characters of trace with the error cut off — the first push failed CI on exactly the test that
+  checks the message. The trace is now cut from the message (`_cli.failure_text`);
+  `CommandError.stderr` keeps everything. Run a subprocess test once with `RUST_BACKTRACE=1`.
 - SonarCloud's S8565 fires on any `pyproject.toml` that declares a dependency (optional ones
-  included) when no lock file sits beside it. `scripts/sonar-local.sh` does not check for it.
+  included) when no lock file sits beside it. `scripts/sonar-local.sh` now checks for it
+  (`scripts/sonar-local/pylock.py`; the system Python has no `tomllib`, so it reads table headers
+  and keys itself).
 - `ekos-bin` must be published before the docs can recommend it, and PyPI needs a trusted publisher registered for that project name first (the name was free on
   2026-11-29).
 - PyPI shows a new README only with a new version: 1.6.1's page still describes a read-only
@@ -105,4 +112,5 @@ full functionality must work the same via Python." Phase 1 deliberately shipped 
 | `.github/workflows/wheels.yml` | jobs `bin`, `publish-bin` |
 | `scripts/python-package-test.sh` | exports `EKOS_BIN`; runs the new example in a scratch home |
 | `docs/python.md`, `python/README.md`, `docs/REFERENCE.md`, `docs/generated/ekos-self-documentation.html` | the commands half |
+| `scripts/sonar-local.sh`, `scripts/sonar-local/pylock.py` | S8565 checked before a push |
 | `CLAUDE.md`, `TODO.md` | crate-map row; phase 2 ticked, 2b and the PyPI registration open |

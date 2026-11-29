@@ -180,6 +180,14 @@ def test_no_binary_anywhere_says_how_to_install_one(
         _cli.find_binary()
 
 
+def test_a_failure_message_is_the_error_and_not_the_stack_trace_after_it() -> None:
+    trace = "\n".join(f"  {n}: core::ops::function::FnOnce::call_once" for n in range(400))
+    stderr = f'warning: one\nError: no project "shop"\n\nStack backtrace:\n{trace}\n'
+    assert _cli.failure_text(stderr) == 'warning: one\nError: no project "shop"'
+    assert _cli.failure_text("", "printed on stdout\n") == "printed on stdout"
+    assert len(_cli.failure_text("x" * 5000)) == _cli.STDERR_TAIL
+
+
 def test_a_project_is_a_name_or_a_path() -> None:
     with pytest.raises(ekos.QueryError, match="one of the two"):
         ekos.Project(cli=recorded(ADD))

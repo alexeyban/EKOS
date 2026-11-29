@@ -397,9 +397,9 @@ class Cli:
             seconds=round(time.monotonic() - started, 3),
         )
         if check and not result.ok:
-            tail = result.stderr.strip()[-STDERR_TAIL:] or result.stdout.strip()[-STDERR_TAIL:]
+            said = failure_text(result.stderr, result.stdout)
             raise CommandError(
-                f"`ekos {' '.join(argv[1:])}` failed ({result.returncode}): {tail}",
+                f"`ekos {' '.join(argv[1:])}` failed ({result.returncode}): {said}",
                 argv=argv,
                 returncode=result.returncode,
                 stderr=result.stderr,
@@ -430,6 +430,17 @@ class Cli:
             cwd=None if cwd is None else os.fspath(cwd),
             **popen,
         )
+
+
+def failure_text(stderr: str, stdout: str = "") -> str:
+    """What a failed command said, for an exception's message: the end of its stderr.
+
+    With ``RUST_BACKTRACE`` set the error is followed by a stack trace many times its length;
+    the trace is left out here (``CommandError.stderr`` keeps all of it), or the message would
+    be the trace's last lines and not the error.
+    """
+    text = stderr.split("\nStack backtrace:")[0].strip() or stdout.strip()
+    return text[-STDERR_TAIL:]
 
 
 def _parsed(result: Result) -> Any:

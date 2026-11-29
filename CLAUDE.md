@@ -364,6 +364,8 @@ only), no public API break, compiler diagnostics, logging, examples.
     matched Sonar's numbers where `complexipy` scored up to half;
   - shell: `shcheck.py` (`[[` tests, a default `case`, `npm --ignore-scripts`, positional
     parameters into variables).
+  - `pyproject.toml`: `pylock.py` — a declared dependency (an optional group counts) with no lock
+    file beside it is S8565, a vulnerability, so a red gate.
 - `git add` new files first: it checks the files git knows, as Sonar does.
 - The helpers never open a path given on their command line. Sonar's taint analysis reports that
   as path traversal (a security rating, so a red gate): the files come from git.

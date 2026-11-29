@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import _embedded, _native
-from ._cli import Cli, CommandError, PathLike, Result
+from ._cli import Cli, CommandError, PathLike, Result, failure_text
 from ._types import JsonDict, _Record
 
 # `ekos build && ekos recover && ekos resolve && ekos compile && ekos commit`, in this order.
@@ -239,9 +239,9 @@ class Project:
             except OSError:
                 pass
         if check and not stage.ok:
-            tail = stage.stderr.strip()[-2000:] or stage.stdout.strip()[-2000:]
+            said = failure_text(stage.stderr, stage.stdout)
             raise CommandError(
-                f"`ekos {name}` failed ({stage.returncode}): {tail}",
+                f"`ekos {name}` failed ({stage.returncode}): {said}",
                 argv=result.argv,
                 returncode=stage.returncode,
                 stderr=stage.stderr,

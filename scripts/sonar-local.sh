@@ -14,6 +14,7 @@
 #       scripts/sonar-local/pycogc.py (S3776, limit 15 — Sonar's counting; it matches Sonar's
 #       numbers on the functions Sonar flagged here, where `complexipy` scored up to half),
 #       scripts/sonar-local/pyrules.py (S5850 anchors in an alternation).
+# pyproject.toml: scripts/sonar-local/pylock.py (S8565, dependencies with no lock file).
 # Shell (*.sh): scripts/sonar-local/shcheck.py (S7688 `[[`, S131 default case, S6505
 #       npm --ignore-scripts, S7679 positional parameters).
 # Not covered locally: Python regex backtracking (S8786), async methods without await (ruff's
@@ -130,6 +131,11 @@ fi
 if has '\.sh$'; then
   echo "── Shell: [[ ]] tests, default case, npm --ignore-scripts, positional parameters (changed lines)"
   python3 "$tools/shcheck.py" "$base" | filter || found=1
+fi
+
+if has 'pyproject\.toml$'; then
+  echo "── Python: dependencies without a lock file (S8565, changed pyproject.toml)"
+  python3 "$tools/pylock.py" "$base" | filter || found=1
 fi
 
 if [[ "$found" -eq 0 ]]; then echo "sonar-local: nothing on the changed lines"; else echo "sonar-local: fix the findings above before pushing"; fi
