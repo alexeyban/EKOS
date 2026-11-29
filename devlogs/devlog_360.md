@@ -76,12 +76,19 @@ full functionality must work the same via Python." Phase 1 deliberately shipped 
 - **Typed methods return the command's JSON as dicts**, not new dataclasses: the `--json` shapes
   belong to the CLI and are versioned there (`schema_version`).
 
+### Release
+
+Version 1.7.0 (workspace, desktop app, four lockfiles, CHANGELOG). The tag publishes `ekos` and
+`ekos-bin` together and runs the full release; `ekos-bin` has its own PyPI trusted publisher and
+the repository variable `PYPI_PUBLISH_BIN`.
+
 ---
 
 ## Knowledge Captured
 
 - `ekos mcp serve` over stdio exits at once when stdin is at end of file, so it cannot stand in
   for "a command that keeps running" in a timeout test; `--tcp 127.0.0.1:0` does.
+- `gh run list --commit` wants the full 40-character hash; a short one returns nothing, silently.
 - `subprocess.run(timeout=)` kills the child before raising; no server was left behind.
 - **CI sets `RUST_BACKTRACE=1`, a developer's shell usually does not.** With it, `anyhow` prints
   a stack trace after the error. An exception message made from the *end* of stderr was then 2000

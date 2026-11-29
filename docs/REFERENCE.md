@@ -329,7 +329,7 @@ step only applies if you clicked the link in a browser.
 #### Windows
 
 ```powershell
-$Version = "v1.6.1"
+$Version = "v1.7.0"
 $Asset   = "ekos-$($Version -replace '^v','')-x86_64-pc-windows-msvc.zip"
 $Base    = "https://github.com/alexeyban/EKOS/releases/download/$Version"
 
@@ -2248,7 +2248,7 @@ kb.query("which tables reference customers?").claims
 - Each read is the same function the MCP tool of that name runs (crate `ekos-read`).
 - A handle is a snapshot until `refresh()`. An open never creates a store, and the reader has no
   write path and no review action.
-- **Commands** (after 1.6.1): `ekos.Project` and `ekos.Cli` run the `ekos` binary (`bin=`,
+- **Commands** (from 1.7.0): `ekos.Project` and `ekos.Cli` run the `ekos` binary (`bin=`,
   `EKOS_BIN`, the one beside the interpreter, then `PATH`).
   `ekos.Project.add("shop", source=dir, detect=True)` / `Project.init(dir)`, `.compile()` (the
   five stages; each `Stage` carries its run log, warnings and model calls), `.status()`,
@@ -2256,7 +2256,7 @@ kb.query("which tables reference customers?").claims
   out=...)` reaches any other command, with arguments as keywords, built from
   `ekos commands --json` — never a shell. A failing command raises `CommandError`. Commands that
   record a human decision need `review=True`. `ekos.aio.AsyncProject` / `AsyncCli` for asyncio.
-  The `ekos-bin` wheel (the binary by `pip install ekos-bin`) is built by `wheels.yml` and not on PyPI yet.
+  `pip install ekos-bin` installs the binary as a wheel (from 1.7.0).
 - SQLite ledgers and distributed projects are refused with `NotSupported`.
 
 The guide is [`docs/python.md`](python.md); runnable examples are in

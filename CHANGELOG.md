@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## v1.7.0 — 2026-11-29
+
+**EKOS for Python** (RFC 0269; `pip install ekos`)
+- The `ekos` package reads a compiled ledger inside a Python process, with no server: `ekos.open(path)`,
+  then `search`, `get` (an object with its relationships and evidence), `facts`, `impact`, `dependents`,
+  `neighborhood`, `ekl`, `query`, `diff`, `at(time)`. Each read is the function the MCP tool of the same name
+  runs. Read-only: an open never creates a store. One abi3 wheel per platform, Python 3.10+, no dependencies.
+- New in this version: every `ekos` command from Python. `ekos.Project.add("shop", source=dir)` or
+  `Project.init(dir)`, `.compile()` (build, recover, resolve, compile, commit — each stage with its time,
+  warnings and model calls), `.status()`, `.doctor()`, `.coverage()`, `.sources()`, `.open()`;
+  `project.run("export", "ossie", out=...)` and `ekos.Cli().run(...)` reach any other command, with arguments
+  as keywords. Command lines are built from `ekos commands --json` and never pass through a shell.
+- Commands that record a person's decision (confirm, reject, resolve, sign off) are refused from Python unless
+  the `Cli` or `Project` was made with `review=True`.
+- `pip install ekos-bin` installs the `ekos` command as a wheel. `ekos.aio` has the same for asyncio.
+- Guide: `docs/python.md`; examples: `python/examples`.
+
+**The README is short; the reference moved** — feature-by-feature text is in `docs/REFERENCE.md`.
+
 **Talend: migration assessment and documentation** (RFC 0265)
 - `ekos talend assess [--project] [--json] [--out]`: findings for a person to review, from the compiled ledger
   with no model call:

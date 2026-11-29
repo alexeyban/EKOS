@@ -949,7 +949,7 @@ checksum = "9e5e8f6c15a24b9a3ee5efec809ccd006d3b30e8b3bb63c39af737c7f87daa1d"
 
 [[package]]
 name = "ekos"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1040,7 +1040,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-artifact"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-common",
@@ -1057,7 +1057,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-clickhouse-query"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1082,7 +1082,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-cluster"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1094,7 +1094,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-common"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "glob",
@@ -1111,7 +1111,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-compiler-core"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1134,7 +1134,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-dbt-gen"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-kir",
  "ekos-ossie",
@@ -1145,7 +1145,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-distributed"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-cluster",
@@ -1162,7 +1162,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-docs-gen"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-kir",
  "glob",
@@ -1171,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-ekl"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-kir",
@@ -1182,7 +1182,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-evals"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1212,7 +1212,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-identity"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-kir",
@@ -1237,7 +1237,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-kir"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-common",
@@ -1249,7 +1249,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-ledger"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-artifact",
@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-marketing"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1296,7 +1296,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-migrate"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-kir",
@@ -1309,7 +1309,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-migrate-approval"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-common",
@@ -1321,7 +1321,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-migrate-dq"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-migrate",
  "serde",
@@ -1331,7 +1331,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-migrate-logic"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-migrate-target-clickhouse",
  "ekos-migrate-validate",
@@ -1344,7 +1344,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-migrate-report"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-common",
  "serde",
@@ -1354,7 +1354,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-migrate-target-clickhouse"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-common",
  "serde",
@@ -1365,7 +1365,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-migrate-validate"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "serde",
@@ -1378,7 +1378,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-observation-sdk"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1395,7 +1395,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-ora-live"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-common",
  "ekos-observation-sdk",
@@ -1406,7 +1406,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-ossie"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-kir",
  "serde",
@@ -1417,7 +1417,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-pg-live"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-common",
  "ekos-migrate",
@@ -1433,7 +1433,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plpgsql"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1442,14 +1442,14 @@ dependencies = [
 
 [[package]]
 name = "ekos-plsql"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-plpgsql",
 ]
 
 [[package]]
 name = "ekos-plugin-clickhouse"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1467,7 +1467,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-confluence"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1483,7 +1483,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-crypto"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1501,7 +1501,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-duckdb"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-common",
@@ -1514,7 +1514,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-elixir"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1531,7 +1531,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-file"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1548,7 +1548,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-git"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1563,7 +1563,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-github"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1579,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-governance"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1595,7 +1595,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-informix"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-common",
@@ -1609,7 +1609,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-java"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1626,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-javascript"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1643,7 +1643,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-localdocs"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "calamine",
@@ -1670,7 +1670,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-oracle"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1687,7 +1687,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-pentaho"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1704,7 +1704,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-perl"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1721,7 +1721,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-postgres"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-common",
@@ -1737,7 +1737,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-python"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1754,7 +1754,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-rust"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1771,7 +1771,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-clickhouse"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1779,7 +1779,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-databricks"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1787,7 +1787,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-duckdb"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1795,7 +1795,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-mssql"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1803,7 +1803,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-mysql"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1811,7 +1811,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-oracle"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-plsql",
  "ekos-sql-dialect-sdk",
@@ -1820,7 +1820,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-postgres"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1828,7 +1828,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-snowflake"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1836,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-sqlite"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1844,7 +1844,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sql-dialect-trino"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-sql-dialect-sdk",
  "sqlparser",
@@ -1852,7 +1852,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-sqlserver"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1870,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-talend"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "ekos-artifact",
@@ -1887,7 +1887,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-plugin-treasury"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1903,7 +1903,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-read"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-compiler-core",
@@ -1918,7 +1918,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-recovery"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-runtime"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1990,7 +1990,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-segment-backend"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "thiserror",
  "tracing",
@@ -1998,7 +1998,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-semantic"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -2019,7 +2019,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-session"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-common",
@@ -2034,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-simulation"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "chrono",
  "ekos-artifact",
@@ -2057,14 +2057,14 @@ dependencies = [
 
 [[package]]
 name = "ekos-sql-dialect-sdk"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "sqlparser",
 ]
 
 [[package]]
 name = "ekos-sqlgen"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "ekos-kir",
  "ekos-ossie",
@@ -2077,7 +2077,7 @@ dependencies = [
 
 [[package]]
 name = "ekos-talend"
-version = "1.6.1"
+version = "1.7.0"
 dependencies = [
  "roxmltree",
  "serde",

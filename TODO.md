@@ -7341,6 +7341,6 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
       embedded-vs-remote parity
 - [x] `ekos` 1.6.1 published to PyPI by `wheels.yml` (trusted publishing; six wheels), `pip install ekos` checked in a
       fresh environment; examples in `python/examples`, docs on ekos.dev (2026-11-28, devlog_359)
-- [ ] RFC 0269 phase 2: register `ekos-bin` on PyPI (trusted publisher for `wheels.yml`, environment `pypi`), set
-      the variable `PYPI_PUBLISH_BIN=true`, then release the next version of both packages
+- [x] RFC 0269 phase 2: `ekos-bin` registered on PyPI (trusted publisher, `PYPI_PUBLISH_BIN=true`); version 1.7.0
+      tagged so `ekos` and `ekos-bin` publish together (2026-11-29)
 - [ ] Python contribute ("Python as a source"): own RFC — a facts inbox compiled like any source, never direct appends

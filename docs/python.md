@@ -20,15 +20,12 @@ The package has two halves:
   change or delete from a ledger.
 - **Everything else the `ekos` command does** — add a project, compile it, export, check — is
   `ekos.Project` and `ekos.Cli`, which run the `ekos` binary for you. See
-  [Compile and run commands](#compile-and-run-commands). This half is in the releases after
-  1.6.1.
+  [Compile and run commands](#compile-and-run-commands). This half is new in 1.7.0.
 
 ## From nothing to a first answer
 
 ```bash
-# the compiler (one binary) — see the README for Windows and installers
-curl -fsSL https://raw.githubusercontent.com/alexeyban/EKOS/main/install.sh | sh
-pip install ekos
+pip install ekos ekos-bin     # the package, and the ekos command it runs
 ```
 
 ```python
@@ -159,9 +156,8 @@ the same code, the same files, the same output.
 `ekos.BinaryNotFound` says how to install one. If the binary and the package are different
 versions you get a `UserWarning`.
 
-`pip install ekos-bin` is meant to bring the binary as a wheel. **That wheel is
-not on PyPI yet**; until it is, install the command as the README shows and the package finds it
-on `PATH`.
+`pip install ekos-bin` installs the binary as a wheel, beside your interpreter, in the same
+version as the package. Any other install of the `ekos` command works too.
 
 ### A project
 
@@ -339,7 +335,5 @@ thing.
 ## Not yet
 
 - Connecting to a remote EKOS (`ekos.connect`): RFC 0269 phase 2b.
-- The `ekos-bin` wheel on PyPI (the binary by `pip install ekos-bin`): built by the release
-  workflow, not published yet.
 - Contributing facts from an application: its own RFC. It will be a source that is compiled, not
   a direct append.

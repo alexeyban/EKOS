@@ -23,8 +23,8 @@ kb.impact(hits[0].id, hops=3)                # what a change to it would reach
 answer = kb.query("which tables reference customers?")   # claims with evidence, no model call
 ```
 
-Knowledge enters a ledger by compiling sources. From the release after 1.6.1 the package runs the
-`ekos` command for that too (it finds the binary on `PATH`, or in `EKOS_BIN`):
+Knowledge enters a ledger by compiling sources. From 1.7.0 the package runs the `ekos` command
+for that too — `pip install ekos-bin` brings the binary, or it is found on `PATH` / in `EKOS_BIN`:
 
 ```python
 shop = ekos.Project.add("shop", source="~/src/shop", detect=True)
