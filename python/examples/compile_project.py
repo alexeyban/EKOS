@@ -2,7 +2,7 @@
 
     python compile_project.py ~/src/shop shop
 
-Needs the `ekos` command: `pip install "ekos[cli]"`, or any install of it on PATH (or EKOS_BIN).
+Needs the `ekos` command: `pip install ekos-bin`, or any install of it on PATH (or EKOS_BIN).
 The project is kept in the EKOS home (`~/.ekos`, or EKOS_HOME); nothing is written into the
 sources. Running it again compiles the same project again.
 """

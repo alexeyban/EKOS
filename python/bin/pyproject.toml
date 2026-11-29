@@ -1,4 +1,4 @@
-# RFC 0269 phase 2: the `ekos` command as a wheel. `pip install "ekos[cli]"` brings it, and it
+# RFC 0269 phase 2: the `ekos` command as a wheel. `pip install ekos ekos-bin` brings it, and it
 # lands in the environment's scripts directory, where `ekos.Cli` looks for it.
 [build-system]
 requires = ["maturin>=1.9,<2"]

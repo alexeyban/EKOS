@@ -159,7 +159,7 @@ the same code, the same files, the same output.
 `ekos.BinaryNotFound` says how to install one. If the binary and the package are different
 versions you get a `UserWarning`.
 
-`pip install "ekos[cli]"` is meant to bring the binary as the wheel `ekos-bin`. **That wheel is
+`pip install ekos-bin` is meant to bring the binary as a wheel. **That wheel is
 not on PyPI yet**; until it is, install the command as the README shows and the package finds it
 on `PATH`.
 
@@ -339,7 +339,7 @@ thing.
 ## Not yet
 
 - Connecting to a remote EKOS (`ekos.connect`): RFC 0269 phase 2b.
-- The `ekos-bin` wheel on PyPI (the binary by `pip install "ekos[cli]"`): built by the release
+- The `ekos-bin` wheel on PyPI (the binary by `pip install ekos-bin`): built by the release
   workflow, not published yet.
 - Contributing facts from an application: its own RFC. It will be a source that is compiled, not
   a direct append.

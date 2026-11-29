@@ -68,9 +68,11 @@ full functionality must work the same via Python." Phase 1 deliberately shipped 
   runner starts the same binary a shell does, so a refusal protects nothing a shell script could
   not do; an opt-in keeps a script from approving by accident while "everything the CLI does" is
   still true. The embedded engine has no path to a decision either way. This amends decision 6.
-- **`ekos[cli]` is not version-pinned to `ekos-bin`.** The version is dynamic (from the Rust
-  workspace) and a static dependency table cannot repeat it. `Cli` warns when the binary and the
-  package differ.
+- **No `ekos[cli]` extra.** The first push had `cli = ["ekos-bin"]` in `python/pyproject.toml`.
+  SonarCloud turned the gate red on it: S8565, a dependency with no lock file, counted as a
+  vulnerability (security rating C on new code). A library has no lock file, so the extra went
+  and the binary is `pip install ekos-bin`. `Cli` warns when the binary and the package differ in
+  version, which is what a pin would have been for.
 - **Typed methods return the command's JSON as dicts**, not new dataclasses: the `--json` shapes
   belong to the CLI and are versioned there (`schema_version`).
 
@@ -81,9 +83,9 @@ full functionality must work the same via Python." Phase 1 deliberately shipped 
 - `ekos mcp serve` over stdio exits at once when stdin is at end of file, so it cannot stand in
   for "a command that keeps running" in a timeout test; `--tcp 127.0.0.1:0` does.
 - `subprocess.run(timeout=)` kills the child before raising; no server was left behind.
-- A wheel with an optional dependency on a package that is not on PyPI installs fine; only
-  `pip install "ekos[cli]"` fails. `ekos-bin` must be published before the docs can recommend it,
-  and PyPI needs a trusted publisher registered for that project name first (the name was free on
+- SonarCloud's S8565 fires on any `pyproject.toml` that declares a dependency (optional ones
+  included) when no lock file sits beside it. `scripts/sonar-local.sh` does not check for it.
+- `ekos-bin` must be published before the docs can recommend it, and PyPI needs a trusted publisher registered for that project name first (the name was free on
   2026-11-29).
 - PyPI shows a new README only with a new version: 1.6.1's page still describes a read-only
   package until the next release.
@@ -99,7 +101,6 @@ full functionality must work the same via Python." Phase 1 deliberately shipped 
 | `python/ekos/aio.py`, `__init__.py` | async wrappers; exports |
 | `python/tests/test_cli.py` | new |
 | `python/examples/compile_project.py`, `examples/README.md` | new example |
-| `python/pyproject.toml` | extra `cli = ["ekos-bin"]` |
 | `python/bin/pyproject.toml`, `README.md` | the `ekos-bin` distribution |
 | `.github/workflows/wheels.yml` | jobs `bin`, `publish-bin` |
 | `scripts/python-package-test.sh` | exports `EKOS_BIN`; runs the new example in a scratch home |

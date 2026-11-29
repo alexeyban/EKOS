@@ -25,7 +25,7 @@ from ._types import JsonDict, _Record
 
 PathLike = str | os.PathLike[str]
 
-INSTALL_LINE = 'pip install "ekos[cli]"'
+INSTALL_LINE = "pip install ekos-bin"
 # A human decision (confirm, reject, resolve, approve): refused unless asked for on purpose.
 REVIEW = "review"
 STDERR_TAIL = 2000

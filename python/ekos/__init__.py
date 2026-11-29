@@ -2,8 +2,8 @@
 
 ``ekos.open(path)`` opens a compiled, evidence-backed EKOS knowledge ledger read-only, in this
 process: no server and no Rust toolchain. Knowledge enters a ledger by compiling sources:
-``ekos.Project`` and ``ekos.Cli`` run the ``ekos`` command for that (``pip install "ekos[cli]"``
-brings the binary); the reader itself cannot change a ledger.
+``ekos.Project`` and ``ekos.Cli`` run the ``ekos`` command for that (the ``ekos-bin`` wheel is
+the binary); the reader itself cannot change a ledger.
 """
 
 from __future__ import annotations

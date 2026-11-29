@@ -140,7 +140,7 @@ jobs:
           if-no-files-found: error
 
   # RFC 0269 phase 2 — `ekos-bin`: the `ekos` command as a wheel (maturin `bindings = "bin"`), so
-  # `pip install "ekos[cli]"` brings what ekos.Project and ekos.Cli run. Same six targets and the
+  # `pip install ekos ekos-bin` brings what ekos.Project and ekos.Cli run. Same six targets and the
   # same glibc floor as the engine wheel.
   bin:
     name: ekos-bin ${{ matrix.target }}

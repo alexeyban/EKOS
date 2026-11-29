@@ -2256,7 +2256,7 @@ kb.query("which tables reference customers?").claims
   out=...)` reaches any other command, with arguments as keywords, built from
   `ekos commands --json` — never a shell. A failing command raises `CommandError`. Commands that
   record a human decision need `review=True`. `ekos.aio.AsyncProject` / `AsyncCli` for asyncio.
-  The `ekos-bin` wheel (`pip install "ekos[cli]"`) is built by `wheels.yml` and not on PyPI yet.
+  The `ekos-bin` wheel (the binary by `pip install ekos-bin`) is built by `wheels.yml` and not on PyPI yet.
 - SQLite ledgers and distributed projects are refused with `NotSupported`.
 
 The guide is [`docs/python.md`](python.md); runnable examples are in

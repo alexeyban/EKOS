@@ -346,8 +346,9 @@ records the reviewer it is given, and tokens and agents are still refused by the
 ### `ekos-bin`
 
 `python/bin/pyproject.toml`: maturin `bindings = "bin"` over `ekos/crates/cli`, so the wheel puts
-`ekos` in the environment's scripts directory. `ekos[cli]` depends on `ekos-bin` of the same
-version. `wheels.yml` builds it for the six targets; publishing it is gated on its own variable
+`ekos` in the environment's scripts directory. There is no `ekos[cli]` extra: SonarCloud reports a dependency without a lock file as a
+vulnerability (S8565), and a library has no lock file. The binary is `pip install ekos-bin`, and
+`Cli` warns when its version differs from the package's. `wheels.yml` builds it for the six targets; publishing it is gated on its own variable
 (`PYPI_PUBLISH_BIN`) because the PyPI project needs its trusted publisher first.
 
 ### Tests

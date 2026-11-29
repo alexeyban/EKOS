@@ -176,7 +176,7 @@ def test_no_binary_anywhere_says_how_to_install_one(
     monkeypatch.setenv("PATH", str(tmp_path))
     monkeypatch.setattr("sysconfig.get_path", lambda _name: str(tmp_path))
     monkeypatch.setattr("sys.executable", str(tmp_path / "python"))
-    with pytest.raises(ekos.BinaryNotFound, match=r'pip install "ekos\[cli\]"'):
+    with pytest.raises(ekos.BinaryNotFound, match="pip install ekos-bin"):
         _cli.find_binary()
 
 

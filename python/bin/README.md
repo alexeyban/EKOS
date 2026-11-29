@@ -4,7 +4,7 @@ The `ekos` command — [EKOS](https://github.com/alexeyban/EKOS), a compiler for
 knowledge — packaged as a wheel, so a Python environment gets it without a separate install:
 
 ```bash
-pip install "ekos[cli]"      # the Python package and this binary
+pip install ekos ekos-bin    # the Python package and this binary
 ekos --version
 ```
 
