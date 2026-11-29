@@ -1,4 +1,4 @@
-"""The same reads for asyncio code.
+"""The same reads and commands for asyncio code.
 
 Every call runs on a worker thread; the engine releases the interpreter lock while it works, so
 the event loop is never blocked. One handle still serves one call at a time: concurrent awaits
@@ -15,8 +15,10 @@ import os
 from collections.abc import Sequence
 from typing import Any
 
-from . import _embedded
+from . import _cli, _embedded, _project
+from ._cli import Command, PathLike, Result
 from ._embedded import Timestamp
+from ._project import CompileRun, Stage
 from ._types import (
     Answer,
     Diff,
@@ -107,6 +109,58 @@ class AsyncKnowledge:
 
     async def diff(self, since: Timestamp, until: Timestamp | None = None) -> Diff:
         return await asyncio.to_thread(self.sync.diff, since, until)
+
+
+class AsyncCli:
+    """:class:`ekos.Cli` with awaitable runs: each command runs on a worker thread."""
+
+    def __init__(self, cli: _cli.Cli | None = None, **cli_options: Any) -> None:
+        self.sync = cli if cli is not None else _cli.Cli(**cli_options)
+
+    async def commands(self) -> list[Command]:
+        return await asyncio.to_thread(self.sync.commands)
+
+    async def run(self, *path: str, **options: Any) -> Result:
+        return await asyncio.to_thread(lambda: self.sync.run(*path, **options))
+
+
+class AsyncProject:
+    """:class:`ekos.Project` with awaitable methods. ``sync`` is the project underneath."""
+
+    def __init__(self, project: _project.Project) -> None:
+        self.sync = project
+
+    @classmethod
+    async def add(cls, name: str, **options: Any) -> AsyncProject:
+        return cls(await asyncio.to_thread(lambda: _project.Project.add(name, **options)))
+
+    @classmethod
+    async def init(cls, path: PathLike, **options: Any) -> AsyncProject:
+        return cls(await asyncio.to_thread(lambda: _project.Project.init(path, **options)))
+
+    async def run(self, *path: str, **options: Any) -> Result:
+        return await asyncio.to_thread(lambda: self.sync.run(*path, **options))
+
+    async def compile(self, *, check: bool = True, echo: bool = False) -> CompileRun:
+        return await asyncio.to_thread(lambda: self.sync.compile(check=check, echo=echo))
+
+    async def stage(self, name: str, **options: Any) -> Stage:
+        """One stage by name: ``build``, ``recover``, ``resolve``, ``compile`` or ``commit``."""
+        if name not in _project.STAGES:
+            raise _cli.CommandError(f"{name} is not a stage: {', '.join(_project.STAGES)}")
+        method = self.sync.compile_stage if name == "compile" else getattr(self.sync, name)
+        return await asyncio.to_thread(lambda: method(**options))
+
+    async def status(self) -> JsonDict:
+        return await asyncio.to_thread(self.sync.status)
+
+    async def doctor(self) -> JsonDict:
+        return await asyncio.to_thread(self.sync.doctor)
+
+    async def open(self, *, read_scope: JsonDict | None = None) -> AsyncKnowledge:
+        return AsyncKnowledge(
+            await asyncio.to_thread(lambda: self.sync.open(read_scope=read_scope))
+        )
 
 
 async def open(  # noqa: A001 - mirrors ekos.open

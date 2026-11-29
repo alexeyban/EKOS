@@ -3,10 +3,10 @@
 #
 # Builds the wheel, installs it in a fresh environment, compiles a two-table workspace with the
 # `ekos` binary, then runs ruff, mypy --strict, pytest and the example scripts against the
-# *installed* package. Writes
+# *installed* package. The same binary is what ekos.Cli and ekos.Project run in the tests. Writes
 # python/coverage.xml (paths mapped back to python/ekos) for SonarCloud.
 #
-#   EKOS_BIN       the ekos binary that compiles the fixture (default: ekos/target/release/ekos,
+#   EKOS_BIN       the ekos binary that compiles the fixture and that the package runs (default: ekos/target/release/ekos,
 #                  then ekos/target/debug/ekos)
 #   UV_PYTHON      the interpreter (default 3.10, the package's floor)
 #   MATURIN_ARGS   extra maturin arguments (default: --profile dev)
@@ -78,6 +78,8 @@ echo "── pytest (installed wheel)"
 # Run from outside the source tree: with python/ as the working directory `import ekos` would
 # find the sources, which have no native module, instead of the installed wheel.
 export EKOS_PY_TEST_WORKSPACE="$fixture"
+# ekos.Cli and ekos.Project start this binary (tests/test_cli.py); each test has its own home.
+export EKOS_BIN="$ekos_bin"
 export COVERAGE_FILE="$work/.coverage"
 rc="$repo/python/pyproject.toml"
 (
@@ -100,6 +102,11 @@ example() {
   example impact_report.py "itself depends on" "$fixture" orders
   example schema_overview.py "<- orders" "$fixture"
   example grounded_context.py "^\[1\]" "$fixture" "which tables reference customers?"
+  mkdir -p "$work/sources"
+  cp "$fixture/schema.sql" "$work/sources/"
+  export EKOS_HOME="$work/home"
+  example compile_project.py "tables: customers, orders" "$work/sources" shop
+  example compile_project.py "0 model calls" "$work/sources" shop
 )
 
 cd "$repo"

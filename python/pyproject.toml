@@ -16,6 +16,11 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+# The `ekos` command, for ekos.Project and ekos.Cli. Not pinned: the version here comes from the
+# Rust workspace and cannot be repeated in a static table; ekos.Cli warns when the two differ.
+[project.optional-dependencies]
+cli = ["ekos-bin"]
+
 [project.urls]
 Homepage = "https://ekos.dev"
 Repository = "https://github.com/alexeyban/EKOS"

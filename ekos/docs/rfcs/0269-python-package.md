@@ -274,6 +274,90 @@ holds the engine's scope decisions equal to `SCOPED_TOOLS`.
   musl wheel. The macOS x86_64 wheel is built on Apple silicon and was not run.
 - Not done in phase 1: a quickstart notebook; `to_pandas` (phase 4).
 
+## Phase 2 design: the commands (2026-11-29)
+
+Asked for: everything the `ekos` command does — add a project, compile it, and the rest — from
+Python, behaving as the command does. `ekos.connect` (remote) is not part of this step.
+
+### One runner over the binary's own catalogue
+
+`ekos commands --json` (RFC 0186) already lists every command with its arguments, their kinds and
+a class. The package reads it from the binary it found and builds each command line from it, as
+the console does — so a command or a flag added to the CLI is available from Python with no change
+to the package, and the two cannot drift.
+
+```python
+import ekos
+
+cli = ekos.Cli()                              # bin=, home=, tenant=, env=, review=
+cli.version                                   # the binary's version
+cli.commands()                                # every Command: path, class, arguments
+cli.run("project", "list", json=True).data    # Result: argv, returncode, stdout, stderr, data
+```
+
+- `run(*path, **arguments)`: the words are the command's path; every argument is a keyword named
+  by its catalogue id (`dry_run`, `max_files`). A flag takes a bool, a repeatable argument a list.
+  Options are written `--long=value` and positionals after `--`, so no value can pose as an option.
+  An unknown command, an unknown argument, a missing required one or a value outside an argument's
+  closed set is `CommandError` before anything runs.
+- A non-zero exit raises `CommandError` (argv, return code, the end of stderr); `check=False`
+  returns the `Result` instead. `data` is the parsed output when `json=True` was passed.
+- `start(...)` returns the `subprocess.Popen` for the commands that serve (`mcp serve`,
+  `console run`).
+- It is never a shell: an argv list to `subprocess`.
+- **The binary** is `bin=`, then `EKOS_BIN`, then the `ekos` beside this interpreter (where
+  `ekos-bin` installs it), then `PATH`; otherwise `BinaryNotFound` with the install line. (The
+  outline above put `ekos-bin` before `EKOS_BIN`; a variable someone set must win over a default.)
+  A binary of another version than the package is a `UserWarning`, once.
+
+### `ekos.Project`
+
+Typed methods for the usual path, over the same runner:
+
+```python
+shop = ekos.Project.add("shop", source="~/src/shop", detect=True)   # a project in the EKOS home
+shop = ekos.Project.init("~/work/shop", detect=True)                # or a directory workspace
+shop = ekos.Project("shop"); shop = ekos.Project(path="~/work/shop")
+
+run = shop.compile()            # build, recover, resolve, compile, commit — stops at a failure
+run.ok, run.stages              # Stage(name, returncode, seconds, warnings, model_calls, events)
+shop.build(); shop.recover(); shop.resolve(); shop.compile_stage(); shop.commit()
+shop.status(); shop.doctor(); shop.coverage(); shop.freshness()
+shop.sources(); shop.add_source("billing", "~/src/billing"); shop.remove_source("billing")
+shop.run("export", "ossie", status="all", out="model.yaml")        # any other command
+kb = shop.open()                # the embedded reader on what was compiled
+ekos.Project.list(); shop.show(); shop.remove()
+```
+
+A stage's `events` are its run log (RFC 0220, `EKOS_RUN_LOG` pointed at a temporary file), which is
+where `warnings` and `model_calls` come from. A home project is selected with `--project` /
+`--tenant` / `--home`; a directory workspace by running in it. `ekos.aio.Cli` and
+`ekos.aio.Project` run the same calls on a thread.
+
+### Human decisions (decision 6, amended)
+
+The embedded engine still cannot reach anything in `review_guard::HUMAN_ONLY`. The runner starts
+the same binary a shell does, so refusing there protects nothing a shell script could not do — but
+a script should not approve by accident either. Commands of class `review` are therefore refused
+with `NotSupported` unless the `Cli` / `Project` was made with `review=True`, which a person
+writing the script sets on purpose. Nothing about who may review changes: the command still
+records the reviewer it is given, and tokens and agents are still refused by the console and MCP.
+
+### `ekos-bin`
+
+`python/bin/pyproject.toml`: maturin `bindings = "bin"` over `ekos/crates/cli`, so the wheel puts
+`ekos` in the environment's scripts directory. `ekos[cli]` depends on `ekos-bin` of the same
+version. `wheels.yml` builds it for the six targets; publishing it is gated on its own variable
+(`PYPI_PUBLISH_BIN`) because the PyPI project needs its trusted publisher first.
+
+### Tests
+
+- Unit (no binary): argv building against a recorded catalogue, the errors, the review refusal,
+  binary discovery.
+- With the binary (`scripts/python-package-test.sh`): **every** catalogue command's argv is built
+  and accepted by the binary's own parser (`--help` appended), a home project added, compiled and
+  read with no shell, the source tree left byte-identical, a failing stage reported.
+
 ## Decisions
 
 | # | Decision | Taken |
@@ -283,7 +367,7 @@ holds the engine's scope decisions equal to `SCOPED_TOOLS`.
 | 3 | Where the code lives | This repository: `ekos/crates/python` + `python/`, version locked to the workspace |
 | 4 | Wording | "Embedded knowledge engine", not "database" |
 | 5 | Python floor | 3.10, abi3 |
-| 6 | Human-only actions | Excluded; the guard scans the crate |
+| 6 | Human-only actions | Excluded from the engine; the guard scans the crate. Through the command runner only with `review=True` (phase 2 design) |
 | 7 | Version | The workspace's, from the first release; API provisional until phase 2 |
 | 8 | Result transport across the boundary | JSON text, parsed by Python's `json` — measured above; revisit only if a profile shows it |
 | 9 | Store selection | One `detect` in `ekos_runtime`, used by the CLI and the engine |
@@ -295,7 +379,8 @@ holds the engine's scope decisions equal to `SCOPED_TOOLS`.
 |---|---|---|
 | 0 | Spike, this RFC | Done: measurements above, two engine tests |
 | 1 | Full read surface, types, errors, `ekos.aio`, `detect` moved, parity + read-only + guard tests, CI `python` job, the wheels workflow, `docs/python.md` | Done 2026-11-28 (see "Phase 1 design"); six wheels built by the workflow |
-| 2 | `ekos-bin`, `ekos.Project`, `ekos.connect`, the console imports the package's client, embedded-vs-remote parity | A project compiled and read from Python end to end with no shell |
+| 2 | `ekos-bin`, `ekos.Cli`, `ekos.Project` (see "Phase 2 design") | A project compiled and read from Python end to end with no shell |
+| 2b | `ekos.connect`, the console imports the package's client, embedded-vs-remote parity | — |
 | 3 | Contribute (own RFC) | — |
 | 4 | pandas / Arrow results, notebook display, LangChain / LlamaIndex retrievers that keep citations | incremental |
 

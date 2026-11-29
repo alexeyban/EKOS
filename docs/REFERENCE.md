@@ -2246,8 +2246,17 @@ kb.query("which tables reference customers?").claims
   `get`, `facts`, `history`, `audit_trail`, `dependents`, `dependencies`, `impact`,
   `neighborhood`, `ekl`, `query`, `retrieve`, `diff`, `at(time)`, `graph`; `ekos.aio` for asyncio.
 - Each read is the same function the MCP tool of that name runs (crate `ekos-read`).
-- A handle is a snapshot until `refresh()`. An open never creates a store. Nothing in the
-  package writes or reviews.
+- A handle is a snapshot until `refresh()`. An open never creates a store, and the reader has no
+  write path and no review action.
+- **Commands** (after 1.6.1): `ekos.Project` and `ekos.Cli` run the `ekos` binary (`bin=`,
+  `EKOS_BIN`, the one beside the interpreter, then `PATH`).
+  `ekos.Project.add("shop", source=dir, detect=True)` / `Project.init(dir)`, `.compile()` (the
+  five stages; each `Stage` carries its run log, warnings and model calls), `.status()`,
+  `.doctor()`, `.coverage()`, `.freshness()`, `.sources()`, `.open()`; `.run("export", "ossie",
+  out=...)` reaches any other command, with arguments as keywords, built from
+  `ekos commands --json` — never a shell. A failing command raises `CommandError`. Commands that
+  record a human decision need `review=True`. `ekos.aio.AsyncProject` / `AsyncCli` for asyncio.
+  The `ekos-bin` wheel (`pip install "ekos[cli]"`) is built by `wheels.yml` and not on PyPI yet.
 - SQLite ledgers and distributed projects are refused with `NotSupported`.
 
 The guide is [`docs/python.md`](python.md); runnable examples are in

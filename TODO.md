@@ -7334,9 +7334,13 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
       Python 3.10 and 3.14 (Linux x86_64 and aarch64, macOS arm64, Windows) and in Alpine (musl); macOS x86_64 built,
       not run (2026-11-28, run 46166384553)
 - [ ] RFC 0269 later: a quickstart notebook on the LedgerSMB demo ledger
-- [ ] RFC 0269 phase 2: `ekos-bin` wheel, `ekos.Project` (pipeline over the binary), `ekos.connect` (TCP + gateway;
-      the console imports the package's client), embedded-vs-remote parity
+- [x] RFC 0269 phase 2: `ekos.Cli` (every command, argv built from `ekos commands --json`) and `ekos.Project`
+      (add / init / compile / stages / status / sources / open), `ekos.aio` counterparts, `ekos-bin` wheel project
+      (`python/bin`) and its `wheels.yml` jobs; review-class commands need `review=True` (2026-11-29, devlog_360)
+- [ ] RFC 0269 phase 2b: `ekos.connect` (TCP + gateway; the console imports the package's client),
+      embedded-vs-remote parity
 - [x] `ekos` 1.6.1 published to PyPI by `wheels.yml` (trusted publishing; six wheels), `pip install ekos` checked in a
       fresh environment; examples in `python/examples`, docs on ekos.dev (2026-11-28, devlog_359)
-- [ ] RFC 0269 phase 2: register `ekos-bin` on PyPI when its workflow exists
+- [ ] RFC 0269 phase 2: register `ekos-bin` on PyPI (trusted publisher for `wheels.yml`, environment `pypi`), set
+      the variable `PYPI_PUBLISH_BIN=true`, then release the next version of both packages
 - [ ] Python contribute ("Python as a source"): own RFC — a facts inbox compiled like any source, never direct appends

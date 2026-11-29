@@ -12,41 +12,47 @@ Python 3.10 or newer, on Linux (x86_64 and aarch64, glibc 2.28+ or musl), macOS 
 and Intel) and Windows x86_64. The wheel has no dependencies.
 
 **Status: provisional (RFC 0269).** The reads below are stable enough to use; names may still
-change until the pipeline and remote modes land (phase 2).
+change until the remote mode lands.
 
-The package **reads**. Knowledge enters a ledger by compiling sources with the `ekos` command
-(`ekos build`, `recover`, `resolve`, `compile`, `commit`); nothing in this package can add to,
-change or delete from a ledger, and there is no review action in it (approving, confirming and
-resolving stay with people, in the CLI and the console).
+The package has two halves:
+
+- **Reading** (`ekos.open`) happens inside your process, in the native engine. It cannot add to,
+  change or delete from a ledger.
+- **Everything else the `ekos` command does** — add a project, compile it, export, check — is
+  `ekos.Project` and `ekos.Cli`, which run the `ekos` binary for you. See
+  [Compile and run commands](#compile-and-run-commands). This half is in the releases after
+  1.6.1.
 
 ## From nothing to a first answer
 
 ```bash
-# 1. the compiler (one binary) — see the README for Windows and installers
+# the compiler (one binary) — see the README for Windows and installers
 curl -fsSL https://raw.githubusercontent.com/alexeyban/EKOS/main/install.sh | sh
-
-# 2. compile a repository into a ledger
-cd your-repo
-ekos init --detect && ekos build && ekos recover && ekos resolve && ekos compile && ekos commit
-
-# 3. read it from Python
 pip install ekos
 ```
 
 ```python
 import ekos
 
-kb = ekos.open(".")
-for hit in kb.search("orders", limit=5):
+shop = ekos.Project.add("shop", source="~/src/shop", detect=True)   # nothing is written into ~/src/shop
+shop.compile()                               # build, recover, resolve, compile, commit
+
+kb = shop.open()                             # read-only, in this process
+for hit in kb.search("orders"):
     state = kb.get(hit.id)
-    print(hit.name, state.object.kind, [e.path for e in state.evidence])
+    print(state.object.kind, state.object.name)
+    for evidence in state.evidence:          # where EKOS read it
+        print("   ", evidence.path, evidence.line, evidence.fragment)
 ```
 
-Runnable scripts are in [`python/examples`](../python/examples): a quickstart, an impact report,
-a cited context block for a language model, and a schema overview with asyncio.
+The same from a shell, if you prefer it there:
 
-To build the package from a checkout instead: `cd python && uvx maturin build --release` (needs
-Rust), then install the wheel from `ekos/target/wheels/`.
+```bash
+cd your-repo
+ekos init --detect && ekos build && ekos recover && ekos resolve && ekos compile && ekos commit
+```
+
+and then `ekos.open("your-repo")`.
 
 ## Open a ledger
 
@@ -143,6 +149,126 @@ status, hits = await asyncio.gather(kb.status(), kb.search("orders"))
 Each call runs on a worker thread, so the event loop is not blocked. `kb.sync` is the blocking
 handle underneath.
 
+## Compile and run commands
+
+`ekos.Project` and `ekos.Cli` run the `ekos` binary, so what they do is what the command does —
+the same code, the same files, the same output.
+
+**The binary** is looked for in this order: `bin=` given to `Cli` / `Project`, the variable
+`EKOS_BIN`, the `ekos` installed beside your interpreter, then `PATH`. With none,
+`ekos.BinaryNotFound` says how to install one. If the binary and the package are different
+versions you get a `UserWarning`.
+
+`pip install "ekos[cli]"` is meant to bring the binary as the wheel `ekos-bin`. **That wheel is
+not on PyPI yet**; until it is, install the command as the README shows and the package finds it
+on `PATH`.
+
+### A project
+
+```python
+import ekos
+
+# a project in the EKOS home (~/.ekos, or home=): config and compiled data live there
+shop = ekos.Project.add("shop", source="~/src/shop", detect=True)
+erp = ekos.Project.add("erp", source={"app": "~/src/erp", "db": "~/src/erp-schema"})
+
+# or a directory workspace: ekos.toml and .ekos/ inside the directory
+here = ekos.Project.init("~/work/shop", detect=True)
+
+# one that exists already
+shop = ekos.Project("shop")
+here = ekos.Project(path="~/work/shop")
+```
+
+```python
+run = shop.compile()                 # build, recover, resolve, compile, commit, in order
+run.ok, run.seconds, run.warnings, run.model_calls
+for stage in run.stages:             # Stage: name, returncode, seconds, stdout, stderr, events
+    print(stage.name, stage.seconds)
+
+shop.build(); shop.recover(); shop.resolve(); shop.compile_stage(); shop.commit()   # one at a time
+shop.compile(echo=True)              # let the command print to your terminal as it goes
+```
+
+A stage that fails raises `ekos.CommandError` (with `returncode`, `stderr` and `argv`) and the run
+stops there. With `check=False` you get the `CompileRun` back and `run.failed` is the stage.
+`stage.events` is the stage's run log, one dict per line; `warnings` and `model_calls` are read
+from it. No stage calls a model unless the project's `ekos.toml` configures one.
+
+```python
+shop.status()                        # counts, the store, whether the sources changed
+shop.doctor()                        # environment and configuration checks
+shop.coverage()                      # which input kinds compiled into objects
+shop.freshness()                     # source files changed since the commit
+shop.sources(); shop.add_source("billing", "~/src/billing"); shop.remove_source("billing")
+ekos.Project.list(); shop.show(); shop.remove()       # remove keeps the data in the home's trash
+kb = shop.open()                     # the reader, on what was compiled
+```
+
+These return the JSON the command prints with `--json`, as dicts.
+
+### Any command
+
+Every command of the binary is reachable. The words are the command's path; its arguments are
+keywords:
+
+```python
+shop.run("export", "ossie", status="all", out="model.ossie.yaml")
+shop.run("docs", "generate", layout="curated", output="doc")
+rows = shop.run("semantics", "list", json=True).data        # parsed when json=True
+shop.run("check", "refs", check=False).returncode
+
+cli = ekos.Cli()                     # not tied to a project; home=, tenant=, env=, bin=
+cli.run("project", "list", json=True).data
+cli.run("home", "backup", out="ekos-home.tar.zst")
+```
+
+- An argument's keyword is its name in `ekos <command> --help` with `-` written `_`
+  (`--dry-run` → `dry_run=True`). A flag takes `True`; a repeatable option takes a list; a
+  positional argument is a keyword too (`name="shop"`). `from_=` stands for `--from`. `~` is
+  expanded in an argument that is a file or directory.
+- `cli.commands()` lists every command with its arguments, read from the binary itself
+  (`ekos commands --json`). That list is what command lines are built from, so a command added
+  to the binary works here without a new version of the package — and an unknown command or
+  argument is an `ekos.CommandError` before anything runs.
+- `run` returns a `Result`: `argv`, `returncode`, `stdout`, `stderr`, `seconds`, `data`.
+  `timeout=` stops a command that runs too long.
+- Options are passed as `--name=value` and positionals after `--`, to `subprocess` as a list.
+  There is no shell, so a value is never read as anything but a value.
+- A command that serves keeps running; start it with `start`, which returns the
+  `subprocess.Popen`:
+
+  ```python
+  server = shop.start("mcp", "serve", arguments={"tcp": "127.0.0.1:7331"})
+  ...
+  server.terminate()
+  ```
+
+### Human decisions
+
+Some commands record a person's decision: confirming a definition, resolving a conflict, signing
+a review off. They are refused (`ekos.NotSupported`) unless you made the `Cli` or `Project` with
+`review=True`:
+
+```python
+me = ekos.Project("shop", review=True)
+me.run("semantics", "confirm", targets=["order status"])
+```
+
+That switch is for a script a person runs and means to decide with. It changes nothing about who
+may review: agents (MCP) and API tokens are refused by EKOS itself, and the reading half of this
+package has no path to a decision at all.
+
+### asyncio
+
+```python
+project = await ekos.aio.AsyncProject.add("shop", source="~/src/shop")
+await project.compile()
+kb = await project.open()
+```
+
+`ekos.aio.AsyncCli(...).run(...)` is the same for any command. Each call runs on a worker thread.
+
 ## Recipes
 
 **What breaks if I change this?**
@@ -199,7 +325,9 @@ if kb.refresh():           # another process ran `ekos commit`
 | `ekos.LedgerError` | the path, its `ekos.toml` or its store cannot be opened or read |
 | `ekos.QueryError` | a wrong argument: a malformed id, an EKL query that does not parse, a bound exceeded |
 | `ekos.NotFound` (a `QueryError`) | a well-formed id that names nothing — `get` returns `None` instead |
-| `ekos.NotSupported` | this kind of store, or this reader's scope, cannot serve the call |
+| `ekos.NotSupported` | this kind of store, or this reader's scope, cannot serve the call; or a human decision asked for without `review=True` |
+| `ekos.CommandError` | a command that could not be built (unknown command or argument), or that ran and failed (`returncode`, `stderr`, `argv`) |
+| `ekos.BinaryNotFound` | no `ekos` binary to run |
 
 ## The same answers as MCP
 
@@ -210,7 +338,8 @@ thing.
 
 ## Not yet
 
-- Running the pipeline from Python (`ekos.Project`) and connecting to a remote EKOS
-  (`ekos.connect`): RFC 0269 phase 2.
+- Connecting to a remote EKOS (`ekos.connect`): RFC 0269 phase 2b.
+- The `ekos-bin` wheel on PyPI (the binary by `pip install "ekos[cli]"`): built by the release
+  workflow, not published yet.
 - Contributing facts from an application: its own RFC. It will be a source that is compiled, not
   a direct append.

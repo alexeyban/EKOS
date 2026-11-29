@@ -1,7 +1,7 @@
 name: Python wheels
 
-# RFC 0269 — the `ekos` Python package: one abi3 wheel per platform, built for a tagged version
-# and published to PyPI. `workflow_dispatch` builds and tests the wheels; it publishes them only
+# RFC 0269 — the `ekos` Python package (one abi3 wheel per platform) and `ekos-bin` (the `ekos`
+# command as a wheel), built for a tagged version and published to PyPI. `workflow_dispatch` builds and tests the wheels; it publishes them only
 # when run from `main` with `publish` ticked (the first upload, or a re-run of a failed one —
 # PyPI refuses a version it already has).
 #
@@ -139,6 +139,113 @@ jobs:
           path: python/dist/*.whl
           if-no-files-found: error
 
+  # RFC 0269 phase 2 — `ekos-bin`: the `ekos` command as a wheel (maturin `bindings = "bin"`), so
+  # `pip install "ekos[cli]"` brings what ekos.Project and ekos.Cli run. Same six targets and the
+  # same glibc floor as the engine wheel.
+  bin:
+    name: ekos-bin ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+            build: --zig --compatibility manylinux_2_28
+            smoke: native
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+            build: --zig --compatibility manylinux_2_28
+            smoke: native
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-latest
+            build: --zig --compatibility musllinux_1_2
+            smoke: alpine
+          - target: aarch64-apple-darwin
+            runner: macos-15
+            build: ""
+            smoke: native
+          - target: x86_64-apple-darwin
+            runner: macos-15
+            build: ""
+            smoke: none
+          - target: x86_64-pc-windows-msvc
+            runner: windows-latest
+            build: ""
+            smoke: native
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      - name: Install the pinned toolchain and add the target to it
+        run: |
+          rustup show active-toolchain
+          rustup target add ${{ matrix.target }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: false
+
+      - name: Cache cargo registry
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ekos/target
+          key: bin-wheel-${{ matrix.target }}-${{ hashFiles('ekos/Cargo.lock') }}
+          restore-keys: bin-wheel-${{ matrix.target }}-
+
+      # The C runtime is linked statically on Windows, as in release.yml: `ekos.exe` then needs
+      # no vcruntime140.dll on the machine it is installed on.
+      - name: Build the wheel
+        working-directory: python/bin
+        shell: bash
+        env:
+          UV_PYTHON: "3.10"
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static"
+        run: |
+          uvx --with ziglang "maturin@${MATURIN_VERSION}" build --release --locked \
+            --target ${{ matrix.target }} ${{ matrix.build }} -o dist
+          ls -l dist
+
+      # The installed command runs, and reports the catalogue ekos.Cli is built on.
+      - name: Install and run
+        if: matrix.smoke == 'native'
+        shell: bash
+        run: |
+          set -euo pipefail
+          env="$RUNNER_TEMP/venv-bin"
+          uv venv -q -p 3.10 "$env"
+          py="$env/bin/python"
+          scripts="$env/bin"
+          if [[ ! -x "$py" ]]; then
+            py="$env/Scripts/python.exe"
+            scripts="$env/Scripts"
+          fi
+          uv pip install -q --python "$py" python/bin/dist/*.whl
+          "$scripts/ekos" --version
+          "$scripts/ekos" commands --json > "$RUNNER_TEMP/commands.json"
+          "$py" -c "import json, sys; print(len(json.load(open(sys.argv[1]))['commands']), 'commands')" "$RUNNER_TEMP/commands.json"
+
+      - name: Install and run (Alpine, musl)
+        if: matrix.smoke == 'alpine'
+        run: |
+          docker run --rm -v "$PWD/python/bin/dist:/dist:ro" python:3.13-alpine sh -c '
+            pip install --quiet /dist/*.whl && ekos --version'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bin-wheel-${{ matrix.target }}
+          path: python/bin/dist/*.whl
+          if-no-files-found: error
+
   publish:
     name: Publish to PyPI
     needs: wheel
@@ -156,6 +263,36 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           pattern: wheel-*
+          path: dist
+          merge-multiple: true
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          enable-cache: false
+
+      - name: Publish
+        run: uv publish --trusted-publishing always dist/*.whl
+
+  # `ekos-bin` has its own switch: its PyPI project needs a trusted publisher for this workflow
+  # (environment `pypi`) before the first upload. Set the repository variable
+  # PYPI_PUBLISH_BIN=true once that exists.
+  publish-bin:
+    name: Publish ekos-bin to PyPI
+    needs: bin
+    if: >-
+      vars.PYPI_PUBLISH_BIN == 'true' &&
+      (github.ref_type == 'tag' ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: bin-wheel-*
           path: dist
           merge-multiple: true
 
