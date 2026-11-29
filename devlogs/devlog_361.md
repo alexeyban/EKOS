@@ -134,6 +134,11 @@ one in `crates/cli/tests/read_scope.rs` (a restricted reader's export).
   rejects them. `is_ucschar` in `iri.rs` is the allowed set.
 - **Running Apache Jena on the development machine was refused by the session's permission
   rules** (a downloaded binary). The Jena checks were written but first run in CI.
+- **Jena's `riot --validate` warns on U+FFFD inside a string and then exits non-zero.** Two
+  LedgerSMB evidence fragments hold it (a source file that is not valid UTF-8, read lossily).
+  The literal is legal RDF; `rdf-validate.sh` counts that one warning and fails on any other.
+  The first CI run passed TPC-DS (three formats, TDB2 load, 444 quads counted in SPARQL as
+  stated) and stopped on this.
 - **`[rdf] include`** without `provenance` drops the evidence records but not the links to them.
 
 ---

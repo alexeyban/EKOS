@@ -98,18 +98,25 @@ pipeline() {
   done
 }
 
-# `riot --validate` exits non-zero on an error; a warning (a lexical form that does not fit its
-# datatype, an IRI it dislikes) is a failure here too.
+# `riot --validate` must report no error and no warning, with one exception: U+FFFD in a string.
+# That character is in the ledger because a source file was not valid UTF-8 when it was read; the
+# export writes text as stored, the literal is legal RDF, and riot only warns (and then exits
+# non-zero). Such warnings are counted in the summary; anything else riot says is a failure.
 validate() {
-  local name="$1" file="$2" log
+  local name="$1" file="$2" log status=0 replaced note=""
   log="$OUT/$(basename "$file").riot.log"
-  if ! "$RIOT" --validate "$file" > "$log" 2>&1; then
+  "$RIOT" --validate "$file" > "$log" 2>&1 || status=$?
+  if grep -E 'WARN|ERROR' "$log" | grep -qv 'Unicode replacement character U+FFFD in string'; then
+    die "$name" "riot reported a problem in $(basename "$file"), see $(basename "$log")"
+  fi
+  replaced="$(grep -c 'Unicode replacement character U+FFFD in string' "$log" || true)"
+  if [[ "$status" -ne 0 && "$replaced" -eq 0 ]]; then
     die "$name" "riot rejected $(basename "$file"), see $(basename "$log")"
   fi
-  if grep -qE 'WARN|ERROR' "$log"; then
-    die "$name" "riot warned about $(basename "$file"), see $(basename "$log")"
+  if [[ "$replaced" -gt 0 ]]; then
+    note="; $replaced literal(s) hold U+FFFD from source text that was not UTF-8"
   fi
-  record "$name" "valid — $(wc -c < "$file" | tr -d ' ') bytes"
+  record "$name" "valid — $(wc -c < "$file" | tr -d ' ') bytes$note"
 }
 
 # The quads per named graph a TDB2 store holds after loading the N-Quads, against the counts

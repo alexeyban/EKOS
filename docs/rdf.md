@@ -223,5 +223,7 @@ scripts/rdf-validate.sh --out rdf-report --ledgersmb  # and LedgerSMB, cloned at
 
 The script compiles the fixture, exports all three formats and the vocabulary, runs
 `riot --validate` on each, loads the N-Quads into TDB2 and compares the per-graph counts a SPARQL
-query returns with the ones the export states. `.github/workflows/rdf.yml` runs it on every
+query returns with the ones the export states. One riot warning is reported, not failed on:
+U+FFFD in a string, which is in the ledger when a source file was not valid UTF-8 (two evidence
+fragments in LedgerSMB). `.github/workflows/rdf.yml` runs it on every
 change to the exporter.
