@@ -13,7 +13,6 @@ older than 3.11, so the file is read by table header and key.
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -23,26 +22,24 @@ from changed_lines import changed, git_diff, repo_root
 LOCKS = ("uv.lock", "poetry.lock", "pdm.lock", "pylock.toml", "requirements.txt")
 
 
-HEADER = re.compile(r"^\s*\[([^\]]+)\]\s*(?:#.*)?$")
-KEY = re.compile(r"^\s*([A-Za-z0-9_.\"-]+)\s*=\s*(.*)$")
 GROUP_TABLES = ("project.optional-dependencies", "dependency-groups")
 
 
 def declares_dependencies(text: str) -> bool:
     """A non-empty `project.dependencies`, or any optional or dependency group."""
     table = ""
-    for line in text.splitlines():
-        header = HEADER.match(line)
-        if header:
-            table = header.group(1).strip()
+    for raw in text.splitlines():
+        # Plain string work, no regular expression: Sonar reports backtracking ones (S8786).
+        line = raw.split("#")[0].strip()
+        if line.startswith("[") and line.endswith("]"):
+            table = line.strip("[]").strip()
             continue
-        key = KEY.match(line)
-        if not key:
+        name, equals, value = line.partition("=")
+        if not equals or value.strip() == "[]":
             continue
-        name, value = key.group(1), key.group(2).split("#")[0].strip()
-        if table in GROUP_TABLES and value != "[]":
-            return True
-        if table == "project" and name == "dependencies" and value != "[]":
+        if table in GROUP_TABLES or (
+            table == "project" and name.strip() == "dependencies"
+        ):
             return True
     return False
 
