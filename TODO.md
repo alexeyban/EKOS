@@ -7344,3 +7344,13 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] RFC 0269 phase 2: `ekos-bin` registered on PyPI (trusted publisher, `PYPI_PUBLISH_BIN=true`); version 1.7.0
       tagged so `ekos` and `ekos-bin` publish together (2026-11-29)
 - [ ] Python contribute ("Python as a source"): own RFC — a facts inbox compiled like any source, never direct appends
+- [x] RFC 0270 R0 + R1 (RDF export): crate `ekos-rdf-gen` (pure; N-Quads, TriG, Turtle through oxttl), `ekos export rdf`
+      (`--format`, `--as-of`, `--include claims,provenance`, `--kinds`, `--rel-kinds`, `--base-iri`, `--vocabulary`,
+      `--read-scope`), `[rdf]`, generated `ekos.ttl`, `scripts/rdf-validate.sh` + `rdf.yml` (Apache Jena riot, TDB2
+      load, SPARQL counts), `docs/rdf.md`; measured on LedgerSMB (422,572 quads, 10 s) and EKOS's own ledger
+      (493,762 quads, 12 s) (2026-11-29, devlog_361)
+- [ ] RFC 0270 R2: `ekos sparql` and a read-only console endpoint over an in-memory Oxigraph (feature-gated)
+- [ ] RFC 0270 R3: JSON-LD with a context, MCP `ekos_rdf_export`, console download, the Python read, property
+      promotions (a table's columns as nodes)
+- [ ] RFC 0270 R4: `[semantics] ontology` reads a Turtle / SKOS vocabulary
+- [ ] RFC 0270: serve `ekos.ttl` at `https://ekos.dev/ns` (owner's decision 2); the article (decision 6)

@@ -1,0 +1,81 @@
+name: RDF validation
+
+# RFC 0270 — EKOS's RDF exports, checked by Apache Jena (`scripts/rdf-validate.sh`): N-Quads,
+# TriG, Turtle and the vocabulary through `riot --validate`, then loaded into a TDB2 store whose
+# per-graph counts, asked in SPARQL, must be the ones the export states. EKOS writes with oxttl;
+# a parser and a store from another project are the point.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ekos/crates/rdf-gen/**"
+      - "ekos/crates/kir/src/custom_kinds.rs"
+      - "ekos/crates/cli/src/commands/export_rdf.rs"
+      - "ekos/crates/cli/tests/rdf_e2e.rs"
+      - "tests/fixtures/ossie-tpcds/**"
+      - "scripts/rdf-validate.sh"
+      - ".github/workflows/rdf.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ekos/crates/rdf-gen/**"
+      - "ekos/crates/kir/src/custom_kinds.rs"
+      - "ekos/crates/cli/src/commands/export_rdf.rs"
+      - "ekos/crates/cli/tests/rdf_e2e.rs"
+      - "tests/fixtures/ossie-tpcds/**"
+      - "scripts/rdf-validate.sh"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Apache Jena
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+
+      - name: Cache cargo
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ekos/target
+          key: ${{ runner.os }}-cargo-rdf-${{ hashFiles('ekos/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      - name: Build ekos
+        working-directory: ekos
+        run: cargo build --locked -p ekos
+
+      - name: Mapping and end-to-end tests
+        working-directory: ekos
+        run: cargo test --locked -p ekos-rdf-gen && cargo test --locked -p ekos --test rdf_e2e
+
+      - name: Validate with Apache Jena (TPC-DS fixture and LedgerSMB)
+        env:
+          EKOS_BIN: ${{ github.workspace }}/ekos/target/debug/ekos
+        run: scripts/rdf-validate.sh --out rdf-report --ledgersmb
+
+      - name: Summary
+        if: always()
+        run: |
+          if [ -f rdf-report/summary.md ]; then cat rdf-report/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rdf-validation
+          path: |
+            rdf-report/summary.md
+            rdf-report/*.log
+            rdf-report/*.tsv
+            rdf-report/ekos.ttl
+          retention-days: 30

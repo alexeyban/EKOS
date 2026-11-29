@@ -2494,6 +2494,39 @@ enum ExportCommands {
         #[arg(long)]
         with_time_spine: bool,
     },
+    /// The ledger as an RDF 1.1 dataset (RFC 0270): objects, relationships and their evidence
+    /// as N-Quads, TriG or Turtle. What is pending review is written only with
+    /// `--include claims`, in its own graph and never as a plain edge
+    Rdf {
+        /// nquads (default), trig or turtle; taken from the extension of --out when not given.
+        /// Turtle has no named graphs and holds the facts alone
+        #[arg(long, value_name = "FORMAT")]
+        format: Option<String>,
+        /// Write here instead of stdout
+        #[arg(long)]
+        out: Option<std::path::PathBuf>,
+        /// The ledger as it stood at this RFC 3339 instant. Default: now
+        #[arg(long = "as-of", value_name = "RFC3339")]
+        as_of: Option<String>,
+        /// The optional graphs to write, comma-separated: `provenance` (evidence records),
+        /// `claims` (what is pending review), or `none`. Default: `[rdf] include`, else
+        /// `provenance`
+        #[arg(long, value_delimiter = ',', value_name = "GRAPHS")]
+        include: Option<Vec<String>>,
+        /// Only objects of these kinds (comma-separated). Default: every kind
+        #[arg(long, value_delimiter = ',', value_name = "KINDS")]
+        kinds: Vec<String>,
+        /// Only relationships of these kinds (comma-separated). Default: every kind
+        #[arg(long = "rel-kinds", value_delimiter = ',', value_name = "KINDS")]
+        rel_kinds: Vec<String>,
+        /// Name things under this IRI (`<base>object/<id>`, …) instead of `urn:uuid:<id>`.
+        /// Must end in `/` or `#`. Default: `[rdf] base-iri`
+        #[arg(long = "base-iri", value_name = "IRI")]
+        base_iri: Option<String>,
+        /// Print the vocabulary (`ekos.ttl`) instead of an export; reads no ledger
+        #[arg(long)]
+        vocabulary: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -2748,10 +2781,16 @@ fn with_read_scope(
     };
     if !matches!(
         command,
-        Commands::Mcp { .. } | Commands::Ekl { .. } | Commands::Query { .. }
+        Commands::Mcp { .. }
+            | Commands::Ekl { .. }
+            | Commands::Query { .. }
+            | Commands::Export {
+                subcommand: ExportCommands::Rdf { .. }
+            }
     ) {
         bail!(
-            "--read-scope applies to `ekos mcp serve`, `ekos ekl` and `ekos query` only: other \
+            "--read-scope applies to `ekos mcp serve`, `ekos ekl`, `ekos query` and `ekos export \
+             rdf` only: other \
              commands read more than the ledger, and a scope could not be enforced on them"
         );
     }
@@ -2853,6 +2892,10 @@ fn emits_machine_output(command: &Commands) -> bool {
             subcommand:
                 TransformationCommands::Graph { json, .. } | TransformationCommands::List { json, .. },
         } => *json,
+        // RFC 0270: without --out the dataset itself goes to stdout.
+        Commands::Export {
+            subcommand: ExportCommands::Rdf { out, .. },
+        } => out.is_none(),
         Commands::Check {
             subcommand: CheckCommands::Refs { format, .. },
         } => *format != crate::commands::check::Format::Table,
@@ -4059,6 +4102,29 @@ fn dispatch_export(
             out,
             with_time_spine,
         } => crate::commands::export::dbt_semantic(config, cwd, &out, with_time_spine),
+        ExportCommands::Rdf {
+            format,
+            out,
+            as_of,
+            include,
+            kinds,
+            rel_kinds,
+            base_iri,
+            vocabulary,
+        } => crate::commands::export_rdf::rdf(
+            config,
+            cwd,
+            &crate::commands::export_rdf::RdfArgs {
+                format,
+                out,
+                as_of,
+                include,
+                kinds,
+                rel_kinds,
+                base_iri,
+                vocabulary,
+            },
+        ),
     }
 }
 

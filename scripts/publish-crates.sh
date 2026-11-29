@@ -58,6 +58,7 @@ ekos-runtime
 ekos-clickhouse-query
 ekos-cluster
 ekos-dbt-gen
+ekos-rdf-gen
 ekos-distributed
 ekos-docs-gen
 ekos-ekl

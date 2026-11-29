@@ -59,6 +59,7 @@ ekos-observation-sdk.workspace = true
 ekos-recovery.workspace = true
 ekos-sqlgen.workspace = true
 ekos-ossie.workspace = true
+ekos-rdf-gen.workspace = true
 ekos-sql-dialect-sdk.workspace = true
 sqlparser.workspace = true
 ekos-clickhouse-query.workspace = true

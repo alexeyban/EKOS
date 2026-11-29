@@ -78,6 +78,7 @@ members = [
     "plugins/sql-dialect-sqlite",
     "crates/sqlgen",
     "crates/ossie",
+    "crates/rdf-gen",
     "crates/clickhouse-query",
 ]
 
@@ -157,6 +158,7 @@ ekos-plugin-sql-dialect-snowflake  = { path = "plugins/sql-dialect-snowflake", v
 ekos-plugin-sql-dialect-sqlite     = { path = "plugins/sql-dialect-sqlite", version = "1.4.3" }
 ekos-sqlgen                        = { path = "crates/sqlgen", version = "1.4.3" }
 ekos-ossie                         = { path = "crates/ossie", version = "1.4.3" }
+ekos-rdf-gen                       = { path = "crates/rdf-gen", version = "1.4.3" }
 ekos-plugin-treasury               = { path = "plugins/treasury", version = "1.4.3" }
 ekos-recovery                      = { path = "crates/recovery", version = "1.4.3" }
 ekos-runtime                       = { path = "crates/runtime", version = "1.4.3" }

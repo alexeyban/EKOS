@@ -149,6 +149,7 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("import linkml", Class::Review, false),
     ("export ossie", Class::Read, false),
     ("export dbt-semantic", Class::Read, false),
+    ("export rdf", Class::Read, false),
     ("import ossie", Class::Review, false),
     ("identity scan", Class::Write, false),
     ("treasury scan", Class::External, false),

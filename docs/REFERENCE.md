@@ -1522,6 +1522,37 @@ scripts/ossie-validate.sh --out ossie-report     # clones apache/ossie at the pi
 OSSIE_REF=main scripts/ossie-validate.sh         # against Ossie's latest spec
 ```
 
+### RDF export (RFC 0270)
+
+`ekos export rdf` writes the ledger as an RDF 1.1 dataset — objects, relationships and the
+evidence each was derived from — for a team that already runs a triple store. N-Quads (the
+default), TriG, or Turtle; no blank nodes; sorted, so an unchanged ledger gives the same bytes.
+
+```bash
+ekos export rdf --out shop.nq                              # facts and their evidence
+ekos export rdf --include claims,provenance --out all.trig # also what is pending review
+ekos export rdf --as-of 2026-10-01T00:00:00Z --out then.nq
+ekos export rdf --base-iri https://kg.example.com/shop/ --out shop.nq
+ekos export rdf --vocabulary > ekos.ttl
+```
+
+- **Four graphs.** The default graph describes the export (options, counts, what was left out);
+  `graph/facts` holds what is not pending review; `graph/provenance` the evidence records
+  (`prov:wasDerivedFrom`); `graph/claims`, written only with `--include claims`, what is.
+- **A relationship is written twice**: as a plain edge (`<orders> ekosr:ForeignKey <customers>`)
+  and as a node with its properties, validity and evidence.
+- **Hypotheses stay hypotheses.** Something pending review is a node in `graph/claims` and never
+  a plain edge; a rejected item is not exported; a confirmed `SameAs` is `ekosr:SameAs`, never
+  `owl:sameAs`; a mapping suggestion is `ekos:suggestedMapping`, never `skos:exactMatch`.
+- **Values.** Text, booleans, whole numbers and other numbers are `xsd:` literals; a list or map
+  is one `rdf:JSON` literal (a table's `columns` is one), so nested values are opaque to SPARQL.
+- **IRIs.** `urn:uuid:<id>` unless `--base-iri` or `[rdf] base-iri` is set; kinds and property
+  keys under `https://ekos.dev/ns…`, names percent-encoded.
+- The export honours `--read-scope`, and its class in the console is `read`.
+
+Not claimed: OWL semantics, reasoning, a SPARQL endpoint. CI validates the exports with Apache
+Jena (`scripts/rdf-validate.sh`, `.github/workflows/rdf.yml`). Full mapping: [`docs/rdf.md`](rdf.md).
+
 ### dbt metadata extraction (RFC 0117)
 
 dbt can point at any warehouse, so `ekos recover` extracts real `Table` objects from a dbt

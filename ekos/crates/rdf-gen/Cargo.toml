@@ -1,0 +1,19 @@
+[package]
+name = "ekos-rdf-gen"
+description = "RFC 0270 — the EKOS ledger as an RDF 1.1 dataset: pure rendering of KIR objects, relationships and evidence into N-Quads, TriG and Turtle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ekos-kir.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+oxrdf = "0.3"
+oxttl = "0.2"
+
+[dev-dependencies]
+uuid.workspace = true

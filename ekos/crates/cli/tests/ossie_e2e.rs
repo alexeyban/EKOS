@@ -11,79 +11,12 @@
 //! structural checks (`ekos_ossie::check`). `scripts/ossie-validate.sh` runs the same flow through
 //! Ossie's own `validation/validate.py`.
 
+mod common;
+
+use common::{fixture, ok, pipeline, tpcds_workspace as workspace};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
-
-fn fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/ossie-tpcds")
-}
-
-fn run(cwd: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_ekos"))
-        .args(args)
-        .current_dir(cwd)
-        .env("EKOS_HOME", cwd.join(".home"))
-        .env("NO_COLOR", "1")
-        .env_remove("EKOS_PROJECT")
-        .env_remove("EKOS_TENANT")
-        .env_remove("EKOS_CONFIG")
-        .env_remove("EKOS_WORKSPACE")
-        .output()
-        .expect("running the ekos binary")
-}
-
-fn ok(cwd: &Path, args: &[&str]) -> String {
-    let out = run(cwd, args);
-    assert!(
-        out.status.success(),
-        "`ekos {}` failed:\n{}\n{}",
-        args.join(" "),
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).into_owned()
-}
-
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for e in std::fs::read_dir(from).unwrap() {
-        let e = e.unwrap();
-        let target = to.join(e.file_name());
-        if e.file_type().unwrap().is_dir() {
-            copy_dir(&e.path(), &target);
-        } else {
-            std::fs::copy(e.path(), target).unwrap();
-        }
-    }
-}
-
-/// A workspace with the fixture's schema; the Ossie model is held back until step 2.
-fn workspace(dir: &Path) -> PathBuf {
-    let ws = dir.join("ws");
-    copy_dir(&fixture().join("db"), &ws.join("db"));
-    ok(&ws, &["init"]);
-    let mut toml = std::fs::read_to_string(ws.join("ekos.toml")).unwrap();
-    toml.push_str("\n[semantics]\nenabled = true\n");
-    if toml.contains("[recover.sql]") {
-        toml = toml.replace(
-            "[recover.sql]",
-            "[recover.sql]\ndefault-dialect = \"postgres\"",
-        );
-    } else {
-        toml.push_str("\n[recover.sql]\ndefault-dialect = \"postgres\"\n");
-    }
-    std::fs::write(ws.join("ekos.toml"), toml).unwrap();
-    ws
-}
-
-fn pipeline(ws: &Path) -> String {
-    let mut log = String::new();
-    for stage in ["build", "recover", "resolve", "compile", "commit"] {
-        log.push_str(&ok(ws, &[stage]));
-    }
-    log
-}
+use std::path::Path;
+use std::process::Command;
 
 /// `ekos export ossie --json` with `extra` flags, validated, as JSON.
 fn export(ws: &Path, extra: &[&str]) -> Value {

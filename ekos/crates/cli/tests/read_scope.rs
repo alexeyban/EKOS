@@ -725,3 +725,97 @@ fn the_cli_flag_filters_reads_and_is_refused_elsewhere() {
     assert!(!out.status.success());
     assert!(leaked(&String::from_utf8_lossy(&out.stdout), PUBLIC_MARKERS).is_empty());
 }
+
+/// RFC 0270: `ekos export rdf` reads through the same scoped store, so a restricted reader's
+/// export holds nothing a scope hides — no object, no edge to one, no evidence fragment — and
+/// no object that `ekos ekl` would not return to the same reader.
+#[test]
+fn the_rdf_export_holds_nothing_a_scope_hides() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = project(tmp.path());
+    let export = |scope: Option<&str>| -> String {
+        let mut args = Vec::new();
+        if let Some(file) = scope {
+            args.extend(["--read-scope", file]);
+        }
+        args.extend([
+            "--project",
+            "shop",
+            "export",
+            "rdf",
+            "--include",
+            "claims,provenance",
+        ]);
+        ok(&home, &args)
+    };
+    /// The ids of the objects in an export: the subjects that state a kind.
+    fn objects(nquads: &str) -> Vec<String> {
+        nquads
+            .lines()
+            .filter(|l| l.contains(" <https://ekos.dev/ns#kind> "))
+            .filter_map(|l| l.strip_prefix("<urn:uuid:"))
+            .map(|l| l[..36].to_string())
+            .collect()
+    }
+
+    let all = export(None);
+    assert_eq!(
+        leaked(&all, SECRET_DIR_MARKERS).len(),
+        SECRET_DIR_MARKERS.len(),
+        "the unrestricted export should hold every marker, or this test proves nothing"
+    );
+    let everything = objects(&all);
+
+    for (name, scope, hidden_words) in [
+        ("directories", deny_directories(), SECRET_DIR_MARKERS),
+        ("api only", api_only(), SECRET_DIR_MARKERS),
+        ("api only", api_only(), HANDBOOK_MARKERS),
+    ] {
+        let scope_file = tmp.path().join("scope.json");
+        std::fs::write(&scope_file, scope.to_string()).unwrap();
+        let file = scope_file.to_str().unwrap();
+        let scoped = export(Some(file));
+        assert!(
+            leaked(&scoped, hidden_words).is_empty(),
+            "{name}: {:?}",
+            leaked(&scoped, hidden_words)
+        );
+        assert_eq!(leaked(&scoped, PUBLIC_MARKERS).len(), PUBLIC_MARKERS.len());
+
+        let visible = ok(
+            &home,
+            &[
+                "--read-scope",
+                file,
+                "--project",
+                "shop",
+                "ekl",
+                "FIND Object LIMIT 100000",
+                "--json",
+            ],
+        );
+        let exported = objects(&scoped);
+        assert!(
+            !exported.is_empty() && exported.len() < everything.len(),
+            "{name}"
+        );
+        for id in &exported {
+            assert!(
+                visible.contains(id),
+                "{name}: {id} is exported but not readable"
+            );
+        }
+        // Nothing in the file points at a hidden object either: every id it names anywhere
+        // (an edge's end, an evidence record) is in the unrestricted reader's view of them.
+        let hidden: Vec<&String> = everything
+            .iter()
+            .filter(|id| !exported.contains(id))
+            .collect();
+        for id in hidden {
+            assert!(
+                !scoped.contains(id.as_str()),
+                "{name}: hidden object {id} is named"
+            );
+        }
+    }
+}

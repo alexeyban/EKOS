@@ -49,6 +49,9 @@ pub struct EkosConfig {
     /// RFC 0233: `[xref]` — the cross-reference integrity check.
     #[serde(default)]
     pub xref: XrefConfig,
+    /// RFC 0270: `[rdf]` — defaults of `ekos export rdf`.
+    #[serde(default)]
+    pub rdf: RdfConfig,
     /// RFC 0250: `[sql-generate]` — EKOS's SQL agent over MCP (`ekos_sql_generate`).
     #[serde(default)]
     pub sql_generate: SqlGenerateConfig,
@@ -478,6 +481,34 @@ pub struct ConflictsConfig {
 impl Default for ConflictsConfig {
     fn default() -> Self {
         Self { enabled: true }
+    }
+}
+
+/// RFC 0270 — `[rdf]`: the defaults of `ekos export rdf`. The command's own options override
+/// each of them for one run.
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct RdfConfig {
+    /// Name objects, relationships, evidence and graphs under this IRI (`<base>object/<id>`)
+    /// instead of `urn:uuid:<id>`. An absolute IRI ending in `/` or `#`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_iri: Option<String>,
+    /// The optional graphs an export writes: `provenance` (the evidence records) and `claims`
+    /// (what is pending review). Default `["provenance"]`.
+    #[serde(default = "default_rdf_include")]
+    pub include: Vec<String>,
+}
+
+fn default_rdf_include() -> Vec<String> {
+    vec!["provenance".to_string()]
+}
+
+impl Default for RdfConfig {
+    fn default() -> Self {
+        Self {
+            base_iri: None,
+            include: default_rdf_include(),
+        }
     }
 }
 
@@ -1608,6 +1639,7 @@ impl Default for EkosConfig {
             freshness: FreshnessConfig::default(),
             conflicts: ConflictsConfig::default(),
             xref: XrefConfig::default(),
+            rdf: RdfConfig::default(),
             sql_generate: SqlGenerateConfig::default(),
             tickets: TicketsConfig::default(),
             review: ReviewConfig::default(),
