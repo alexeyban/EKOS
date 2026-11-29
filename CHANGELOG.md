@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Python**
+- A file or directory argument given to `ekos.Cli.run` / `Project.run` is made absolute against the calling
+  process's directory. A relative `out=` for a home project was written into the project's source directory.
+- `docs/python-api.md`: every class and function of the package, generated from its source
+  (`scripts/python-api-doc.py`, checked in CI). The guide has recipes for projects and commands.
+
 ## v1.7.0 — 2026-11-29
 
 **EKOS for Python** (RFC 0269; `pip install ekos`)
@@ -16,7 +22,8 @@
   as keywords. Command lines are built from `ekos commands --json` and never pass through a shell.
 - Commands that record a person's decision (confirm, reject, resolve, sign off) are refused from Python unless
   the `Cli` or `Project` was made with `review=True`.
-- `pip install ekos-bin` installs the `ekos` command as a wheel. `ekos.aio` has the same for asyncio.
+- `ekos.aio` has the same for asyncio. The `ekos` command is also built as a wheel, `ekos-bin`; it is not on
+  PyPI yet.
 - Guide: `docs/python.md`; examples: `python/examples`.
 
 **The README is short; the reference moved** — feature-by-feature text is in `docs/REFERENCE.md`.

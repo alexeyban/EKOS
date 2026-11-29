@@ -37,6 +37,7 @@ class Stage(_Record):
 
     @property
     def ok(self) -> bool:
+        """Whether the stage exited with 0."""
         return self.returncode == 0
 
     def _last(self, stage: str, msg: str) -> JsonDict:
@@ -64,22 +65,27 @@ class CompileRun(_Record):
 
     @property
     def ok(self) -> bool:
+        """Whether every stage ran and succeeded."""
         return len(self.stages) > 0 and all(stage.ok for stage in self.stages)
 
     @property
     def failed(self) -> Stage | None:
+        """The stage that failed, or ``None``."""
         return next((stage for stage in self.stages if not stage.ok), None)
 
     @property
     def seconds(self) -> float:
+        """The time the stages took, added up."""
         return round(sum(stage.seconds for stage in self.stages), 3)
 
     @property
     def warnings(self) -> int:
+        """The warnings of every stage, added up."""
         return sum(stage.warnings for stage in self.stages)
 
     @property
     def model_calls(self) -> int:
+        """The model calls of every stage, added up."""
         return sum(stage.model_calls for stage in self.stages)
 
 

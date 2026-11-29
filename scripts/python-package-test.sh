@@ -69,6 +69,9 @@ SQL
   done
 )
 
+echo "── the API reference is what the source says"
+python3 "$repo/scripts/python-api-doc.py" --check
+
 echo "── ruff, mypy"
 "$py" -m ruff check .
 "$py" -m ruff format --check .

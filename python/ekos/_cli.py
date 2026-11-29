@@ -113,6 +113,7 @@ class Command(_Record):
 
     @property
     def name(self) -> str:
+        """The path as one text: ``"project add"``."""
         return " ".join(self.path)
 
 
@@ -129,6 +130,7 @@ class Result(_Record):
 
     @property
     def ok(self) -> bool:
+        """Whether the command exited with 0."""
         return self.returncode == 0
 
 
@@ -166,8 +168,10 @@ def _text(spec: Argument, item: Any) -> str:
         raise CommandError(f"{spec.id}: a value is text, a number or a path")
     text = os.fspath(item) if isinstance(item, os.PathLike) else str(item)
     if spec.kind == "path":
-        # No shell reads this, so `~` is expanded here.
-        text = os.path.expanduser(text)
+        # No shell reads this, so `~` is expanded here. It is made absolute against this
+        # process's directory: with `--project` the command works in the project's source
+        # directory, and a relative `out=` would otherwise be written among the sources.
+        text = os.path.abspath(os.path.expanduser(text))
     if "\x00" in text:
         raise CommandError(f"{spec.id}: a value cannot hold a NUL byte")
     if spec.possible and text not in spec.possible:

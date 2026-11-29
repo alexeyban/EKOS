@@ -130,10 +130,15 @@ def test_a_wrong_argument_is_refused_before_anything_runs(
     assert refused.value.argv == []
 
 
-def test_a_path_argument_has_its_home_expanded_and_a_plain_value_does_not() -> None:
-    export = command("export", arg("out", kind="path"), arg("note"))
-    argv = _cli.build_argv(export, {"out": "~/model.yaml", "note": "~/kept"})
-    assert argv == ["export", f"--out={os.path.expanduser('~/model.yaml')}", "--note=~/kept"]
+def test_a_path_argument_is_made_absolute_and_a_plain_value_is_left_alone() -> None:
+    export = command("export", arg("out", kind="path"), arg("to", kind="path"), arg("note"))
+    argv = _cli.build_argv(export, {"out": "~/model.yaml", "to": "here.yaml", "note": "~/kept"})
+    assert argv == [
+        "export",
+        f"--out={os.path.expanduser('~/model.yaml')}",
+        f"--to={os.path.abspath('here.yaml')}",
+        "--note=~/kept",
+    ]
 
 
 def test_an_unknown_command_names_its_neighbours() -> None:
@@ -325,10 +330,17 @@ def test_sources_are_added_and_removed(cli: ekos.Cli, tmp_path: Path) -> None:
 
 
 @needs_binary
-def test_any_other_command_runs_against_the_project(shop: ekos.Project, tmp_path: Path) -> None:
+def test_any_other_command_runs_against_the_project(
+    shop: ekos.Project, sources: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     out = tmp_path / "model.ossie.yaml"
     shop.run("export", "ossie", status="all", out=out)
     assert "customers" in out.read_text(encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    before = tree_digest(sources)
+    shop.run("export", "ossie", status="all", out="relative.ossie.yaml")
+    assert (tmp_path / "relative.ossie.yaml").is_file(), "a relative path is the caller's"
+    assert tree_digest(sources) == before
     rows = shop.run("ekl", query="FIND Object WHERE kind = 'Table'", json=True)
     assert rows.ok and "orders" in rows.stdout
 

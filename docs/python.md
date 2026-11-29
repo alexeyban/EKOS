@@ -8,6 +8,8 @@ toolchain to install.
 pip install ekos
 ```
 
+Every class and function is listed in the [API reference](python-api.md).
+
 Python 3.10 or newer, on Linux (x86_64 and aarch64, glibc 2.28+ or musl), macOS (Apple silicon
 and Intel) and Windows x86_64. The wheel has no dependencies.
 
@@ -25,7 +27,9 @@ The package has two halves:
 ## From nothing to a first answer
 
 ```bash
-pip install ekos ekos-bin     # the package, and the ekos command it runs
+pip install ekos
+# the ekos command, which the package runs to compile — see the README for Windows and installers
+curl -fsSL https://raw.githubusercontent.com/alexeyban/EKOS/main/install.sh | sh
 ```
 
 ```python
@@ -156,8 +160,8 @@ the same code, the same files, the same output.
 `ekos.BinaryNotFound` says how to install one. If the binary and the package are different
 versions you get a `UserWarning`.
 
-`pip install ekos-bin` installs the binary as a wheel, beside your interpreter, in the same
-version as the package. Any other install of the `ekos` command works too.
+Any install of the `ekos` command works: the installer script, a package, a release archive.
+(`ekos-bin`, the same binary as a wheel, is built with every release; it is not on PyPI yet.)
 
 ### A project
 
@@ -221,8 +225,10 @@ cli.run("home", "backup", out="ekos-home.tar.zst")
 
 - An argument's keyword is its name in `ekos <command> --help` with `-` written `_`
   (`--dry-run` → `dry_run=True`). A flag takes `True`; a repeatable option takes a list; a
-  positional argument is a keyword too (`name="shop"`). `from_=` stands for `--from`. `~` is
-  expanded in an argument that is a file or directory.
+  positional argument is a keyword too (`name="shop"`). `from_=` stands for `--from`.
+- An argument that is a file or directory is made absolute against your process's directory
+  (and `~` is expanded), so `out="model.yaml"` is written where your script runs. From a shell,
+  `ekos --project shop export … --out model.yaml` writes it in the project's source directory.
 - `cli.commands()` lists every command with its arguments, read from the binary itself
   (`ekos commands --json`). That list is what command lines are built from, so a command added
   to the binary works here without a new version of the package — and an unknown command or
@@ -265,7 +271,102 @@ kb = await project.open()
 
 `ekos.aio.AsyncCli(...).run(...)` is the same for any command. Each call runs on a worker thread.
 
-## Recipes
+## Recipes: projects and commands
+
+**Recompile only when the sources changed.**
+
+```python
+shop = ekos.Project("shop")
+if shop.freshness()["status"] != "fresh":
+    run = shop.compile()
+    print(f"recompiled in {run.seconds} s: {shop.status()['objects']} objects")
+```
+
+**A check in CI.** Fail the job when a stage fails, when an input kind compiled into nothing, or
+when the integrity check finds a broken reference:
+
+```python
+import sys
+
+run = shop.compile(check=False)
+if run.failed is not None:
+    sys.exit(f"{run.failed.name} failed:\n{run.failed.stderr}")
+
+empty = [row["kind"] for row in shop.coverage()["rows"]
+         if row["files_present"] and not row["objects_produced"]]
+if empty:
+    sys.exit(f"nothing was compiled from: {', '.join(empty)}")
+
+if shop.run("check", "refs", fail_on="error", check=False).returncode != 0:
+    sys.exit("broken references: run `ekos check refs`")
+```
+
+**Export what was compiled.**
+
+```python
+shop.run("export", "ossie", status="all", out="shop.ossie.yaml")     # Apache Ossie model
+shop.run("docs", "generate", layout="curated", output="shop-docs")   # README, Architecture, API…
+graph = shop.run("graph", "export").stdout                           # the graph as JSON
+```
+
+**A project of several repositories.**
+
+```python
+erp = ekos.Project.add("erp", source={"app": "~/src/erp", "billing": "~/src/billing"})
+erp.compile()
+for source in erp.sources():
+    print(source["name"], source["path"])
+tables = erp.open().ekl("FIND Object WHERE kind = 'Table'")
+```
+
+**Every project in the home, compiled at once.**
+
+```python
+import asyncio
+import ekos, ekos.aio
+
+async def refresh(name: str) -> tuple[str, bool, float]:
+    project = ekos.aio.AsyncProject(ekos.Project(name))
+    run = await project.compile(check=False)
+    return name, run.ok, run.seconds
+
+async def main() -> None:
+    names = [entry["project"] for entry in ekos.Project.list()]
+    for name, ok, seconds in await asyncio.gather(*(refresh(n) for n in names)):
+        print(f"{name:<12} {'ok' if ok else 'FAILED'} {seconds:6.2f} s")
+
+asyncio.run(main())
+```
+
+**When a command fails.**
+
+```python
+try:
+    ekos.Project("missing").compile()
+except ekos.CommandError as error:
+    print(error.returncode)        # 1
+    print(error.argv)              # the command line that ran
+    print(error)                   # `ekos build` failed (1): Error: no project "missing" …
+```
+
+**Find a command and its arguments.**
+
+```python
+for command in ekos.Cli().commands():
+    if command.path[0] == "export":
+        print(command.name, [argument.id for argument in command.arguments])
+# export linkml ['status', 'out', 'name', 'json']
+# export ossie ['status', 'out', 'name', 'json', 'database', 'source']
+# export dbt-semantic ['out', 'with_time_spine']
+```
+
+**Back the home up.**
+
+```python
+ekos.Cli().run("home", "backup", out="ekos-home.tar.zst")
+```
+
+## Recipes: reading
 
 **What breaks if I change this?**
 

@@ -24,7 +24,7 @@ answer = kb.query("which tables reference customers?")   # claims with evidence,
 ```
 
 Knowledge enters a ledger by compiling sources. From 1.7.0 the package runs the `ekos` command
-for that too — `pip install ekos-bin` brings the binary, or it is found on `PATH` / in `EKOS_BIN`:
+for that too (it finds the binary on `PATH`, or in `EKOS_BIN`):
 
 ```python
 shop = ekos.Project.add("shop", source="~/src/shop", detect=True)
@@ -33,6 +33,7 @@ kb = shop.open()
 shop.run("export", "ossie", out="model.yaml")   # any other ekos command
 ```
 
-Full guide: [docs/python.md](https://github.com/alexeyban/EKOS/blob/main/docs/python.md).
+Guide: [docs/python.md](https://github.com/alexeyban/EKOS/blob/main/docs/python.md).
+API reference: [docs/python-api.md](https://github.com/alexeyban/EKOS/blob/main/docs/python-api.md).
 Examples: [python/examples](https://github.com/alexeyban/EKOS/tree/main/python/examples).
 Build from a checkout: `uvx maturin build --release` in this directory.
