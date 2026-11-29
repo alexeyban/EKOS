@@ -70,7 +70,7 @@ fi
 if [[ -z "${JENA_HOME:-}" ]]; then
   step "downloading Apache Jena $JENA_VERSION"
   archive="$WORK/jena.tar.gz"
-  curl -sSfL -o "$archive" \
+  curl --proto '=https' --tlsv1.2 -sSfL -o "$archive" \
     "https://archive.apache.org/dist/jena/binaries/apache-jena-$JENA_VERSION.tar.gz"
   echo "$JENA_SHA512  $archive" | sha512sum --check --quiet
   tar -xzf "$archive" -C "$WORK"
