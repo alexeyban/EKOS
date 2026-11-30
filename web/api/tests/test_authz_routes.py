@@ -194,6 +194,9 @@ SCOPED = {
     ("POST", "/api/workspaces/{workspace_id}/chat"),
     ("GET", "/api/workspaces/{workspace_id}/chat/{cid}"),
     ("DELETE", "/api/workspaces/{workspace_id}/chat/{cid}"),
+    # RFC 0270: a query is answered by the scoped MCP tool `ekos_sparql`.
+    ("GET", "/api/workspaces/{workspace_id}/sparql"),
+    ("POST", "/api/workspaces/{workspace_id}/sparql"),
     # RFC 0253: tell mode reads with the same scoped tools and writes nothing.
     ("POST", "/api/workspaces/{workspace_id}/chat/tell"),
 }

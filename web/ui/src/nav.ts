@@ -39,7 +39,7 @@ export interface NavGroup {
 
 // What someone who sees only part of a workspace can open (RFC 0181): the pages that read
 // through their scope. The API refuses the others for them.
-export const RESTRICTED_TABS = new Set(["graph"]);
+export const RESTRICTED_TABS = new Set(["graph", "sparql"]);
 // What a read-only showcase leaves out: the pages that act or call a paid model (RFC 0251).
 export const READ_ONLY_HIDDEN = new Set(["run", "commands", "chat", "config"]);
 
@@ -56,6 +56,7 @@ const WORKSPACE_PAGES: PageDef[] = [
   { group: "Explore", id: "graph", label: "Graph", icon: "graph" },
   { group: "Explore", id: "chat", label: "Chat", icon: "chat" },
   { group: "Explore", id: "transformations", label: "Transformations", icon: "transformations" },
+  { group: "Explore", id: "sparql", label: "SPARQL", icon: "sparql" },
   { group: "Explore", id: "interaction", label: "Interaction", icon: "interaction" },
   { group: "Decide", id: "review", label: "Review", icon: "review", badge: "review" },
   { group: "Decide", id: "semantics", label: "Semantics", icon: "semantics" },

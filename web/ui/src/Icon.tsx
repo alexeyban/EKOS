@@ -2,6 +2,7 @@
 // a page asks for "conflicts", not for a particular drawing.
 
 import {
+  Braces,
   Activity,
   AlertTriangle,
   ArrowLeftRight,
@@ -53,6 +54,7 @@ const ICONS = {
   graph: Share2,
   chat: MessageSquare,
   transformations: GitBranch,
+  sparql: Braces,
   interaction: ArrowLeftRight,
   review: ListChecks,
   semantics: BookOpen,

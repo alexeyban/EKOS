@@ -28,7 +28,7 @@ describe("workspace navigation", () => {
       "Extensions",
     ]);
     expect(labels(groups)).toEqual([
-      "Dashboard", "Sources", "Graph", "Chat", "Transformations", "Interaction", "Review",
+      "Dashboard", "Sources", "Graph", "Chat", "Transformations", "SPARQL", "Interaction", "Review",
       "Semantics", "Conflicts", "Questions", "Inbox", "Notes", "Integrity", "Evals", "Run",
       "Commands", "History", "Schedules", "ekos.toml", "Lakehouse",
     ]);
@@ -36,8 +36,8 @@ describe("workspace navigation", () => {
     expect(allItems(groups).find((i) => i.label === "Lakehouse")?.to).toBe("/w/erp/x/lakehouse/main");
   });
 
-  it("shows a restricted reader the graph only, and no extension pages (RFC 0181)", () => {
-    expect(labels(workspaceNav("erp", writer, { restricted: true }, ext))).toEqual(["Graph"]);
+  it("shows a restricted reader the graph and SPARQL only, and no extension pages (RFC 0181)", () => {
+    expect(labels(workspaceNav("erp", writer, { restricted: true }, ext))).toEqual(["Graph", "SPARQL"]);
   });
 
   it("leaves out what acts or calls a paid model in a read-only showcase (RFC 0251)", () => {

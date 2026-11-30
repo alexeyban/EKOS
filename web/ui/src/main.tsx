@@ -115,6 +115,10 @@ const router = createBrowserRouter([
               import("./pages/Transformations").then((m) => ({ Component: m.Transformations })),
           },
           {
+            path: "sparql",
+            lazy: () => import("./pages/Sparql").then((m) => ({ Component: m.Sparql })),
+          },
+          {
             path: "sources",
             lazy: () => import("./pages/Sources").then((m) => ({ Component: m.Sources })),
           },

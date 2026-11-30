@@ -11,7 +11,8 @@
 //! without an HTTP client, so a `SERVICE` clause fails instead of reaching the network.
 
 use std::io::{self, Write};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use oxigraph::sparql::results::{QueryResultsFormat, QueryResultsSerializer};
@@ -36,6 +37,9 @@ pub enum SparqlError {
     Store(String),
     /// The answer cannot be written in the format asked for.
     Format(String),
+    /// Queries that passed their time limit are still running on this engine, and it takes no
+    /// more until one of them ends.
+    Busy(usize),
 }
 
 impl std::fmt::Display for SparqlError {
@@ -48,6 +52,11 @@ impl std::fmt::Display for SparqlError {
             }
             SparqlError::Store(e) => write!(f, "loading the export: {e}"),
             SparqlError::Format(e) => f.write_str(e),
+            SparqlError::Busy(n) => write!(
+                f,
+                "the engine is busy: {n} earlier queries passed their time limit and are still \
+                 running. Try again later, or with a query that names what it joins on"
+            ),
         }
     }
 }
@@ -118,6 +127,19 @@ pub struct Engine {
     store: Store,
     /// What a query without `FROM` reads as its default graph.
     default_graph: Vec<GraphName>,
+    /// Queries running now, the ones a time limit stopped waiting for among them.
+    running: Arc<AtomicUsize>,
+    /// The quads loaded. Kept, because asking the store walks every quad.
+    loaded: usize,
+}
+
+/// One running query: counted from its start to the end of its thread.
+struct Running(Arc<AtomicUsize>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl Engine {
@@ -136,12 +158,18 @@ impl Engine {
         Ok(Self {
             store,
             default_graph: vec![GraphName::DefaultGraph, facts.into()],
+            running: Arc::new(AtomicUsize::new(0)),
+            loaded: dataset.quads.len(),
         })
     }
 
+    /// The most queries one engine runs at a time. A query stopped by its time limit counts
+    /// until its thread ends, so this is also how many runaway queries an engine can hold.
+    pub const MAX_RUNNING: usize = 4;
+
     /// The number of quads loaded.
     pub fn len(&self) -> usize {
-        self.store.len().unwrap_or(0)
+        self.loaded
     }
 
     /// `true` when nothing was loaded.
@@ -178,10 +206,17 @@ impl Engine {
         // Oxigraph looks at the token only when it reads the store, and a product of sets it
         // already holds in memory reads nothing. Past the limit the token is cancelled and the
         // answer is not waited for; the thread ends at its next read, or with the process.
+        // An engine that is kept (the MCP server's) must not collect threads without end.
+        let already = self.running.fetch_add(1, Ordering::SeqCst);
+        let running = Running(Arc::clone(&self.running));
+        if already >= Self::MAX_RUNNING {
+            return Err(SparqlError::Busy(already));
+        }
         let store = self.store.clone();
         let max_rows = limits.max_rows;
         let (send, receive) = mpsc::channel();
         std::thread::spawn(move || {
+            let _running = running;
             let answer = prepared
                 .on_store(&store)
                 .execute()
@@ -441,4 +476,53 @@ pub fn write_answer(
         }
     }
     out.flush().map_err(io_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn engine() -> Engine {
+        let table = ekos_kir::KirObject::new("orders", ekos_kir::ObjectKind::Table);
+        let dataset = crate::build(&[table], &[], &[], &crate::Options::default()).unwrap();
+        Engine::load(&dataset).unwrap()
+    }
+
+    /// Whether a stopped query's thread is still alive depends on what the engine was doing,
+    /// so the count is set by hand here: the rule is what is tested, not Oxigraph's timing.
+    #[test]
+    fn an_engine_at_its_limit_refuses_and_a_refusal_is_not_counted() {
+        let e = engine();
+        let ask = "ASK { ?t a ekos:Table }";
+        e.running.store(Engine::MAX_RUNNING, Ordering::SeqCst);
+        for _ in 0..3 {
+            match e.query(ask, Limits::default()) {
+                Err(SparqlError::Busy(n)) => assert_eq!(n, Engine::MAX_RUNNING),
+                other => panic!("not refused: {other:?}"),
+            }
+        }
+        assert_eq!(e.running.load(Ordering::SeqCst), Engine::MAX_RUNNING);
+        assert!(SparqlError::Busy(4).to_string().contains("busy"));
+
+        e.running.store(Engine::MAX_RUNNING - 1, Ordering::SeqCst);
+        assert_eq!(
+            e.query(ask, Limits::default()).unwrap(),
+            Answer::Boolean(true)
+        );
+    }
+
+    #[test]
+    fn a_finished_query_is_no_longer_counted() {
+        let e = engine();
+        for _ in 0..(Engine::MAX_RUNNING * 3) {
+            e.query("ASK { ?t a ekos:Table }", Limits::default())
+                .unwrap();
+        }
+        // The answer is sent before the thread ends; give the last one a moment.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while e.running.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        assert_eq!(e.running.load(Ordering::SeqCst), 0);
+    }
 }

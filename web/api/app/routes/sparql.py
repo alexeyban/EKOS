@@ -1,32 +1,35 @@
-"""SPARQL over a workspace's ledger, and the ledger as an RDF file (RFC 0270 R2, R3).
+"""SPARQL over a workspace's ledger, and the ledger as an RDF file (RFC 0270).
 
 * `GET /workspaces/{id}/sparql?query=…`
 * `POST /workspaces/{id}/sparql` with the query as the body (`application/sparql-query`)
-
-Both run `ekos sparql`, which loads what `ekos export rdf` writes into memory and answers with
-Oxigraph's engine. Read-only: the CLI parses the text as a query, so an update is a syntax error
-(400 here), and the engine has no network client. The answer's format follows `Accept`: SPARQL
-results JSON by default, XML, CSV or TSV for `SELECT` / `ASK`; Turtle or N-Triples for
-`CONSTRUCT` / `DESCRIBE`.
-
 * `GET /workspaces/{id}/rdf?format=nquads|trig|turtle|jsonld[&include=…]` — the whole export
   (`ekos export rdf`) as a file to save: what the graph page's RDF link downloads.
 
+A query is answered by the MCP tool `ekos_sparql` of the workspace's server, through the
+caller's scoped client: the server keeps the export loaded in memory between queries (it is
+rebuilt when the ledger changes — the first query after that waits for it), and a reader who
+sees part of a workspace queries that part. Read-only: the engine parses the text as a query, so
+an update is a syntax error (400 here), and it has no network client. The answer's format
+follows `Accept`: SPARQL results JSON by default, XML, CSV or TSV for `SELECT` / `ASK`; Turtle or
+N-Triples for `CONSTRUCT` / `DESCRIBE`.
+
 The answer is capped (`max_rows`, default 10 000 — the header `X-Ekos-Truncated: true` says when
-it was cut) and the query is stopped after `timeout` seconds. Not served to a reader who sees
-only part of a workspace: the CLI is not run under a read scope here, so the routes are not
-marked `scoped` (`ekos sparql --read-scope` does that on the command line).
+it was cut) and the query is stopped after `timeout` seconds. The file route runs the CLI, which
+is not given a read scope here, so it is not offered to a reader who sees part of a workspace.
 """
 
 from __future__ import annotations
 
+import json
 import re
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from .. import models, readproc
 from ..authz import allow
-from ..deps import require_workspace
+from ..deps import mcp_for_workspace, require_workspace
+from ..mcp_client import McpToolError, ScopedMcp
 from ..settings import Settings, get_settings
 from ._responses import BAD_GATEWAY, BAD_REQUEST
 
@@ -45,13 +48,16 @@ _FORMATS = {
 }
 _DEFAULT = _FORMATS[_RESULTS_JSON]
 _BIG = 32 << 20
-# What `ekos sparql` says when the request, not the server, is at fault.
+SPARQL_MAX_QUERY = 20_000
+_INCLUDE = "^(provenance|claims|claims,provenance|none)$"
+# What `ekos_sparql` says when the request, not the server, is at fault.
 _CALLER_ERRORS = (
     "not a SPARQL query",
     "the query failed",
     "the query was stopped after",
     "answer is written as",
-    "answer is a graph",
+    "is not an RFC 3339 time",
+    "unknown graph",
 )
 
 
@@ -64,76 +70,91 @@ def _format(accept: str | None) -> tuple[str, str]:
     return _DEFAULT
 
 
+def _result_text(answer: dict[str, Any]) -> str:
+    """The body of an `ekos_sparql` answer: the result document for JSON, else its text."""
+    if "results" in answer:
+        return json.dumps(answer["results"], ensure_ascii=False, separators=(",", ":"))
+    return str(answer.get("text", ""))
+
+
 async def _answer(
     request: Request,
-    settings: Settings,
-    ws: models.Workspace,
+    mcp: ScopedMcp,
     query: str,
     include: str | None,
     as_of: str | None,
     max_rows: int,
     seconds: int,
 ) -> Response:
+    if not query.strip() or len(query) > SPARQL_MAX_QUERY:
+        raise HTTPException(status_code=400, detail="sparql: the query is empty or too long")
     fmt, content_type = _format(request.headers.get("accept"))
-    argv = ["sparql", "--format", fmt, "--max-rows", str(max_rows), "--timeout", str(seconds)]
+    args: dict[str, Any] = {
+        "query": query,
+        "format": fmt,
+        "max_rows": max_rows,
+        "timeout": seconds,
+    }
     if include:
-        argv += ["--include", include]
+        args["include"] = include.split(",")
     if as_of:
-        argv += ["--as-of", as_of]
-    argv += ["--", query]
+        args["as_of"] = as_of
     try:
-        text, notes = await readproc.read_text_and_notes(
-            settings.ekos_bin, ws.path, argv, max_output=_BIG, time_limit=seconds + 60.0
-        )
-    except readproc.ReadProcError as exc:
+        answer = await mcp.call_tool("ekos_sparql", args)
+    except McpToolError as exc:
         said = str(exc)
-        if said.startswith(("sparql:", "disallowed argument")):
-            raise HTTPException(status_code=400, detail=said) from exc
-        if any(marker in said for marker in _CALLER_ERRORS):
-            raise HTTPException(status_code=400, detail=said) from exc
-        raise HTTPException(status_code=502, detail=said) from exc
-    cut = "true" if "--max-rows" in notes else "false"
-    return Response(content=text, media_type=content_type, headers={"X-Ekos-Truncated": cut})
+        status = 400 if any(marker in said for marker in _CALLER_ERRORS) else 502
+        raise HTTPException(status_code=status, detail=said) from exc
+    if not isinstance(answer, dict):
+        raise HTTPException(status_code=502, detail="unexpected answer from `ekos_sparql`")
+    # A graph answer is Turtle or N-Triples whatever was asked for: say what was written.
+    written = answer.get("format", fmt)
+    if written != fmt:
+        content_type = next((ct for name, ct in _FORMATS.values() if name == written), content_type)
+    cut = "true" if answer.get("truncated") else "false"
+    return Response(
+        content=_result_text(answer),
+        media_type=content_type,
+        headers={"X-Ekos-Truncated": cut},
+    )
 
 
-@router.get(
-    "/sparql", dependencies=[Depends(allow("read"))], responses={400: BAD_REQUEST, 502: BAD_GATEWAY}
-)
+_SCOPED_READ = [Depends(allow("read", scoped=True))]
+_ERRORS: dict[int | str, dict[str, Any]] = {400: BAD_REQUEST, 502: BAD_GATEWAY}
+
+
+@router.get("/sparql", dependencies=_SCOPED_READ, responses=_ERRORS)
 async def sparql_get(
     request: Request,
-    ws: models.Workspace = Depends(require_workspace),
-    settings: Settings = Depends(get_settings),
-    query: str = Query(min_length=1, max_length=readproc.SPARQL_MAX_QUERY),
-    include: str | None = Query(default=None, max_length=20),
+    mcp: ScopedMcp = Depends(mcp_for_workspace),
+    query: str = Query(min_length=1, max_length=SPARQL_MAX_QUERY),
+    include: str | None = Query(default=None, pattern=_INCLUDE),
     as_of: str | None = Query(default=None, max_length=40),
     max_rows: int = Query(default=10_000, ge=1, le=100_000),
     seconds: int = Query(default=30, ge=1, le=300, alias="timeout"),
 ) -> Response:
     """The answer to `query`, in the format `Accept` names."""
-    return await _answer(request, settings, ws, query, include, as_of, max_rows, seconds)
+    return await _answer(request, mcp, query, include, as_of, max_rows, seconds)
 
 
-@router.post(
-    "/sparql", dependencies=[Depends(allow("read"))], responses={400: BAD_REQUEST, 502: BAD_GATEWAY}
-)
+@router.post("/sparql", dependencies=_SCOPED_READ, responses=_ERRORS)
 async def sparql_post(
     request: Request,
-    ws: models.Workspace = Depends(require_workspace),
-    settings: Settings = Depends(get_settings),
-    include: str | None = Query(default=None, max_length=20),
+    mcp: ScopedMcp = Depends(mcp_for_workspace),
+    include: str | None = Query(default=None, pattern=_INCLUDE),
     as_of: str | None = Query(default=None, max_length=40),
     max_rows: int = Query(default=10_000, ge=1, le=100_000),
     seconds: int = Query(default=30, ge=1, le=300, alias="timeout"),
 ) -> Response:
     """The answer to the query in the request body (`Content-Type: application/sparql-query`)."""
     body = await request.body()
-    if len(body) > 4 * readproc.SPARQL_MAX_QUERY:
+    if len(body) > 4 * SPARQL_MAX_QUERY:
         raise HTTPException(status_code=400, detail="sparql: the query is too long")
     try:
         query = body.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="sparql: the query is not UTF-8") from exc
-    return await _answer(request, settings, ws, query, include, as_of, max_rows, seconds)
+    return await _answer(request, mcp, query, include, as_of, max_rows, seconds)
 
 
 # `format` → (file extension, content type) of an export.

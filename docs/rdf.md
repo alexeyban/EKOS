@@ -206,6 +206,15 @@ holds it) is left out; the description counts them (`ekos:relationshipsWithoutAn
 kinds, each with a label and a comment. It is generated from the code and checked in at
 `ekos/crates/rdf-gen/ekos.ttl`.
 
+The same file is served at the namespace's own address. An RDF client gets Turtle; a browser
+gets a page that lists the terms:
+
+```bash
+curl -H 'Accept: text/turtle' https://ekos.dev/ns
+```
+
+`https://ekos.dev/ns/rel`, `/ns/prop` and `/ns/custom` answer with the same file.
+
 RDFS only: no domain or range, no OWL, and no alignment to schema.org, DCAT or any other
 ontology. Property keys, other relationship kinds and the kinds of extensions are open sets named
 after what a ledger holds, so they are not listed. PROV-O is used for two terms,
@@ -259,8 +268,18 @@ A plain pattern in `ekos sparql` and the same pattern in another store differ in
 store's default graph is usually the export's description alone. A query that names its graphs
 gives the same answer everywhere.
 
-**Cost.** The export is rebuilt for every query: about 10 s for a ledger of 400,000 quads, most of
-it reading the ledger. For many queries over one ledger, export once and load a store.
+**Cost.** `ekos sparql` on the command line rebuilds the export for every query, and nearly all
+of the time is reading the ledger:
+
+| Ledger | Quads | One `ekos sparql` | Memory |
+|---|---|---|---|
+| EKOS's own | 0.5 million | 12 s | 0.5 GB |
+| iDempiere (156,000 objects) | 5.2 million | 2 min 24 s | 3.2 GB |
+
+For more than one query, use the store that is kept: the MCP tool `ekos_sparql` and the console
+(below) build the export once per project and answer from memory until the ledger changes. On
+the iDempiere ledger the first query took 139 s and the following ones 0.01–0.17 s. Or export
+once and load your own triple store.
 
 **Builds.** The engine is the `sparql` feature of the `ekos` crate, on by default. A build with
 `--no-default-features` keeps the command, which then says it has no engine.
@@ -293,21 +312,40 @@ those out and states how many (see [Named graphs](#named-graphs)).
 
 ### In the web console
 
+The **SPARQL** page of a workspace (under Explore) has a query box, examples, the answer as a
+table, and a CSV download. It is open to a reader whose role covers only part of a workspace:
+they query that part.
+
+The page uses the console's endpoint, which any SPARQL client can call:
 `GET /api/workspaces/<id>/sparql?query=…`, or `POST` with the query as the body
-(`Content-Type: application/sparql-query`), for anyone who may read the workspace. The answer's
-format follows `Accept` (SPARQL results JSON by default; XML, CSV, TSV; Turtle or N-Triples for a
-graph). Query parameters: `include`, `as_of`, `max_rows` (default 10,000; the header
-`X-Ekos-Truncated` says when the answer was cut) and `timeout` (default 30 s, at most 300). An
-update or a malformed query is a 400. The endpoint is not offered to a reader whose role covers
-only part of a workspace. There is no query page in the UI; the command is also in the Commands
-tab.
+(`Content-Type: application/sparql-query`). The answer's format follows `Accept` (SPARQL results
+JSON by default; XML, CSV, TSV; Turtle or N-Triples for a graph). Query parameters: `include`,
+`as_of`, `max_rows` (default 10,000; the header `X-Ekos-Truncated` says when the answer was cut)
+and `timeout` (default 30 s, at most 300). An update or a malformed query is a 400.
+
+The endpoint asks the project's MCP server (`ekos_sparql`), which keeps the store in memory:
+
+- The first query after the ledger changes waits while the store is built — seconds on a small
+  project, minutes on a large one. If the console gives up first (`mcp_call_timeout_seconds`,
+  30 s by default), the server still finishes; ask again, or raise that setting.
+- The server keeps at most two stores per project (one per set of graphs, point in time and
+  reader's scope), each about 0.5 GB per million quads.
+- A query stopped by its time limit may keep a thread busy until it next reads the store. An
+  engine with four such queries refuses new ones until one ends.
 
 `GET /api/workspaces/<id>/rdf?format=nquads|trig|turtle|jsonld&include=…` serves the whole export
 as a file to save; the **RDF** link on the graph page downloads the N-Quads with evidence and
 nothing pending review. An export over 256 MB is refused there: run `ekos export rdf --out` on
-the machine.
+the machine (the iDempiere ledger's N-Quads are 881 MB).
 
 ## For agents and for Python
+
+The MCP tool `ekos_sparql` answers a SPARQL query for an agent: `query`, `format` (`json` by
+default — the W3C result document — or `csv`, `tsv`, `xml`, `table`; `turtle` or `ntriples` for a
+graph), `include`, `as_of`, `max_rows` (default 1,000) and `timeout` (default 30 s). It is the
+kept store described [above](#in-the-web-console), read-only, and a reader with a restricted
+scope may call it. The tool's description tells an agent the prefixes and which graph holds
+what.
 
 The MCP tool `ekos_rdf_export` returns part of the ledger as RDF text for an agent or a tool that
 works with RDF: `format`, `include`, `kinds`, `rel_kinds`, `names` (exact object names), `match`

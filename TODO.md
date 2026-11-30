@@ -7356,12 +7356,17 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
       `ekos_impact` / `ekos_state` (`sparql_e2e.rs`) and compared between Jena and `ekos sparql` in `rdf.yml` (devlog_362)
 - [ ] RFC 0270: upgrade to Oxigraph 0.6 when released (quick-xml ≥ 0.41) and remove the audit exception in
       `scripts/audit.sh` (RUSTSEC-2026-0194 / -0195; RFC 0270 §11.6)
-- [ ] RFC 0270 R2 follow-ups: a query page in the console UI; a store kept between queries; the console endpoint
-      for a restricted reader
+- [x] RFC 0270 follow-ups (devlog_364): MCP tool `ekos_sparql` on an engine the server keeps until the store changes
+      (iDempiere, 5.16M quads: 139 s first query, 0.01–0.17 s after; 2.65 GB held); console `/sparql` through the
+      scoped MCP client (open to a restricted reader) and a SPARQL page; iDempiere export measured (881 MB, 2 min 20 s,
+      3.2 GB); `Engine` refuses at four running queries
 - [x] RFC 0270 R3 (reach): JSON-LD (`--format jsonld`, `oxjsonld`, the same quads as N-Quads); column nodes from a
       table's `columns` (`ekos:hasColumn`, UUID v5 ids, the `rdf:JSON` literal kept); `ekos_read::rdf` behind MCP
       `ekos_rdf_export` (scoped, at most 500 objects) and `Knowledge.rdf()`; console `GET /api/workspaces/<id>/rdf`
       and the RDF link on the graph page; query `11-columns.rq` (devlog_363)
 - [x] RFC 0270 R4 (inbound): `[semantics] ontology` reads a SKOS vocabulary in Turtle
       (`Vocabulary::from_turtle`), equal to its YAML equivalent; RDF/XML refused (devlog_363)
-- [ ] RFC 0270: serve `ekos.ttl` at `https://ekos.dev/ns` (owner's decision 2); the article (decision 6)
+- [x] RFC 0270: `ekos.ttl` served at `https://ekos.dev/ns` (Turtle, or the term page for a browser; site repo
+      `tools/sync_vocabulary.py` + nginx); the article drafted in `marketing/drafts/2026-11-30-rdf-sparql-article.md`
+- [ ] RFC 0270: publish the article (owner); streaming export for ledgers several times iDempiere's size; SPARQL in
+      the Python package

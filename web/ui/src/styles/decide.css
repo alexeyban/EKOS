@@ -670,3 +670,32 @@ textarea.dk-yaml {
     margin-bottom: 6px;
   }
 }
+
+/* ── SPARQL (RFC 0270) ── */
+textarea.sq-query {
+  width: 100%;
+  min-height: 12rem;
+  margin: 0 0 var(--sp-3);
+  tab-size: 2;
+  resize: vertical;
+}
+.sq-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.sq-scroll {
+  overflow-x: auto;
+}
+.sq-scroll td {
+  max-width: 40rem;
+  overflow-wrap: anywhere;
+}
+.sq-graph {
+  overflow-x: auto;
+  white-space: pre;
+}
+.sq-boolean {
+  font-size: 1.5rem;
+  font-weight: 600;
+}

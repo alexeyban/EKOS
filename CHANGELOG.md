@@ -9,8 +9,12 @@
   prints the RDFS vocabulary. A table's columns are also nodes (`ekos:hasColumn`).
 - `ekos sparql`: a SPARQL 1.1 query over the same data, answered in memory by the Oxigraph engine. Read-only.
   Table, JSON, CSV, TSV, XML; Turtle or N-Triples for `CONSTRUCT`. Eleven portable queries in `docs/sparql/`.
-- MCP tool `ekos_rdf_export`, `Knowledge.rdf()` in the Python package, and in the web console
-  `/api/workspaces/<id>/sparql`, `/api/workspaces/<id>/rdf` and an RDF download on the graph page.
+- MCP tool `ekos_sparql`: the same queries for agents, on a store the server keeps in memory until the ledger
+  changes (5.2 million quads: 139 s for the first query, 0.01–0.17 s after).
+- Web console: a SPARQL page (query box, examples, table, CSV), `/api/workspaces/<id>/sparql` for SPARQL
+  clients — both open to a reader who sees part of a workspace — `/api/workspaces/<id>/rdf` and an RDF download
+  on the graph page.
+- MCP tool `ekos_rdf_export` and `Knowledge.rdf()` in the Python package: part of the ledger as RDF text.
 - `[semantics] ontology` reads a SKOS vocabulary in Turtle (`.ttl`) beside the YAML list: `skos:prefLabel`
   names a term, `skos:altLabel` a synonym. Only names are read; suggestions stay suggestions.
 - CI checks the exports and the queries with Apache Jena. Guide: `docs/rdf.md`.

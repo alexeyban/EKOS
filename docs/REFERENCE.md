@@ -1577,8 +1577,14 @@ ekos sparql 'ASK { ?t a ekos:View }' --as-of 2026-10-01T00:00:00Z
   is pending review are reached with `GRAPH <urn:ekos:graph/provenance>` / `…/claims`; claims
   are loaded only with `--include claims`.
 - **Limits.** `--timeout` (default 60 s), `--max-rows`.
-- `--read-scope` applies. The export is rebuilt for every query (about 10 s per 400,000 quads).
-- **Console.** `GET` / `POST /api/workspaces/<id>/sparql`, format by `Accept`.
+- `--read-scope` applies. On the command line the export is rebuilt for every query (12 s for
+  0.5 million quads, 2 min 24 s for 5.2 million).
+- **A store that is kept.** The MCP tool `ekos_sparql` builds the export once per project and
+  answers from memory until the ledger changes: on a 5.2-million-quad ledger the first query
+  took 139 s, the following ones 0.01–0.17 s. A restricted reader may call it.
+- **Console.** A SPARQL page (query box, examples, table, CSV) and
+  `GET` / `POST /api/workspaces/<id>/sparql`, format by `Accept`; both use that kept store and
+  are open to a reader who sees part of a workspace.
 - [`docs/sparql/`](sparql/) holds eleven portable queries (impact, lineage, evidence, open claims,
   …), each tested against the EKL query or MCP tool that gives the same answer, and compared
   between Apache Jena and `ekos sparql` in CI.

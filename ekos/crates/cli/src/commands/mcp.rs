@@ -95,6 +95,9 @@ pub struct StoreCache {
         (String, String, String),
         std::sync::Arc<ekos_ossie::SemanticModel>,
     >,
+    /// RFC 0270 — the SPARQL engines `ekos_sparql` keeps: the export loaded in memory, per
+    /// (scope, graphs, point in time). Cleared with `result_cache`.
+    sparql_engines: super::sparql::EngineCache,
     /// RFC 0171 — the last source-freshness check and when it ran, reused for
     /// `[freshness] ttl-seconds` so a busy server does not walk the tree on every call.
     freshness: Option<(std::time::Instant, crate::freshness::Freshness)>,
@@ -126,6 +129,9 @@ pub const SCOPED_TOOLS: &[&str] = &[
     // RFC 0270: the export is built from the scoped store's objects, relationships and evidence
     // (read by id) only.
     "ekos_rdf_export",
+    // RFC 0270: queries an in-memory copy of that same export, built under the call's scope and
+    // kept per scope.
+    "ekos_sparql",
     // RFC 0247: reads annotation objects through the scoped store; they carry no source, so a
     // source-restricted reader sees none of them.
     "ekos_annotations",
@@ -241,6 +247,7 @@ impl StoreCache {
             result_cache: std::collections::HashMap::new(),
             schema: None,
             ossie_models: std::collections::HashMap::new(),
+            sparql_engines: super::sparql::EngineCache::default(),
             freshness: None,
         }
     }
@@ -366,6 +373,35 @@ impl StoreCache {
         Ok(built)
     }
 
+    /// `ekos_sparql` (RFC 0270): the query on the engine for this call's scope, graphs and
+    /// point in time — built on the first call, reused until the store changes.
+    #[cfg(feature = "sparql")]
+    fn sparql(&mut self, config: &EkosConfig, workspace: &Path, args: &Value) -> Result<Value> {
+        self.refresh(config, workspace)?;
+        let key = format!(
+            "{}\u{1f}{}",
+            self.scope_key(),
+            super::sparql::engine_key(args)
+        );
+        if let Some(engine) = self.sparql_engines.get(&key) {
+            return super::sparql::agent_query(&engine, args, true);
+        }
+        let engine = {
+            let ledger = self.get(config, workspace)?;
+            std::sync::Arc::new(super::sparql::agent_engine(config, ledger, args)?)
+        };
+        self.sparql_engines.put(key, std::sync::Arc::clone(&engine));
+        super::sparql::agent_query(&engine, args, false)
+    }
+
+    #[cfg(not(feature = "sparql"))]
+    fn sparql(&mut self, _: &EkosConfig, _: &Path, _: &Value) -> Result<Value> {
+        anyhow::bail!(
+            "this build of ekos has no SPARQL engine (built without the `sparql` feature); \
+             `ekos_rdf_export` returns the same data as RDF text"
+        )
+    }
+
     /// Reopens the store (and clears the RFC 0114 result cache) if the on-disk fingerprint has
     /// moved since the last successful open — the same check `get` does, factored out so
     /// `tools_call` can force it *before* consulting the result cache even on a call that turns
@@ -384,6 +420,7 @@ impl StoreCache {
                     self.result_cache.clear();
                     self.schema = None;
                     self.ossie_models.clear();
+                    self.sparql_engines.clear();
                     return Ok(());
                 }
                 // No snapshot to refresh (SQLite, partitioned, distributed): fall through to the
@@ -402,6 +439,7 @@ impl StoreCache {
             self.result_cache.clear();
             self.schema = None;
             self.ossie_models.clear();
+            self.sparql_engines.clear();
             // A reopened store starts unrestricted; the call in progress keeps its scope.
             self.apply_scope()?;
         }
@@ -1202,6 +1240,7 @@ fn tool_definitions(config: &EkosConfig, ext: &Extensions) -> Vec<Value> {
     }
     tools.push(ossie_export_tool_definition());
     tools.push(rdf_export_tool_definition());
+    tools.push(sparql_tool_definition());
     tools.push(annotations_tool_definition());
     tools.push(profile_tool_definition());
     tools.push(relationships_tool_definition());
@@ -1372,6 +1411,26 @@ fn annotations_tool_definition() -> Value {
                 "state": { "type": "string", "enum": ["active", "stale", "withdrawn", "all"], "description": "Default active" },
                 "limit": { "type": "integer", "description": "Max items (default 50, max 200)" }
             }
+        }
+    })
+}
+
+/// RFC 0270 — read-only: a SPARQL query over the ledger.
+fn sparql_tool_definition() -> Value {
+    json!({
+        "name": "ekos_sparql",
+        "description": "A SPARQL 1.1 query (SELECT, ASK, CONSTRUCT, DESCRIBE) over the ledger as RDF, answered by the Oxigraph engine on an in-memory copy that is kept between calls (the first call after a change builds it: seconds on a small ledger, minutes on a large one). Prefixes known without a PREFIX line: ekos: (classes and fixed properties, e.g. ekos:Table, ekos:kind, ekos:from, ekos:to, ekos:relationshipKind, ekos:hasColumn), ekosr: (relationship kinds as plain edges, e.g. ekosr:ForeignKey, ekosr:DependsOn), ekosp: (property keys), rdfs:, prov:, xsd:. An object is `?o a ekos:<Kind> ; rdfs:label ?name`. A query without FROM reads accepted facts; evidence is in GRAPH <urn:ekos:graph/provenance> (reach it with prov:wasDerivedFrom), and what is pending review is in GRAPH <urn:ekos:graph/claims> only when `include` names `claims` — those are hypotheses, say so. Property paths work (ekosr:ForeignKey+). Read-only: updates are refused and SERVICE cannot reach the network.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": { "type": "string", "description": "The SPARQL query (at most 20000 characters)" },
+                "format": { "type": "string", "enum": ["json", "csv", "tsv", "xml", "table", "turtle", "ntriples"], "description": "Default json (the W3C result document, in `results`); the others come back as `text`. A CONSTRUCT / DESCRIBE answer is turtle or ntriples" },
+                "include": { "type": "array", "items": { "type": "string", "enum": ["claims", "provenance", "none"] }, "description": "The optional graphs to load (default: the project's `[rdf] include`, else provenance)" },
+                "as_of": { "type": "string", "description": "Query the ledger as it stood at this RFC 3339 instant" },
+                "max_rows": { "type": "integer", "description": "Max rows or triples (default 1000, max 100000); `truncated` says when the answer was cut" },
+                "timeout": { "type": "integer", "description": "Seconds before the query is stopped (default 30, max 300)" }
+            },
+            "required": ["query"]
         }
     })
 }
@@ -2242,6 +2301,10 @@ fn call_tool(
 
     if name == "ekos_ossie_export" {
         return ossie_export(config, workspace, cache, args);
+    }
+
+    if name == "ekos_sparql" {
+        return cache.sparql(config, workspace, args);
     }
 
     if let Some(result) = analyst_tool(config, workspace, name, args, cache) {
@@ -3566,6 +3629,7 @@ mod tests {
                 "ekos_ossie_export",
                 // RFC 0270 — read-only.
                 "ekos_rdf_export",
+                "ekos_sparql",
                 // RFC 0247 — read-only.
                 "ekos_annotations",
                 // RFC 0252 — read-only.
@@ -6763,6 +6827,125 @@ mod tests {
                 json!({ "name": "ekos_rdf_export", "arguments": args }),
             );
             let said = handle_message(&config, dir, &line, &mut StoreCache::new()).unwrap();
+            assert!(said.contains(want), "{want}: {said}");
+        }
+    }
+
+    /// RFC 0270: `ekos_sparql` answers on an engine kept between calls, rebuilt when the store
+    /// changes; a plain pattern sees no hypothesis; only a query is accepted.
+    #[cfg(feature = "sparql")]
+    #[test]
+    fn sparql_keeps_its_engine_until_the_store_changes() {
+        use ekos_kir::{KirObject, KirRelationship, ObjectKind};
+        let config = EkosConfig::default();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let writer = ekos_ledger::FactLedger::open(&facts_dir(&config, dir)).unwrap();
+        let order = KirObject::new("c_order", ObjectKind::Table);
+        let invoice = KirObject::new("c_invoice", ObjectKind::Table);
+        let guess = KirObject::new("OpenOrders", ObjectKind::BusinessConcept)
+            .with_property("status", json!("hypothesis"));
+        for o in [&order, &invoice, &guess] {
+            writer.append_object(o).unwrap();
+        }
+        writer
+            .append_relationship(&KirRelationship::new(
+                RelationshipKind::ForeignKey,
+                invoice.id,
+                order.id,
+            ))
+            .unwrap();
+        let mut cache = StoreCache::new();
+        let call = |cache: &mut StoreCache, args: Value| -> String {
+            let line = req(
+                1,
+                "tools/call",
+                json!({ "name": "ekos_sparql", "arguments": args }),
+            );
+            handle_message(&config, dir, &line, cache).unwrap()
+        };
+        let names = |v: &Value| -> Vec<String> {
+            v["results"]["results"]["bindings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|b| b["n"]["value"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let labels = "SELECT ?n WHERE { ?o ekos:kind ?k ; rdfs:label ?n } ORDER BY ?n";
+
+        let first = tool_json(&parse(&call(&mut cache, json!({ "query": labels }))));
+        assert_eq!(names(&first), ["c_invoice", "c_order"], "no hypothesis");
+        assert_eq!(first["format"], "json");
+        assert_eq!(first["engine_reused"], false);
+        assert_eq!(first["truncated"], false);
+        assert!(first["quads_loaded"].as_u64().unwrap() > 10);
+
+        // The same graphs: the engine is reused, whatever the query.
+        let path = "SELECT ?n WHERE { ?a ekosr:ForeignKey+ ?b . ?a rdfs:label ?n }";
+        let second = tool_json(&parse(&call(&mut cache, json!({ "query": path }))));
+        assert_eq!(names(&second), ["c_invoice"]);
+        assert_eq!(second["engine_reused"], true);
+        assert_eq!(cache.sparql_engines.len(), 1);
+
+        // Other graphs are another engine, and claims are reached by naming their graph.
+        let claims = "SELECT ?n WHERE { GRAPH <urn:ekos:graph/claims> { ?o rdfs:label ?n } }";
+        let third = tool_json(&parse(&call(
+            &mut cache,
+            json!({ "query": claims, "include": ["claims"] }),
+        )));
+        assert_eq!(names(&third), ["OpenOrders"]);
+        assert_eq!(third["engine_reused"], false);
+        assert_eq!(cache.sparql_engines.len(), 2);
+        // A third export pushes the least recently used one out.
+        call(
+            &mut cache,
+            json!({ "query": labels, "as_of": "2000-01-01T00:00:00Z" }),
+        );
+        assert_eq!(cache.sparql_engines.len(), 2);
+
+        // Text formats come back as text; a graph answer is Turtle.
+        let csv = tool_json(&parse(&call(
+            &mut cache,
+            json!({ "query": labels, "format": "csv", "max_rows": 1 }),
+        )));
+        assert_eq!(csv["text"], "n\r\nc_invoice\r\n");
+        assert_eq!(csv["truncated"], true);
+        let graph = tool_json(&parse(&call(
+            &mut cache,
+            json!({ "query": "CONSTRUCT { ?a ekosr:ForeignKey ?b } WHERE { ?a ekosr:ForeignKey ?b }" }),
+        )));
+        assert_eq!(graph["format"], "turtle");
+        assert!(graph["text"].as_str().unwrap().contains("ekosr:ForeignKey"));
+
+        // A write to the ledger: the next call sees it on a new engine.
+        writer
+            .append_object(&KirObject::new("c_payment", ObjectKind::Table))
+            .unwrap();
+        let after = tool_json(&parse(&call(&mut cache, json!({ "query": labels }))));
+        assert_eq!(names(&after), ["c_invoice", "c_order", "c_payment"]);
+        assert_eq!(after["engine_reused"], false);
+
+        for (args, want) in [
+            (json!({}), "`query` is required"),
+            (
+                json!({ "query": "DELETE WHERE { ?s ?p ?o }" }),
+                "not a SPARQL query",
+            ),
+            (json!({ "query": "x".repeat(20_001) }), "longer than"),
+            (
+                json!({ "query": labels, "format": "yaml" }),
+                "unknown format",
+            ),
+            (json!({ "query": labels, "max_rows": 0 }), "`max_rows`"),
+            (json!({ "query": labels, "timeout": 301 }), "`timeout`"),
+            (
+                json!({ "query": labels, "include": ["all"] }),
+                "unknown graph",
+            ),
+            (json!({ "query": labels, "include": 3 }), "`include`"),
+        ] {
+            let said = call(&mut StoreCache::new(), args);
             assert!(said.contains(want), "{want}: {said}");
         }
     }

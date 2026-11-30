@@ -51,7 +51,8 @@ export function WorkspaceShell() {
   const roles = current?.roles;
   const restricted = current?.restricted === true;
   const { pathname } = useLocation();
-  const onScopedPage = pathname.replace(/\/$/, "").endsWith("/graph");
+  // The pages that read through the caller's scope (RFC 0181; `nav.ts::RESTRICTED_TABS`).
+  const onScopedPage = /\/(graph|sparql)$/.test(pathname.replace(/\/$/, ""));
   const readOnly = me.read_only === true;
   const scoped: Me = readOnly
     ? { ...me, canOperate: false, canReview: false, canAdmin: false, restricted }
@@ -73,8 +74,8 @@ export function WorkspaceShell() {
         <section className="card">
           <strong>Restricted access</strong>
           <p className="muted">
-            You can see part of this project. The graph and its search show what you have access
-            to; the dashboard, run history, configuration, semantics, conflicts and the review
+            You can see part of this project. The graph, its search and SPARQL queries show what
+            you have access to; the dashboard, run history, configuration, semantics, conflicts and the review
             are for people who see all of it.
           </p>
           <NavLink to={`/w/${id}/graph`}>Open the graph</NavLink>

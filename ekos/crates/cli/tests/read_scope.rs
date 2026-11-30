@@ -326,6 +326,24 @@ fn calls(hidden: &[String], visible: &[String]) -> Vec<(&'static str, Value)> {
         json!({"level": "aggregate", "group_by": "path_prefix", "path_prefix_depth": 3}),
     ));
     out.push(("ekos_graph_export", json!({"include_first_seen": true})));
+    // RFC 0270: the export as text, and every statement of it asked for in SPARQL.
+    out.push((
+        "ekos_rdf_export",
+        json!({"include": ["claims", "provenance"], "max_objects": 500}),
+    ));
+    out.push((
+        "ekos_rdf_export",
+        json!({"format": "jsonld", "include": ["claims", "provenance"], "max_objects": 500}),
+    ));
+    let everything = "SELECT ?g ?s ?p ?o WHERE { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } }";
+    out.push((
+        "ekos_sparql",
+        json!({"query": everything, "include": ["claims", "provenance"], "max_rows": 100000}),
+    ));
+    out.push((
+        "ekos_sparql",
+        json!({"query": "DESCRIBE ?s WHERE { ?s ?p ?o }", "max_rows": 100000}),
+    ));
     out
 }
 

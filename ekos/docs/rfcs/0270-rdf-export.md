@@ -1,6 +1,6 @@
 # RFC 0270 — RDF export: the ledger as an RDF 1.1 dataset
 
-**Status:** Accepted (2026-11-29); R0 and R1 done (devlog_361), R2 done (2026-11-30, devlog_362), R3 and R4 done (2026-11-30, devlog_363) · **Target:** R1 in the release after 1.7.0
+**Status:** Accepted (2026-11-29); R0 and R1 done (devlog_361), R2 done (2026-11-30, devlog_362), R3 and R4 done (2026-11-30, devlog_363), follow-ups of §14 done (devlog_364) · **Target:** R1 in the release after 1.7.0
 **Depends on:** RFC 0003 (KIR), RFC 0029 (identity candidates), RFC 0047 (claims, validity), RFC 0134
 (`as_of`), RFC 0136 (id determinism), RFC 0137 (evidence provenance), RFC 0170 (business semantics,
 LinkML), RFC 0172 (ConflictingEvidence), RFC 0186 (command catalogue), RFC 0245 (Ossie — the export
@@ -495,11 +495,79 @@ extension: `.ttl`, `.turtle`, `.nt` are Turtle; anything else is YAML or JSON as
 Suggestions are unchanged in kind: hypotheses, exported as `ekos:suggestedMapping` in
 `graph/claims` (§3.6) and as `ekos_suggested_*` annotations in LinkML.
 
-## 14. What is left of this RFC
+## 14. The follow-ups (2026-11-30, devlog_364)
 
-- Serving `ekos.ttl` at `https://ekos.dev/ns` (decision 9.2) and the article (decision 9.6): the
-  owner's.
+### 14.1 An iDempiere-scale ledger (§8.9)
+
+The compiled iDempiere project: 156,487 objects, 232,652 relationships, 187,232 evidence records.
+Release build, one laptop.
+
+| | |
+|---|---|
+| `ekos export rdf --include claims,provenance` | 5,164,712 quads; 881 MB of N-Quads; 2 min 20 s; 3.2 GB peak |
+| Left out and counted | 49,179 relationships without an exported end (`CoupledWith` 27,941, `OwnedBy` 16,260, `Touches` 4,978) |
+| Random ids | 0 of 576,380 |
+| Property values that are `rdf:JSON` | 378,932 of 1,500,942 (25.2%) |
+| One `ekos sparql` | 2 min 24 s; 3.2 GB: the export is nearly all of it, loading the store a few seconds |
+
+So the answer to §8.9: the collected and sorted vector still works at ten times the size of the
+R0 ledgers, and it is the limit of comfort — 3.2 GB for a 0.9 GB file. Streaming from the store
+is not built. What this size did change is §14.2.
+
+### 14.2 A store kept between queries
+
+The MCP server keeps the loaded engine. `ekos_sparql` (a new tool; `StoreCache::sparql` in
+`commands/mcp.rs`) builds the export once per (reader's scope, graphs, point in time), keeps at
+most two engines (`sparql::EngineCache`, least recently used out), and drops them when the store
+changes — the same refresh that clears the Ossie model cache.
+
+On the iDempiere ledger, through `ekos mcp serve`: 139 s for the first query, then 0.01–0.17 s
+for five different ones (a `COUNT` per kind, the foreign-key closure into `c_bpartner` — 630
+tables — the columns of a table, its evidence). The server holds 2.65 GB for the 5.16 million
+quads.
+
+Two things this needed in the engine:
+
+- `Engine::len` returned `Store::len`, which walks every quad: 0.86 s per call on this ledger,
+  for a number the tool reports with each answer. The count is now kept from the load.
+- An engine that lives for hours must not collect threads. A query stopped by its time limit
+  may run on until its next read of the store (§11.2); each engine now counts its running
+  queries and refuses a new one at four (`SparqlError::Busy`).
+
+A cache on disk was not built: it would be a second copy of the ledger with its own staleness.
+
+### 14.3 The console
+
+- `GET` / `POST /api/workspaces/<id>/sparql` now call `ekos_sparql` through the caller's scoped
+  MCP client instead of running the CLI. That gives the kept store, and it gives **a reader who
+  sees part of a workspace** the endpoint: the scope travels with the call as it does for the
+  graph. The routes are marked `scoped` and are in the pinned list of
+  `test_only_the_listed_routes_are_open_to_a_restricted_reader`. The console no longer runs a
+  `sparql` command at all (`readproc`'s allowlist says so in a test).
+- A **SPARQL page** (`pages/Sparql.tsx`, under Explore; in `RESTRICTED_TABS`): a query box,
+  seven examples, the answer as a table (IRIs shortened, the whole IRI as a title), yes/no for
+  `ASK`, text for a graph, a note when the answer was cut, a CSV download.
+- The first query after a change can outlast the console's `mcp_call_timeout_seconds` (30 s);
+  the server finishes regardless and the next request is served. The page and the guide say so.
+
+### 14.4 The vocabulary at its own address (decision 9.2)
+
+`https://ekos.dev/ns` — and `/ns/rel`, `/ns/prop`, `/ns/custom` — answer with `ekos.ttl` as
+`text/turtle` (CORS open, `Vary: Accept`), or with a page listing the terms when the request
+accepts `text/html`. The served file is byte-identical to `crates/rdf-gen/ekos.ttl`. The site
+repository's `tools/sync_vocabulary.py` copies the file and generates the page; the rule is in
+the server's nginx configuration (the site's `DEPLOY.md`). The site's docs have the guide as
+`/docs/usage/rdf.html`.
+
+### 14.5 The article (decision 9.6)
+
+`marketing/drafts/2026-11-30-rdf-sparql-article.md`, with the LedgerSMB Jena summary and the
+iDempiere measurements, worded per §5; a short post beside it. Publishing is the owner's.
+
+## 15. What is left of this RFC
+
 - Oxigraph 0.6 and the end of the audit exception (§11.6).
-- From §11.5: a query page in the console, a store kept between queries, the console's SPARQL
-  endpoint for a restricted reader.
-- An iDempiere-scale ledger was not measured (§10.1, item 9).
+- Streaming the export from the store, if a ledger several times iDempiere's size has to be
+  exported on a small machine (§14.1).
+- SPARQL in the Python package: `ekos-read` would need the engine, and a handle that is a
+  snapshot would have to keep it.
