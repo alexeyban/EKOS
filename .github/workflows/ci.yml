@@ -56,8 +56,11 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ekos/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('ekos/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
+          # `v2`: a new line of caches from 2026-11-30, so the target directory that had grown
+          # under the old keys (full debug information, artifacts of many lock files) is not
+          # restored again.
+          key: ${{ runner.os }}-cargo-v2-${{ hashFiles('ekos/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-v2-
 
       - name: Build (all crates)
         working-directory: ekos
