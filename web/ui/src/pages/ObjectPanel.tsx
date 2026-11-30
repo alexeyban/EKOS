@@ -4,6 +4,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { Icon } from "../Icon";
 import { api } from "../api/client";
 import { type Me, seesAll } from "../WorkspaceShell";
+import { describeObjectQuery, sparqlPageHref } from "./sparql-shared";
 import { ObjectNotes } from "./ObjectNotes";
 import { ObjectTestimony } from "./ObjectTestimony";
 
@@ -201,6 +202,11 @@ export function ObjectPanel({
           {wholeProject && !asOf && CHAIN_KINDS.has(o.kind) && (
             <p>
               <Link to={`/w/${workspace}/transformations?object=${o.id}`}>Open as a chain of steps</Link>
+            </p>
+          )}
+          {!asOf && (
+            <p>
+              <Link to={sparqlPageHref(workspace, describeObjectQuery(o.id))}>Query this object in SPARQL</Link>
             </p>
           )}
         </>

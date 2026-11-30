@@ -107,3 +107,27 @@ export function sparqlPath(workspace: string, opts: { claims: boolean; maxRows: 
   });
   return `/api/workspaces/${encodeURIComponent(workspace)}/sparql?${query.toString()}`;
 }
+
+/** Everything the ledger states about one object, for the object panel's link. The object's
+ * IRI is `urn:uuid:<id>` unless the project sets `[rdf] base-iri`; the comment says what to
+ * change then, since this page cannot know the base. */
+export function describeObjectQuery(id: string): string {
+  return [
+    "# Everything stated about one object, and what refers to it.",
+    "# With [rdf] base-iri set, its IRI is <base>object/<id> instead.",
+    "SELECT ?subject ?property ?value WHERE {",
+    `  VALUES ?object { <urn:uuid:${id}> }`,
+    "  { ?object ?property ?value . BIND(?object AS ?subject) }",
+    "  UNION",
+    "  { ?subject ?property ?object . BIND(?object AS ?value) }",
+    "}",
+    "ORDER BY ?subject ?property",
+  ].join("\n");
+}
+
+/** A link to the SPARQL page with a query (and the claims graph) already filled in. */
+export function sparqlPageHref(workspace: string, query: string, claims = false): string {
+  const params = new URLSearchParams({ query });
+  if (claims) params.set("claims", "1");
+  return `/w/${workspace}/sparql?${params.toString()}`;
+}

@@ -21,6 +21,7 @@ for e in state.evidence:
 
 kb.impact(hits[0].id, hops=3)                # what a change to it would reach
 answer = kb.query("which tables reference customers?")   # claims with evidence, no model call
+kb.rdf(kinds=["Table"], format="trig").text  # from 1.8.0: part of the ledger as RDF 1.1 text
 ```
 
 Knowledge enters a ledger by compiling sources. From 1.7.0 the package runs the `ekos` command

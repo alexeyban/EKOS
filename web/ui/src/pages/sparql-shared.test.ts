@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compact, EXAMPLES, sparqlPath, toAnswer } from "./sparql-shared";
+import { compact, describeObjectQuery, EXAMPLES, sparqlPageHref, sparqlPath, toAnswer } from "./sparql-shared";
 
 describe("compact", () => {
   it("shortens an IRI under a known prefix, the longest namespace first", () => {
@@ -70,5 +70,19 @@ describe("examples", () => {
       expect(example.query.includes("graph/claims")).toBe(example.claims === true);
       expect(example.query).not.toMatch(/\b(INSERT|DELETE|LOAD|CLEAR|DROP)\b/);
     }
+  });
+});
+
+describe("links to the page", () => {
+  it("carry the query, and the claims graph only when it is wanted", () => {
+    expect(sparqlPageHref("shop", "ASK { ?s ?p ?o }")).toBe("/w/shop/sparql?query=ASK+%7B+%3Fs+%3Fp+%3Fo+%7D");
+    expect(sparqlPageHref("shop", "ASK {}", true)).toBe("/w/shop/sparql?query=ASK+%7B%7D&claims=1");
+  });
+  it("describe one object by its IRI, in both directions", () => {
+    const query = describeObjectQuery("1436f21b-70f8-5cc9-a6be-dfd0f80974e8");
+    expect(query).toContain("VALUES ?object { <urn:uuid:1436f21b-70f8-5cc9-a6be-dfd0f80974e8> }");
+    expect(query).toContain("?object ?property ?value");
+    expect(query).toContain("?subject ?property ?object");
+    expect(query).not.toMatch(/\b(INSERT|DELETE)\b/);
   });
 });

@@ -23,9 +23,9 @@ function mockFetch(replies: Reply[]) {
   return calls;
 }
 
-function open() {
+function open(search = "") {
   render(
-    <MemoryRouter initialEntries={["/w/shop/sparql"]}>
+    <MemoryRouter initialEntries={[`/w/shop/sparql${search}`]}>
       <Routes>
         <Route path="/w/:id/sparql" element={<Sparql />} />
       </Routes>
@@ -121,5 +121,30 @@ describe("Sparql page", () => {
     open();
     fireEvent.change(screen.getByLabelText("SPARQL query"), { target: { value: "   " } });
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+  });
+
+  it("takes a query and the claims graph from the link, and offers a link back", async () => {
+    mockFetch([{ body: SELECT }]);
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    open("?query=ASK+%7B%7D&claims=1");
+    expect((screen.getByLabelText("SPARQL query") as HTMLTextAreaElement).value).toBe("ASK {}");
+    expect(screen.getByRole("checkbox")).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    await screen.findByRole("button", { name: "Link copied" });
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/w/shop/sparql?query=ASK+%7B%7D&claims=1"));
+  });
+
+  it("offers the whole ledger as a file, in the format and with the graphs chosen", () => {
+    mockFetch([{ body: SELECT }]);
+    open();
+    const link = screen.getByRole("link", { name: "Download" });
+    expect(link).toHaveAttribute("href", "/api/workspaces/shop/rdf?format=nquads&include=provenance");
+    fireEvent.change(screen.getByLabelText("RDF format"), { target: { value: "jsonld" } });
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
+      "href",
+      "/api/workspaces/shop/rdf?format=jsonld&include=claims%2Cprovenance",
+    );
   });
 });

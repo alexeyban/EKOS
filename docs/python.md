@@ -109,7 +109,7 @@ kb.retrieve("...")                            # the same answer with its plan an
 kb.diff("2026-10-01", "2026-11-01")           # Diff(changed_total, changed, unchanged)
 kb.at("2026-10-01").get(id)                   # the object as it was, or None
 kb.graph(kinds=["Table"], max_nodes=500)      # the compact graph export
-kb.rdf(kinds=["Table"], format="trig").text   # RDF 1.1 text: nquads | trig | turtle | jsonld
+kb.rdf(kinds=["Table"], format="trig").text   # from 1.8.0: RDF text (nquads | trig | turtle | jsonld)
 ```
 
 Every result is a frozen dataclass with `to_dict()`. Times are RFC 3339 strings, a `datetime`

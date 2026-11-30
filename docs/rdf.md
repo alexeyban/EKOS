@@ -5,8 +5,8 @@ relationship and the evidence each was derived from, as N-Quads, TriG, JSON-LD o
 into the triple store you already run (Apache Jena, GraphDB, Stardog, Neptune, Oxigraph) and
 query it there.
 
-It is an export, not a storage change: the ledger is read, never written, and no RDF store is
-involved in compiling. Design and measurements: [RFC 0270](https://github.com/alexeyban/EKOS/blob/main/ekos/docs/rfcs/0270-rdf-export.md).
+Available from EKOS 1.8.0. It is an export, not a storage change: the ledger is read, never
+written, and no RDF store is involved in compiling. Design and measurements: [RFC 0270](https://github.com/alexeyban/EKOS/blob/main/ekos/docs/rfcs/0270-rdf-export.md).
 
 ```bash
 ekos export rdf --out shop.nq                              # N-Quads: facts and their evidence
@@ -315,6 +315,13 @@ those out and states how many (see [Named graphs](#named-graphs)).
 The **SPARQL** page of a workspace (under Explore) has a query box, examples, the answer as a
 table, and a CSV download. It is open to a reader whose role covers only part of a workspace:
 they query that part.
+
+- **Copy link** gives an address that opens the page with the query in the box, to send to a
+  colleague.
+- An object's panel on the graph page has **Query this object in SPARQL**: everything stated
+  about it and everything that refers to it.
+- **The whole ledger as RDF**, at the foot of the page, downloads the export as N-Quads, TriG,
+  JSON-LD or Turtle (for a reader who sees all of the workspace).
 
 The page uses the console's endpoint, which any SPARQL client can call:
 `GET /api/workspaces/<id>/sparql?query=…`, or `POST` with the query as the body

@@ -329,7 +329,7 @@ step only applies if you clicked the link in a browser.
 #### Windows
 
 ```powershell
-$Version = "v1.7.0"
+$Version = "v1.8.0"
 $Asset   = "ekos-$($Version -replace '^v','')-x86_64-pc-windows-msvc.zip"
 $Base    = "https://github.com/alexeyban/EKOS/releases/download/$Version"
 
@@ -1523,7 +1523,7 @@ scripts/ossie-validate.sh --out ossie-report     # clones apache/ossie at the pi
 OSSIE_REF=main scripts/ossie-validate.sh         # against Ossie's latest spec
 ```
 
-### RDF export (RFC 0270)
+### RDF export (RFC 0270, from v1.8.0)
 
 `ekos export rdf` writes the ledger as an RDF 1.1 dataset — objects, relationships and the
 evidence each was derived from — for a team that already runs a triple store. N-Quads (the
@@ -1582,7 +1582,8 @@ ekos sparql 'ASK { ?t a ekos:View }' --as-of 2026-10-01T00:00:00Z
 - **A store that is kept.** The MCP tool `ekos_sparql` builds the export once per project and
   answers from memory until the ledger changes: on a 5.2-million-quad ledger the first query
   took 139 s, the following ones 0.01–0.17 s. A restricted reader may call it.
-- **Console.** A SPARQL page (query box, examples, table, CSV) and
+- **Console.** A SPARQL page (query box, examples, table, CSV, a link that carries the query, the
+  export as a file in any of the four formats; an object's panel links to a query about it) and
   `GET` / `POST /api/workspaces/<id>/sparql`, format by `Accept`; both use that kept store and
   are open to a reader who sees part of a workspace.
 - [`docs/sparql/`](sparql/) holds eleven portable queries (impact, lineage, evidence, open claims,

@@ -699,3 +699,9 @@ textarea.sq-query {
   font-size: 1.5rem;
   font-weight: 600;
 }
+.sq-export {
+  margin-top: var(--sp-5, 2rem);
+}
+.sq-export .dk-toolbar {
+  margin: var(--sp-2) 0 0;
+}

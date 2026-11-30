@@ -4,10 +4,19 @@
 // server side; this page only sends text and draws the answer.
 
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { ErrorNote, PageHead } from "../ui";
-import { EXAMPLES, sparqlPath, toAnswer, type Answer, type ResultDocument } from "./sparql-shared";
+import { type Me, seesAll } from "../WorkspaceShell";
+import { rdfExportHref } from "./graph-export";
+import {
+  EXAMPLES,
+  sparqlPageHref,
+  sparqlPath,
+  toAnswer,
+  type Answer,
+  type ResultDocument,
+} from "./sparql-shared";
 
 const MAX_ROWS = 1000;
 
@@ -101,10 +110,59 @@ function AnswerView({ outcome }: { outcome: Outcome }) {
   );
 }
 
+type RdfFormat = "nquads" | "trig" | "jsonld" | "turtle";
+const RDF_FORMATS: [RdfFormat, string][] = [
+  ["nquads", "N-Quads (.nq)"],
+  ["trig", "TriG (.trig)"],
+  ["jsonld", "JSON-LD (.jsonld)"],
+  ["turtle", "Turtle (.ttl), facts only"],
+];
+
+/** The whole ledger as a file. Shown to a reader who sees all of the workspace: the file route
+ * runs without a read scope and refuses anyone else. */
+function RdfDownload({ workspace, claims }: { workspace: string; claims: boolean }) {
+  const [format, setFormat] = useState<RdfFormat>("nquads");
+  return (
+    <section className="card sq-export" aria-label="RDF export">
+      <h2 className="card-label">The whole ledger as RDF</h2>
+      <p className="muted small">
+        For your own triple store (Apache Jena, GraphDB, Stardog, Oxigraph). Evidence is included; what is pending
+        review only when the box above is ticked, in its own graph. A very large project is refused here: run{" "}
+        <code>ekos export rdf --out</code> on the machine.
+      </p>
+      <p className="muted small">
+        <a href="https://ekos.dev/ns" target="_blank" rel="noreferrer">
+          The vocabulary (ekos.dev/ns)
+        </a>
+      </p>
+      <div className="dk-toolbar">
+        <select aria-label="RDF format" value={format} onChange={(e) => setFormat(e.target.value as RdfFormat)}>
+          {RDF_FORMATS.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <a
+          className="pill"
+          download
+          href={rdfExportHref(workspace, format, claims ? "claims,provenance" : "provenance")}
+        >
+          Download
+        </a>
+      </div>
+    </section>
+  );
+}
+
 export function Sparql() {
   const { id = "" } = useParams();
-  const [query, setQuery] = useState(EXAMPLES[0].query);
-  const [claims, setClaims] = useState(false);
+  const [params] = useSearchParams();
+  const whole = seesAll(useOutletContext<Me | undefined>());
+  // A link can carry a query (the object panel's does; "copy link" makes one).
+  const [query, setQuery] = useState(() => params.get("query") ?? EXAMPLES[0].query);
+  const [claims, setClaims] = useState(() => params.get("claims") === "1");
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -131,6 +189,16 @@ export function Sparql() {
     }
   };
   const rows = outcome?.answer.kind === "rows" ? outcome.answer.rows.length : null;
+  const copyLink = async () => {
+    const link = new URL(sparqlPageHref(id, query, claims), window.location.origin).toString();
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      // No clipboard (an insecure origin): the address bar gets the link instead.
+      window.history.replaceState(null, "", link);
+    }
+  };
 
   return (
     <div className="dk-page sq-page">
@@ -167,7 +235,10 @@ export function Sparql() {
         spellCheck={false}
         rows={12}
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setCopied(false);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !busy) void submit();
         }}
@@ -178,6 +249,9 @@ export function Sparql() {
         </button>
         <button type="button" onClick={() => void csv()} disabled={busy || rows === null}>
           Download CSV
+        </button>
+        <button type="button" onClick={() => void copyLink()} title="a link that opens this page with this query">
+          {copied ? "Link copied" : "Copy link"}
         </button>
         <span className="muted small">
           Ctrl+Enter runs. Prefixes <code>ekos:</code> <code>ekosr:</code> <code>ekosp:</code> <code>rdfs:</code>{" "}
@@ -198,6 +272,7 @@ export function Sparql() {
         </p>
       )}
       {outcome && <AnswerView outcome={outcome} />}
+      {whole && <RdfDownload workspace={id} claims={claims} />}
     </div>
   );
 }
