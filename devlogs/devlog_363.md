@@ -110,6 +110,14 @@ YAML or JSON as before.
   out-of-tree repositories that build EKOS crates by `rev` (ekos-lakehouse, ekos-binary) will
   need the same when they move their pin. `scripts/audit.sh` only checks that a lock is not
   stale; it does not compile.
+- **CI's "Build & Test" job ran out of disk on this push** ("No space left on device", and
+  then no log at all — the annotation on the check run is the only place it says so:
+  `gh api repos/<owner>/<repo>/check-runs/<job id>/annotations`). The cached `ekos/target` was
+  restored under the fallback key after each `Cargo.lock` change and grew with every change;
+  two lock changes in a day (Oxigraph, then `oxjsonld`) filled the runner. The job now builds
+  with `line-tables-only` debug information, removes the runner's unused toolchains first,
+  starts a new line of cache keys (`-v2-`), and prints the disk left at the end. SonarCloud's
+  coverage job, which runs the same tests, passed on the same commit.
 - **A per-crate test count hides a failure when the summary is summed with `awk`**: the line
   `test result: FAILED. 9 passed; 1 failed` has its numbers one field later than the `ok` line.
   Grep for `^test result: FAILED` and `^test .* FAILED`.
@@ -137,6 +145,7 @@ YAML or JSON as before.
 | `web/api/app/routes/sparql.py`, `readproc.py`, `mcp_policy.py`, `tests/test_sparql.py` | `GET …/rdf`; allowlist row; policy row |
 | `web/ui/src/pages/Graph.tsx`, `graph-export.ts`, `graph-export.test.ts` | The RDF link and its URL helper |
 | `scripts/rdf-validate.sh` | JSON-LD validated and counted in Jena; eleven queries |
+| `.github/workflows/ci.yml` | Build & Test: smaller debug information, disk freed first, new cache keys |
 | `tests/integration/Cargo.lock`, `benchmark/Cargo.lock` | Refreshed; `sha1` unified in the integration workspace |
 | `docs/rdf.md`, `docs/REFERENCE.md`, `docs/python.md`, `docs/generated/ekos-self-documentation.html`, `CHANGELOG.md` | JSON-LD, columns, agents and Python, the SKOS input |
 | `ekos/docs/rfcs/0270-rdf-export.md`, `TODO.md`, `CLAUDE.md` | §12–§14, R3 and R4 ticked |
