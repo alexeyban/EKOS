@@ -1,0 +1,16 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# Tables no foreign key refers to: fact tables, or tables nothing was linked to yet.
+# EKL has no negation; the same set is the tables of query 01 minus the `to` ends of query 03.
+SELECT ?id ?name WHERE {
+  GRAPH <urn:ekos:graph/facts> {
+    ?id a ekos:Table ;
+        rdfs:label ?name .
+    FILTER NOT EXISTS { ?other ekosr:ForeignKey ?id }
+  }
+}
+ORDER BY ?name

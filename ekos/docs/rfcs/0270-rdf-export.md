@@ -1,6 +1,6 @@
 # RFC 0270 — RDF export: the ledger as an RDF 1.1 dataset
 
-**Status:** Accepted (2026-11-29); R0 and R1 done (devlog_361), R2–R4 open · **Target:** R1 in the release after 1.7.0
+**Status:** Accepted (2026-11-29); R0 and R1 done (devlog_361), R2 done (2026-11-30, devlog_362), R3–R4 open · **Target:** R1 in the release after 1.7.0
 **Depends on:** RFC 0003 (KIR), RFC 0029 (identity candidates), RFC 0047 (claims, validity), RFC 0134
 (`as_of`), RFC 0136 (id determinism), RFC 0137 (evidence provenance), RFC 0170 (business semantics,
 LinkML), RFC 0172 (ConflictingEvidence), RFC 0186 (command catalogue), RFC 0245 (Ossie — the export
@@ -362,3 +362,97 @@ Decision: go, with the changes of §10.3.
 
 What is not done from R1's list: the LedgerSMB validation runs in CI only (`rdf.yml` clones it at a
 pinned tag), and the external store of R0 is Jena TDB2 in the same job.
+
+## 11. R2: what was built (2026-11-30)
+
+### 11.1 Decision 9.4: in the core, feature-gated, on by default
+
+Oxigraph 0.5.13 with `default-features = false` is pure Rust: no RocksDB (the store is in memory),
+no HTTP client. It is the optional dependency `oxigraph` of `ekos-rdf-gen` behind that crate's
+feature `sparql`, which the `ekos` crate's feature `sparql` turns on; that feature is in the
+`ekos` crate's defaults. Measured on the release binary (Linux x86_64): 81.3 MB without, 84.1 MB
+with — 2.8 MB, 3.4%. Seventeen new entries in the lock file (three are second versions of crates already there:
+`dashmap`, `hashbrown`, `quick-xml`); every one is MIT, Apache-2.0 or both. A build with
+`--no-default-features` keeps the command, which says it has no engine.
+
+Oxigraph's evaluator needs `sha1`, `sha2` and `md-5` on one version of `digest`. The workspace had
+`sha1` 0.10 (the marketing crate's OAuth 1 signature) beside `sha2` 0.11, and Cargo resolved
+Oxigraph's `sha1` to the older one, which does not compile. `hmac` and `sha1` in the workspace
+moved to 0.13 and 0.11.
+
+### 11.2 The command
+
+`ekos sparql '<query>' | --file <f> | -` with `--format`, `--out`, `--as-of`, `--include`,
+`--base-iri`, `--timeout` (default 60 s) and `--max-rows`. Class `read` in the catalogue;
+`--read-scope` is accepted, because the command reads through `export_rdf::dataset` and nothing
+else.
+
+- **What is queried is the export.** `Engine::load` puts the quads of `ekos_rdf_gen::build` into
+  an Oxigraph `Store`; there is no second mapping.
+- **Default graph.** A query that names no dataset reads the export's description and
+  `graph/facts`. SPARQL gives the default graph of a store no name, so without this a plain
+  pattern would match the description alone; with a union of every graph it would match claims.
+  A query with `FROM` gets the dataset it names.
+- **Read-only.** The text goes through the query parser, so every update form is a syntax error.
+  There is no HTTP client in the build, so `SERVICE` fails at evaluation.
+- **The time limit** is enforced by running the query on its own thread and not waiting past the
+  limit. Oxigraph's cancellation token alone is not enough: it is looked at when the store is
+  read, and a product of sets already in memory reads nothing — a six-way product over 63 quads
+  ran for a minute after the token was cancelled. The thread ends at its next read, or with the
+  process.
+- **Formats.** `table`, and the W3C JSON / CSV / TSV / XML results through `sparesults`;
+  Turtle and N-Triples for a graph answer, sorted. Asking for a format the answer cannot have is
+  an error.
+
+### 11.3 The exit bar: ten documented queries
+
+`docs/sparql/01…10.rq`. They declare their prefixes and name their graphs, so the same file runs
+in any SPARQL 1.1 store. `crates/cli/tests/sparql_e2e.rs` runs each through the binary on the
+TPC-DS fixture and compares with the other read, called through `ekos-read` (the functions
+behind the MCP tools):
+
+| Query | Compared with |
+|---|---|
+| 01 tables, 03 foreign keys, 06 lineage, 08 open claims | EKL `FIND …` |
+| 02 objects per kind, 09 relationships per kind | EKL `COUNT GROUP BY kind` |
+| 04 referrers | `ekos_dependents` |
+| 05 impact (`ekosr:ForeignKey+`) | `ekos_impact`, `kinds = ["ForeignKey"]` |
+| 07 evidence | `ekos_state` |
+| 10 unreferenced tables (`FILTER NOT EXISTS`) | computed from two EKL queries: EKL has no negation |
+
+`rdf.yml` also runs each file in Apache Jena over the loaded N-Quads and in `ekos sparql`, and
+fails when the rows differ: two engines from two projects on one file.
+
+Measured on EKOS's own ledger (493,762 quads with evidence), release build: 12.4 s and 459 MB for
+one query with evidence loaded, 4.6 s with `--include none`. Nearly all of it is building the
+export; the store is rebuilt for every query.
+
+### 11.4 The console
+
+`GET` / `POST /api/workspaces/<id>/sparql` (`routes/sparql.py`), action `read`, not marked
+`scoped`. It runs `ekos sparql` through `readproc`, whose allowlist accepts one shape: checked
+flags, then `--`, then the query as a single argument, so no text a caller sends is read as an
+option. The format follows `Accept`. An error the CLI attributes to the query is a 400.
+
+### 11.5 Not built in R2
+
+- A query page in the console UI. The endpoint and the Commands tab are there.
+- A store kept between queries (a server process or a cache on disk). Each query pays for the
+  export; the guide says to load a store for many queries.
+- The endpoint for a reader who sees part of a workspace: the console would have to hand the CLI
+  that reader's scope as a file. `ekos sparql --read-scope` does it on the command line.
+- SPARQL as an MCP tool or in the Python package (R3's `ekos_rdf_export` is the planned reach).
+
+### 11.6 The audit exception (owner's decision, 2026-11-30)
+
+Oxigraph 0.5.13, the only release, pins `quick-xml` 0.37, which has two RustSec advisories
+(RUSTSEC-2026-0194, RUSTSEC-2026-0195). Both are in XML reading. EKOS reads no XML through it:
+the engine has no HTTP client, so no `SERVICE` answer is parsed; no RDF/XML is loaded; the only
+`quick-xml` code called is the writer behind `--format xml`. Upstream's main branch is on
+`quick-xml` 0.42 with no release yet (oxigraph/oxigraph#2006). A feature flag does not help: a
+lock file lists optional dependencies too.
+
+`scripts/audit.sh` ignores the two ids under two conditions it checks itself: every `quick-xml`
+older than 0.41 in the lock file is 0.37 and is a dependency of `sparesults` and `oxrdfxml`
+alone, and the locked Oxigraph is 0.5.x. Another dependent, or an Oxigraph upgrade, makes the
+advisories fatal again. The block is removed with the upgrade to Oxigraph 0.6.

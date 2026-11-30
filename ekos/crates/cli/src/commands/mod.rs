@@ -63,6 +63,7 @@ pub mod setup_server;
 mod setup_tests;
 pub mod simulate;
 pub mod source;
+pub mod sparql;
 pub mod sql_check;
 pub mod store;
 pub mod talend;

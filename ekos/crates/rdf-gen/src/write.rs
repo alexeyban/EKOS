@@ -41,13 +41,14 @@ pub const TURTLE_HEADER: &str = "# EKOS RDF export (RFC 0270), Turtle: the graph
      # Turtle has no named graphs, so the evidence records, anything pending review and the\n\
      # export's own description are not in this file. Write N-Quads or TriG for the whole dataset.\n";
 
-struct Iris {
+/// The IRIs a dataset's quads borrow when they are handed to `oxrdf`.
+pub(crate) struct Refs {
     datatypes: [String; 6],
     graphs: [Option<String>; 4],
 }
 
-impl Iris {
-    fn of(dataset: &Dataset) -> Self {
+impl Refs {
+    pub(crate) fn of(dataset: &Dataset) -> Self {
         let datatype = |d: Datatype| d.iri();
         Self {
             datatypes: [
@@ -84,7 +85,7 @@ impl Iris {
         }
     }
 
-    fn quad<'a>(&'a self, q: &'a Quad) -> QuadRef<'a> {
+    pub(crate) fn quad<'a>(&'a self, q: &'a Quad) -> QuadRef<'a> {
         QuadRef {
             subject: NamedNodeRef::new_unchecked(&q.subject).into(),
             predicate: NamedNodeRef::new_unchecked(&q.predicate),
@@ -103,7 +104,7 @@ fn bad_prefix(e: impl std::fmt::Display) -> io::Error {
 
 /// Write `dataset` in `format`. The bytes depend on the dataset and the format alone.
 pub fn write(dataset: &Dataset, format: Format, mut out: impl Write) -> io::Result<()> {
-    let iris = Iris::of(dataset);
+    let iris = Refs::of(dataset);
     match format {
         Format::NQuads => {
             let mut w = oxttl::NQuadsSerializer::new().for_writer(&mut out);

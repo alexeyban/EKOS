@@ -1550,8 +1550,33 @@ ekos export rdf --vocabulary > ekos.ttl
   keys under `https://ekos.dev/ns…`, names percent-encoded.
 - The export honours `--read-scope`, and its class in the console is `read`.
 
-Not claimed: OWL semantics, reasoning, a SPARQL endpoint. CI validates the exports with Apache
+Not claimed: OWL semantics, reasoning, being a triple store. CI validates the exports with Apache
 Jena (`scripts/rdf-validate.sh`, `.github/workflows/rdf.yml`). Full mapping: [`docs/rdf.md`](rdf.md).
+
+#### SPARQL (`ekos sparql`)
+
+`ekos sparql` answers a SPARQL 1.1 query over the same data without a triple store: it builds the
+export in memory and hands the query to the Oxigraph project's engine.
+
+```bash
+ekos sparql 'SELECT ?name WHERE { ?t a ekos:Table ; rdfs:label ?name }'
+ekos sparql --file docs/sparql/05-impact.rq --format csv        # table | json | csv | tsv | xml
+ekos sparql --file q.rq --include claims,provenance --out answer.json
+ekos sparql 'CONSTRUCT { ?a ekosr:ForeignKey ?b } WHERE { ?a ekosr:ForeignKey ?b }'   # turtle | ntriples
+ekos sparql 'ASK { ?t a ekos:View }' --as-of 2026-10-01T00:00:00Z
+```
+
+- **Read-only.** Only a query is accepted (an update is a syntax error), and the engine has no
+  network client, so `SERVICE` fails.
+- **What a plain pattern sees.** Accepted facts and the export's description. Evidence and what
+  is pending review are reached with `GRAPH <urn:ekos:graph/provenance>` / `…/claims`; claims
+  are loaded only with `--include claims`.
+- **Limits.** `--timeout` (default 60 s), `--max-rows`.
+- `--read-scope` applies. The export is rebuilt for every query (about 10 s per 400,000 quads).
+- **Console.** `GET` / `POST /api/workspaces/<id>/sparql`, format by `Accept`.
+- [`docs/sparql/`](sparql/) holds ten portable queries (impact, lineage, evidence, open claims,
+  …), each tested against the EKL query or MCP tool that gives the same answer, and compared
+  between Apache Jena and `ekos sparql` in CI.
 
 ### dbt metadata extraction (RFC 0117)
 

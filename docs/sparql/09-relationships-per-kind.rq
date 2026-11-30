@@ -1,0 +1,14 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# How many relationships of each kind, reviewed or not. Needs the claims graph.
+# The same numbers as:  ekos ekl "FIND Relationship COUNT GROUP BY kind"
+SELECT ?kind (COUNT(DISTINCT ?relationship) AS ?count) WHERE {
+  VALUES ?graph { <urn:ekos:graph/facts> <urn:ekos:graph/claims> }
+  GRAPH ?graph { ?relationship ekos:relationshipKind ?kind }
+}
+GROUP BY ?kind
+ORDER BY ?kind

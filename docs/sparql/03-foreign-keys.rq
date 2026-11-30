@@ -1,0 +1,19 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# Every foreign key: the relationship, the table it is declared on, the table it refers to
+# and the columns. A relationship is a node here, so two keys between the same two tables
+# stay two rows.
+# The same rows as:  ekos ekl "FIND Relationship WHERE kind = 'ForeignKey'"
+SELECT ?id ?from ?to ?columns WHERE {
+  GRAPH <urn:ekos:graph/facts> {
+    ?id ekos:relationshipKind ekosr:ForeignKey ;
+        ekos:from ?from ;
+        ekos:to ?to .
+    OPTIONAL { ?id ekosp:fk_desc ?columns }
+  }
+}
+ORDER BY ?columns

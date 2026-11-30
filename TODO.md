@@ -7349,7 +7349,15 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
       `--read-scope`), `[rdf]`, generated `ekos.ttl`, `scripts/rdf-validate.sh` + `rdf.yml` (Apache Jena riot, TDB2
       load, SPARQL counts), `docs/rdf.md`; measured on LedgerSMB (422,572 quads, 10 s) and EKOS's own ledger
       (493,762 quads, 12 s) (2026-11-29, devlog_361)
-- [ ] RFC 0270 R2: `ekos sparql` and a read-only console endpoint over an in-memory Oxigraph (feature-gated)
+- [x] RFC 0270 R2 (SPARQL): `ekos sparql` (Oxigraph 0.5 in memory over the export, feature `sparql`, on by default,
+      +2.8 MB), default graph = description + facts, read-only (query parser only, no HTTP client), `--timeout` on a
+      thread, `--max-rows`, table / W3C result formats / Turtle; `--read-scope`; console `GET|POST
+      /api/workspaces/<id>/sparql`; ten portable queries in `docs/sparql/` each equal to EKL / `ekos_dependents` /
+      `ekos_impact` / `ekos_state` (`sparql_e2e.rs`) and compared between Jena and `ekos sparql` in `rdf.yml` (devlog_362)
+- [ ] RFC 0270: upgrade to Oxigraph 0.6 when released (quick-xml ≥ 0.41) and remove the audit exception in
+      `scripts/audit.sh` (RUSTSEC-2026-0194 / -0195; RFC 0270 §11.6)
+- [ ] RFC 0270 R2 follow-ups: a query page in the console UI; a store kept between queries; the console endpoint
+      for a restricted reader
 - [ ] RFC 0270 R3: JSON-LD with a context, MCP `ekos_rdf_export`, console download, the Python read, property
       promotions (a table's columns as nodes)
 - [ ] RFC 0270 R4: `[semantics] ontology` reads a Turtle / SKOS vocabulary

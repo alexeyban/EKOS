@@ -333,6 +333,40 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// A SPARQL 1.1 query over the ledger (RFC 0270): the data `ekos export rdf` writes, loaded
+    /// in memory and answered by Oxigraph's engine. Read-only; a plain pattern matches accepted
+    /// facts, evidence and claims are reached with `GRAPH`
+    Sparql {
+        /// The query, or `-` to read it from stdin. The prefixes `ekos:`, `ekosr:`, `ekosp:`,
+        /// `ekosc:`, `rdf:`, `rdfs:`, `xsd:` and `prov:` need no PREFIX line
+        query: Option<String>,
+        /// Read the query from this file
+        #[arg(long, value_name = "FILE")]
+        file: Option<PathBuf>,
+        /// table (default), json, csv, tsv or xml for SELECT / ASK; turtle or ntriples for
+        /// CONSTRUCT / DESCRIBE. Taken from the extension of --out when not given
+        #[arg(long, value_name = "FORMAT")]
+        format: Option<String>,
+        /// Write the answer here instead of stdout
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Query the ledger as it stood at this RFC 3339 instant. Default: now
+        #[arg(long = "as-of", value_name = "RFC3339")]
+        as_of: Option<String>,
+        /// The optional graphs to load, comma-separated: `provenance`, `claims`, or `none`.
+        /// Default: `[rdf] include`, else `provenance`
+        #[arg(long, value_delimiter = ',', value_name = "GRAPHS")]
+        include: Option<Vec<String>>,
+        /// Name things under this IRI instead of `urn:uuid:<id>`. Default: `[rdf] base-iri`
+        #[arg(long = "base-iri", value_name = "IRI")]
+        base_iri: Option<String>,
+        /// Stop the query after this many seconds; 0 for no limit
+        #[arg(long, value_name = "SECONDS", default_value_t = 60)]
+        timeout: u64,
+        /// Keep at most this many rows. Default: all
+        #[arg(long = "max-rows", value_name = "N")]
+        max_rows: Option<usize>,
+    },
     /// Show what changed in the ledger between two points in time
     Diff {
         #[arg(long)]
@@ -2784,13 +2818,14 @@ fn with_read_scope(
         Commands::Mcp { .. }
             | Commands::Ekl { .. }
             | Commands::Query { .. }
+            | Commands::Sparql { .. }
             | Commands::Export {
                 subcommand: ExportCommands::Rdf { .. }
             }
     ) {
         bail!(
-            "--read-scope applies to `ekos mcp serve`, `ekos ekl`, `ekos query` and `ekos export \
-             rdf` only: other \
+            "--read-scope applies to `ekos mcp serve`, `ekos ekl`, `ekos query`, `ekos sparql` \
+             and `ekos export rdf` only: other \
              commands read more than the ledger, and a scope could not be enforced on them"
         );
     }
@@ -2892,6 +2927,8 @@ fn emits_machine_output(command: &Commands) -> bool {
             subcommand:
                 TransformationCommands::Graph { json, .. } | TransformationCommands::List { json, .. },
         } => *json,
+        // RFC 0270: without --out the answer itself goes to stdout.
+        Commands::Sparql { out, .. } => out.is_none(),
         // RFC 0270: without --out the dataset itself goes to stdout.
         Commands::Export {
             subcommand: ExportCommands::Rdf { out, .. },
@@ -3446,6 +3483,31 @@ where
             dispatch_click_house(subcommand, &config, &cwd).await
         }
         Commands::Ekl { query, json } => crate::commands::ekl::run(&config, &cwd, &query, json),
+        Commands::Sparql {
+            query,
+            file,
+            format,
+            out,
+            as_of,
+            include,
+            base_iri,
+            timeout,
+            max_rows,
+        } => crate::commands::sparql::run(
+            &config,
+            &cwd,
+            &crate::commands::sparql::SparqlArgs {
+                query,
+                file,
+                format,
+                out,
+                as_of,
+                include,
+                base_iri,
+                timeout,
+                max_rows,
+            },
+        ),
         Commands::Diff { from, to } => crate::commands::diff::run(&config, &cwd, from, to),
         Commands::Branch { subcommand } => dispatch_branch(subcommand, &config, &cwd),
         Commands::Mcp { subcommand } => match subcommand {

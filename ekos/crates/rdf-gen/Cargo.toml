@@ -8,12 +8,19 @@ repository.workspace = true
 homepage.workspace = true
 rust-version.workspace = true
 
+[features]
+default = []
+# RFC 0270 R2 — SPARQL over an export, answered by Oxigraph's engine on an in-memory store (no
+# RocksDB, no HTTP client: a `SERVICE` clause cannot reach the network).
+sparql = ["dep:oxigraph"]
+
 [dependencies]
 ekos-kir.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
 oxrdf = "0.3"
 oxttl = "0.2"
+oxigraph = { version = "0.5", default-features = false, optional = true }
 
 [dev-dependencies]
 uuid.workspace = true

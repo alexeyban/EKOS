@@ -1,0 +1,18 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# Impact: every table that reaches date_dim through foreign keys, over any number of steps.
+# The plain edge is what a path walks.
+# The same objects as the MCP tool ekos_impact with kinds = ["ForeignKey"].
+SELECT DISTINCT ?id ?name WHERE {
+  GRAPH <urn:ekos:graph/facts> {
+    ?target a ekos:Table ;
+            rdfs:label "date_dim" .
+    ?id ekosr:ForeignKey+ ?target ;
+        rdfs:label ?name .
+  }
+}
+ORDER BY ?name

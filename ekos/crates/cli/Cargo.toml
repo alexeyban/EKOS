@@ -21,7 +21,11 @@ name = "ekos"
 path = "src/bin/ekos.rs"
 
 [features]
-default = []
+default = ["sparql"]
+# RFC 0270 R2 — `ekos sparql`: Oxigraph's SPARQL engine over an in-memory copy of the RDF export
+# (pure Rust: no RocksDB, no HTTP client). On by default; a build without it keeps the command and
+# answers that it has no engine.
+sparql = ["ekos-rdf-gen/sparql"]
 # RFC 0113 B4 — lets `ekos query-worker` / `ekos gateway` serve partitions that live in object
 # storage (S3 / Azure / …). Off by default so a stock build never compiles the `object_store`
 # stack; a co-located Local-mode cluster works without it.

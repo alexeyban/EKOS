@@ -38,8 +38,9 @@ that can be checked:
 The export is deterministic: quads are sorted, and an unchanged ledger exported twice with the
 same options gives the same bytes.
 
-EKOS does not claim OWL semantics, reasoning or SHACL, and `ekos export rdf` is not a SPARQL
-endpoint.
+EKOS does not claim OWL semantics, reasoning or SHACL. `ekos sparql` answers SPARQL over the
+same data (see [SPARQL](#sparql)); the engine is the Oxigraph project's, and EKOS is not a triple
+store.
 
 ## IRIs
 
@@ -186,33 +187,81 @@ The command's options override both for one run.
 
 The export reads the ledger through the same read scope as `ekos ekl` and the MCP server
 (`--read-scope`): a restricted reader's file holds no object, edge or evidence fragment the scope
-hides. In the web console the command is in the Commands tab with class `read`.
+hides. `ekos sparql` reads the same way. In the web console both commands are in the Commands
+tab with class `read`.
 
-## Example queries
+## SPARQL
 
-After loading an export with claims and provenance into a SPARQL store:
+`ekos sparql` answers a SPARQL 1.1 query over the ledger without a triple store:
 
-```sparql
-PREFIX ekos:  <https://ekos.dev/ns#>
-PREFIX ekosr: <https://ekos.dev/ns/rel#>
-PREFIX prov:  <http://www.w3.org/ns/prov#>
-PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
-
-# Every table that refers to `customers`, with the source line that says so
-SELECT ?table ?path ?line WHERE {
-  GRAPH <urn:ekos:graph/facts> {
-    ?customers a ekos:Table ; rdfs:label "customers" .
-    ?t ekosr:ForeignKey ?customers ; rdfs:label ?table .
-    ?r ekos:from ?t ; ekos:to ?customers ; prov:wasDerivedFrom ?e .
-  }
-  GRAPH <urn:ekos:graph/provenance> { ?e ekos:sourcePath ?path . OPTIONAL { ?e ekos:line ?line } }
-}
-
-# What is waiting for review
-SELECT ?kind (COUNT(*) AS ?n) WHERE {
-  GRAPH <urn:ekos:graph/claims> { ?r a ekos:Relationship ; ekos:relationshipKind ?kind }
-} GROUP BY ?kind
+```bash
+ekos sparql 'SELECT ?name WHERE { ?t a ekos:Table ; rdfs:label ?name } ORDER BY ?name'
+ekos sparql --file docs/sparql/05-impact.rq --format csv
+ekos sparql --file q.rq --include claims,provenance --out answer.json
+ekos sparql 'ASK { ?t a ekos:View }' --as-of 2026-10-01T00:00:00Z
+cat q.rq | ekos sparql -
 ```
+
+Each run builds what `ekos export rdf` would write with the same `--as-of`, `--include` and
+`--base-iri`, loads it into an in-memory [Oxigraph](https://oxigraph.org/) store and hands the
+query to Oxigraph's engine. Every rule of this page therefore holds for a query as it holds for a
+file, and nothing is kept between runs.
+
+| | |
+|---|---|
+| **Prefixes** | `ekos:`, `ekosr:`, `ekosp:`, `ekosc:`, `rdf:`, `rdfs:`, `xsd:` and `prov:` are known without a `PREFIX` line |
+| **Default graph** | A query without `FROM` reads the export's description and `graph/facts`, so a plain pattern matches accepted facts only. Evidence and what is pending review are reached by naming their graph: `GRAPH <urn:ekos:graph/provenance> { … }`, `GRAPH <urn:ekos:graph/claims> { … }` |
+| **What is loaded** | `--include` as for the export: evidence by default, claims only with `--include claims` |
+| **Formats** | `SELECT` / `ASK`: `table` (default), `json`, `csv`, `tsv`, `xml` (the W3C result formats). `CONSTRUCT` / `DESCRIBE`: `turtle` (default), `ntriples`. `--format`, or the extension of `--out` |
+| **Limits** | `--timeout` seconds (default 60, `0` for none); `--max-rows N` cuts the answer and says so on standard error |
+| **Read-only** | The text is parsed as a query: `INSERT`, `DELETE`, `LOAD`, `CLEAR` and the other updates are syntax errors. The engine is built without a network client, so a `SERVICE` clause fails |
+| **Access** | `--read-scope` limits a query exactly as it limits the export |
+
+A plain pattern in `ekos sparql` and the same pattern in another store differ in one way: another
+store's default graph is usually the export's description alone. A query that names its graphs
+gives the same answer everywhere.
+
+**Cost.** The export is rebuilt for every query: about 10 s for a ledger of 400,000 quads, most of
+it reading the ledger. For many queries over one ledger, export once and load a store.
+
+**Builds.** The engine is the `sparql` feature of the `ekos` crate, on by default. A build with
+`--no-default-features` keeps the command, which then says it has no engine.
+
+### Ten queries
+
+[`docs/sparql/`](sparql/) holds ten queries written to run unchanged in any SPARQL 1.1 store:
+they declare their prefixes and name their graphs. Each states which EKL query or MCP tool gives
+the same answer, and the tests hold them to it (`crates/cli/tests/sparql_e2e.rs`); CI also runs
+each in Apache Jena and in `ekos sparql` and compares the rows.
+
+| Query | Question | The same answer from |
+|---|---|---|
+| [`01-tables`](sparql/01-tables.rq) | Every table | `ekos ekl "FIND Object WHERE kind = 'Table'"` |
+| [`02-objects-per-kind`](sparql/02-objects-per-kind.rq) | Objects per kind, reviewed or not | `FIND Object COUNT GROUP BY kind` |
+| [`03-foreign-keys`](sparql/03-foreign-keys.rq) | Every foreign key, as a node | `FIND Relationship WHERE kind = 'ForeignKey'` |
+| [`04-referrers`](sparql/04-referrers.rq) | What refers to one table | `ekos_dependents` |
+| [`05-impact`](sparql/05-impact.rq) | What reaches one table over any number of foreign keys | `ekos_impact` |
+| [`06-lineage`](sparql/06-lineage.rq) | Reads, writes, feeds, depends on | `FIND Relationship WHERE kind = 'ReadsFrom'` and three more |
+| [`07-evidence`](sparql/07-evidence.rq) | The evidence a fact stands on | `ekos_state` |
+| [`08-open-claims`](sparql/08-open-claims.rq) | What is waiting for a person | `FIND Object WHERE status = 'hypothesis'` |
+| [`09-relationships-per-kind`](sparql/09-relationships-per-kind.rq) | Relationships per kind | `FIND Relationship COUNT GROUP BY kind` |
+| [`10-unreferenced-tables`](sparql/10-unreferenced-tables.rq) | Tables no foreign key refers to | query 01 minus the ends of query 03 (EKL has no negation) |
+
+Queries 02, 08 and 09 need `--include claims`. The graph names in the files are the default
+ones; with a base IRI they are `<base>graph/facts` and so on. The counts of 02 and 09 equal EKL's
+when the ledger holds nothing rejected and no relationship whose end is gone: the export leaves
+those out and states how many (see [Named graphs](#named-graphs)).
+
+### In the web console
+
+`GET /api/workspaces/<id>/sparql?query=…`, or `POST` with the query as the body
+(`Content-Type: application/sparql-query`), for anyone who may read the workspace. The answer's
+format follows `Accept` (SPARQL results JSON by default; XML, CSV, TSV; Turtle or N-Triples for a
+graph). Query parameters: `include`, `as_of`, `max_rows` (default 10,000; the header
+`X-Ekos-Truncated` says when the answer was cut) and `timeout` (default 30 s, at most 300). An
+update or a malformed query is a 400. The endpoint is not offered to a reader whose role covers
+only part of a workspace. There is no query page in the UI; the command is also in the Commands
+tab.
 
 ## Checking an export yourself
 
@@ -226,4 +275,5 @@ The script compiles the fixture, exports all three formats and the vocabulary, r
 query returns with the ones the export states. One riot warning is reported, not failed on:
 U+FFFD in a string, which is in the ledger when a source file was not valid UTF-8 (two evidence
 fragments in LedgerSMB). `.github/workflows/rdf.yml` runs it on every
-change to the exporter.
+change to the exporter. It also runs the ten queries of `docs/sparql/` in Jena and in
+`ekos sparql` and fails when the two engines return different rows.

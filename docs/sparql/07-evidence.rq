@@ -1,0 +1,22 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# The evidence a fact stands on: where the table date_dim was read from.
+# Evidence records are in their own graph.
+# The same records as the `evidence` list of the MCP tool ekos_state.
+SELECT ?id ?path ?line ?fragment WHERE {
+  GRAPH <urn:ekos:graph/facts> {
+    ?table a ekos:Table ;
+           rdfs:label "date_dim" ;
+           prov:wasDerivedFrom ?id .
+  }
+  GRAPH <urn:ekos:graph/provenance> {
+    ?id ekos:sourcePath ?path ;
+        ekos:fragment ?fragment .
+    OPTIONAL { ?id ekos:line ?line }
+  }
+}
+ORDER BY ?path ?line

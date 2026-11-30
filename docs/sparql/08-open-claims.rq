@@ -1,0 +1,17 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# What is waiting for a person: every hypothesis, with its kind.
+# Needs the claims graph (--include claims). A claim is never in the facts graph.
+# The same rows as:  ekos ekl "FIND Object WHERE status = 'hypothesis'"
+SELECT ?id ?name ?kind WHERE {
+  GRAPH <urn:ekos:graph/claims> {
+    ?id ekos:status "hypothesis" ;
+        ekos:kind ?kind ;
+        rdfs:label ?name .
+  }
+}
+ORDER BY ?kind ?name

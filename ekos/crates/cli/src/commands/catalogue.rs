@@ -112,6 +112,7 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("ask", Class::Read, true),
     ("clickhouse ask", Class::External, true),
     ("ekl", Class::Read, false),
+    ("sparql", Class::Read, false),
     ("diff", Class::Read, false),
     ("semantics list", Class::Read, false),
     ("semantics confirm", Class::Review, false),

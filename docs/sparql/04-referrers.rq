@@ -1,0 +1,19 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# What refers to the table date_dim, and by which kind of relationship.
+# The same rows as the `dependents` list of the MCP tool ekos_dependents.
+SELECT ?id ?name ?relationship WHERE {
+  GRAPH <urn:ekos:graph/facts> {
+    ?target a ekos:Table ;
+            rdfs:label "date_dim" .
+    ?edge ekos:to ?target ;
+          ekos:from ?id ;
+          ekos:relationshipKind ?relationship .
+    ?id rdfs:label ?name .
+  }
+}
+ORDER BY ?name

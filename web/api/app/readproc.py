@@ -127,7 +127,42 @@ class ReadProcError(RuntimeError):
     pass
 
 
+# RFC 0270 R2: `sparql --format <f> --max-rows <n> --timeout <s> [--include <graphs>]
+# [--as-of <time>] -- <query>`. The query is the one thing a caller wrote; it comes after `--`, so
+# the CLI cannot read it as an option, and the CLI parses it as a query and nothing else.
+SPARQL_FORMATS = ("json", "xml", "csv", "tsv", "turtle", "ntriples")
+SPARQL_INCLUDES = ("provenance", "claims", "claims,provenance", "none")
+SPARQL_MAX_QUERY = 20_000
+_RFC3339 = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$")
+
+
+def _check_sparql(extra: list[str]) -> None:
+    if len(extra) < 2 or extra[-2] != "--" or "--" in extra[:-2]:
+        raise ReadProcError("sparql: the query must be the one argument after `--`")
+    query = extra[-1]
+    if not query.strip() or len(query) > SPARQL_MAX_QUERY or "\x00" in query:
+        raise ReadProcError("sparql: the query is empty, too long or holds a NUL")
+    flags = extra[:-2]
+    if len(flags) % 2 or flags[:6:2] != ["--format", "--max-rows", "--timeout"]:
+        raise ReadProcError(f"disallowed arguments {flags!r}")
+    checks = {
+        "--format": lambda v: v in SPARQL_FORMATS,
+        "--max-rows": lambda v: bool(_DIGITS.match(v)),
+        "--timeout": lambda v: bool(_DIGITS.match(v)) and int(v) > 0,
+        "--include": lambda v: v in SPARQL_INCLUDES,
+        "--as-of": lambda v: bool(_RFC3339.match(v)),
+    }
+    seen: set[str] = set()
+    for flag, value in zip(flags[::2], flags[1::2], strict=True):
+        if flag not in checks or flag in seen or not checks[flag](value):
+            raise ReadProcError(f"disallowed argument {flag!r} {value!r}")
+        seen.add(flag)
+
+
 def _check_allowed(argv: list[str]) -> None:
+    if argv[:1] == ["sparql"]:
+        _check_sparql(argv[1:])
+        return
     if argv[:2] == ["review", "show"]:
         _check_review_show(argv[2:])
         return
@@ -158,11 +193,32 @@ def _check_flag_pairs(extra: list[str], allowed_flags: frozenset[str]) -> None:
 
 
 async def read_text(
-    ekos_bin: str, workspace_path: str, argv: list[str], *, max_output: int = _MAX_OUTPUT
+    ekos_bin: str,
+    workspace_path: str,
+    argv: list[str],
+    *,
+    max_output: int = _MAX_OUTPUT,
+    time_limit: float = _TIMEOUT,
 ) -> str:
     """[`read_json`] for a command whose output is text. `--yaml` is a console-side marker on the
     allowlist only; it is stripped before the CLI runs (YAML is `export linkml`'s and
     `export ossie`'s default)."""
+    text, _notes = await read_text_and_notes(
+        ekos_bin, workspace_path, argv, max_output=max_output, time_limit=time_limit
+    )
+    return text
+
+
+async def read_text_and_notes(
+    ekos_bin: str,
+    workspace_path: str,
+    argv: list[str],
+    *,
+    max_output: int = _MAX_OUTPUT,
+    time_limit: float = _TIMEOUT,
+) -> tuple[str, str]:
+    """[`read_text`], with what the command wrote to standard error beside its output (the
+    first 2000 characters): `ekos sparql` says there when it cut an answer."""
     _check_allowed(argv)
     argv = [a for a in argv if a != "--yaml"]
     root = Path(workspace_path).resolve()
@@ -170,18 +226,20 @@ async def read_text(
         raise ReadProcError(f"workspace path is not a directory: {root}")
     cmd, cwd = home.command(ekos_bin, str(root), argv)
     proc = await _proc.spawn(cmd, cwd=cwd, env=envs.for_path(str(root)))
+    # A query is long and is the caller's own text: an error names the command only.
+    shown = "sparql" if argv[:1] == ["sparql"] else " ".join(argv)
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=_TIMEOUT)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=time_limit)
     except TimeoutError:
         proc.kill()
         await proc.wait()
-        raise ReadProcError(f"`ekos {' '.join(argv)}` timed out after {_TIMEOUT}s") from None
+        raise ReadProcError(f"`ekos {shown}` timed out after {time_limit}s") from None
     if proc.returncode != 0:
         tail = stderr[:500].decode(errors="replace")
-        raise ReadProcError(f"`ekos {' '.join(argv)}` exited {proc.returncode}: {tail}")
+        raise ReadProcError(f"`ekos {shown}` exited {proc.returncode}: {tail}")
     if len(stdout) > max_output:
         raise ReadProcError(f"output exceeded {max_output} bytes")
-    return stdout.decode(errors="replace")
+    return stdout.decode(errors="replace"), stderr[:2000].decode(errors="replace")
 
 
 async def read_json(

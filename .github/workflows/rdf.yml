@@ -3,7 +3,8 @@ name: RDF validation
 # RFC 0270 — EKOS's RDF exports, checked by Apache Jena (`scripts/rdf-validate.sh`): N-Quads,
 # TriG, Turtle and the vocabulary through `riot --validate`, then loaded into a TDB2 store whose
 # per-graph counts, asked in SPARQL, must be the ones the export states. EKOS writes with oxttl;
-# a parser and a store from another project are the point.
+# a parser and a store from another project are the point. R2: the ten queries of docs/sparql/
+# must give the same rows in Jena and in `ekos sparql`.
 
 on:
   push:
@@ -12,7 +13,10 @@ on:
       - "ekos/crates/rdf-gen/**"
       - "ekos/crates/kir/src/custom_kinds.rs"
       - "ekos/crates/cli/src/commands/export_rdf.rs"
+      - "ekos/crates/cli/src/commands/sparql.rs"
       - "ekos/crates/cli/tests/rdf_e2e.rs"
+      - "ekos/crates/cli/tests/sparql_e2e.rs"
+      - "docs/sparql/**"
       - "tests/fixtures/ossie-tpcds/**"
       - "scripts/rdf-validate.sh"
       - ".github/workflows/rdf.yml"
@@ -22,7 +26,10 @@ on:
       - "ekos/crates/rdf-gen/**"
       - "ekos/crates/kir/src/custom_kinds.rs"
       - "ekos/crates/cli/src/commands/export_rdf.rs"
+      - "ekos/crates/cli/src/commands/sparql.rs"
       - "ekos/crates/cli/tests/rdf_e2e.rs"
+      - "ekos/crates/cli/tests/sparql_e2e.rs"
+      - "docs/sparql/**"
       - "tests/fixtures/ossie-tpcds/**"
       - "scripts/rdf-validate.sh"
   workflow_dispatch: {}

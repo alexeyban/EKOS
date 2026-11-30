@@ -1,0 +1,15 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# Every table: its id and name.
+# The same rows as:  ekos ekl "FIND Object WHERE kind = 'Table'"
+SELECT ?id ?name WHERE {
+  GRAPH <urn:ekos:graph/facts> {
+    ?id a ekos:Table ;
+        rdfs:label ?name .
+  }
+}
+ORDER BY ?name

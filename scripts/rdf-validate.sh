@@ -7,7 +7,9 @@
 #      `riot --validate` must accept every file without an error or a warning
 #   3. load the N-Quads into a Jena TDB2 store and ask it, in SPARQL, how many quads each named
 #      graph holds: the answer must be what the export's default graph states
-#   4. with --ledgersmb: the same for LedgerSMB (cloned at LEDGERSMB_REF unless a directory is given)
+#   4. run the ten documented queries of docs/sparql/ in Jena and in `ekos sparql` (Oxigraph's
+#      engine over the same export): the two engines must give the same rows
+#   5. with --ledgersmb: the same for LedgerSMB (cloned at LEDGERSMB_REF unless a directory is given)
 #
 # Usage: scripts/rdf-validate.sh [--out DIR] [--ledgersmb [DIR]]
 #   EKOS_BIN=<path>      the ekos binary (default: build ekos/target/debug/ekos)
@@ -167,6 +169,34 @@ referrers() {
     "$(printf '%s\n' "$rows" | wc -l | tr -d ' ') row(s)"
 }
 
+# RFC 0270 R2: every query of docs/sparql/ answered by Jena over the loaded N-Quads and by
+# `ekos sparql` over the same ledger. Two engines from two projects, one query file, the same
+# rows (compared as SPARQL CSV, sorted: only some of the queries fix an order for every row).
+documented_queries() {
+  local name="$1" ws="$2" query base jena ekos same=0
+  for query in "$ROOT"/docs/sparql/*.rq; do
+    base="$(basename "$query" .rq)"
+    jena="$OUT/$name.$base.jena.csv"
+    ekos="$OUT/$name.$base.ekos.csv"
+    "$JENA_HOME/bin/tdb2.tdbquery" --loc "$WORK/tdb-$name" --results=CSV --query "$query" \
+      2> "$OUT/$name.$base.jena.log" | tr -d '\r' | sort > "$jena" \
+      || die "$name: $base in Jena" "tdb2.tdbquery failed, see $name.$base.jena.log"
+    (cd "$ws" && "$EKOS_BIN" sparql --file "$query" --format csv --include claims,provenance \
+      2> "$OUT/$name.$base.ekos.log") | tr -d '\r' | sort > "$ekos" \
+      || die "$name: $base in ekos sparql" "ekos sparql failed, see $name.$base.ekos.log"
+    if [[ "$(wc -l < "$ekos")" -lt 2 ]]; then
+      die "$name: $base" "ekos sparql returned no row"
+    fi
+    cmp -s "$jena" "$ekos" \
+      || die "$name: $base" "Jena and ekos sparql disagree (see $name.$base.jena.csv, $name.$base.ekos.csv)"
+    same=$((same + 1))
+  done
+  if [[ "$same" -ne 10 ]]; then
+    die "$name: documented queries" "expected 10 query files in docs/sparql, found $same"
+  fi
+  record "$name: the $same documented queries, Jena against \`ekos sparql\`" "the same rows"
+}
+
 export_and_validate() {
   local name="$1" ws="$2" format file
   for format in nq trig ttl; do
@@ -196,6 +226,8 @@ pipeline "$WS"
 step "exporting and validating"
 export_and_validate tpcds "$WS"
 referrers tpcds date_dim
+step "the documented queries in two engines"
+documented_queries tpcds "$WS"
 "$EKOS_BIN" export rdf --vocabulary > "$OUT/ekos.ttl"
 validate "vocabulary (ekos.ttl)" "$OUT/ekos.ttl"
 cmp -s "$OUT/ekos.ttl" "$ROOT/ekos/crates/rdf-gen/ekos.ttl" \

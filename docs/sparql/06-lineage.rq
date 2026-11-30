@@ -1,0 +1,18 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# Lineage: every step where one thing reads from, writes to, feeds or depends on another.
+# The same pairs as the four EKL queries
+#   ekos ekl "FIND Relationship WHERE kind = 'ReadsFrom'"   (and WritesTo, FeedsInto, DependsOn)
+SELECT ?from ?step ?to WHERE {
+  VALUES ?step { ekosr:ReadsFrom ekosr:WritesTo ekosr:FeedsInto ekosr:DependsOn }
+  GRAPH <urn:ekos:graph/facts> {
+    ?a ?step ?b .
+    ?a rdfs:label ?from .
+    ?b rdfs:label ?to .
+  }
+}
+ORDER BY ?step ?from ?to

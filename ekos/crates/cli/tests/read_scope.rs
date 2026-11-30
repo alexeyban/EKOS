@@ -819,3 +819,51 @@ fn the_rdf_export_holds_nothing_a_scope_hides() {
         }
     }
 }
+
+/// RFC 0270 R2: `ekos sparql` loads what `ekos export rdf` would write for the same reader, so
+/// a query that asks for every statement in every graph gets nothing a scope hides.
+#[test]
+fn a_sparql_query_sees_nothing_a_scope_hides() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = project(tmp.path());
+    let everything = "SELECT ?g ?s ?p ?o WHERE { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } }";
+    let query = |scope: Option<&str>| -> String {
+        let mut args = Vec::new();
+        if let Some(file) = scope {
+            args.extend(["--read-scope", file]);
+        }
+        args.extend([
+            "--project",
+            "shop",
+            "sparql",
+            everything,
+            "--include",
+            "claims,provenance",
+            "--format",
+            "tsv",
+        ]);
+        ok(&home, &args)
+    };
+    let all = query(None);
+    assert_eq!(
+        leaked(&all, SECRET_DIR_MARKERS).len(),
+        SECRET_DIR_MARKERS.len(),
+        "the unrestricted answer should hold every marker, or this test proves nothing"
+    );
+    for (name, scope, hidden_words) in [
+        ("directories", deny_directories(), SECRET_DIR_MARKERS),
+        ("api only", api_only(), SECRET_DIR_MARKERS),
+        ("api only", api_only(), HANDBOOK_MARKERS),
+    ] {
+        let scope_file = tmp.path().join("scope.json");
+        std::fs::write(&scope_file, scope.to_string()).unwrap();
+        let scoped = query(Some(scope_file.to_str().unwrap()));
+        assert!(
+            leaked(&scoped, hidden_words).is_empty(),
+            "{name}: {:?}",
+            leaked(&scoped, hidden_words)
+        );
+        assert_eq!(leaked(&scoped, PUBLIC_MARKERS).len(), PUBLIC_MARKERS.len());
+        assert!(scoped.lines().count() < all.lines().count(), "{name}");
+    }
+}

@@ -28,6 +28,8 @@
 pub mod iri;
 mod map;
 pub mod read;
+#[cfg(feature = "sparql")]
+pub mod sparql;
 mod term;
 pub mod vocab;
 mod write;
