@@ -162,7 +162,7 @@ export function Sparql() {
         </label>
       </div>
       <textarea
-        className="sq-query mono"
+        className="toml sq-query"
         aria-label="SPARQL query"
         spellCheck={false}
         rows={12}
