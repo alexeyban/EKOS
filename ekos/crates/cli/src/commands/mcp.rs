@@ -1415,6 +1415,22 @@ fn annotations_tool_definition() -> Value {
     })
 }
 
+/// The tools answered from something the server builds once from the whole store and keeps:
+/// the Ossie model (RFC 0245) and the SPARQL engine (RFC 0270). `None` for any other tool.
+fn cached_model_tool(
+    config: &EkosConfig,
+    workspace: &Path,
+    name: &str,
+    args: &Value,
+    cache: &mut StoreCache,
+) -> Option<Result<Value>> {
+    match name {
+        "ekos_ossie_export" => Some(ossie_export(config, workspace, cache, args)),
+        "ekos_sparql" => Some(cache.sparql(config, workspace, args)),
+        _ => None,
+    }
+}
+
 /// RFC 0270 — read-only: a SPARQL query over the ledger.
 fn sparql_tool_definition() -> Value {
     json!({
@@ -2299,12 +2315,8 @@ fn call_tool(
         return super::annotate::agent_list(ledger, args, limit);
     }
 
-    if name == "ekos_ossie_export" {
-        return ossie_export(config, workspace, cache, args);
-    }
-
-    if name == "ekos_sparql" {
-        return cache.sparql(config, workspace, args);
+    if let Some(result) = cached_model_tool(config, workspace, name, args, cache) {
+        return result;
     }
 
     if let Some(result) = analyst_tool(config, workspace, name, args, cache) {
