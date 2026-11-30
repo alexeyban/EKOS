@@ -58,6 +58,20 @@ Version 1.8.0 in the workspace, the desktop app and the four lock files; the cha
 `docs/REFERENCE.md`'s download snippet. The tag runs `release.yml` (binaries, installers,
 packages) and `wheels.yml` (PyPI).
 
+### What happened after the tag
+
+The tag `v1.8.0` is on 73d3d9d1, pushed after CI and SonarCloud were green on that commit.
+
+| | Outcome |
+|---|---|
+| `release.yml`, first run | Failed without a failing job: the three macOS builds were never given a runner ("The job was not acquired by Runner of type hosted even after multiple attempts"; GitHub's notice names macOS arm64 capacity). Publishing was skipped |
+| `release.yml`, re-run of the failed jobs (twice) | The second re-run got its runners. **Published 14:55 UTC: 17 assets** — six targets, full packages, `.msi`, `.pkg`, `.deb`, `.rpm`, `SHA256SUMS` |
+| `wheels.yml` on the tag | Failed in the Windows wheel's test step: one test compared a home-relative path without `abspath` (see below). Nothing was published |
+| `wheels.yml` by hand from `main`, `publish` ticked (5d4e5ba9: the tag's tree plus the test fix) | All six `ekos` wheels built and tested; **`ekos` 1.8.0 is on PyPI**. `ekos-bin` was not published: one of its macOS builds had no runner, and it has never been on PyPI |
+
+The released Linux binary was downloaded, its checksum verified, and run on the sample:
+`ekos 1.8.0`, the impact query's row, and a JSON-LD export.
+
 ---
 
 ## Knowledge Captured
@@ -66,6 +80,18 @@ packages) and `wheels.yml` (PyPI).
   compiled locally; the four files came out with the byte sizes the job's summary prints
   (106,120 / 36,343 / 69,000 / 22,452), which is the cheapest check that they are the same
   files.
+- **A test that only Windows fails is found by the release, not by CI.** The package makes a
+  path argument absolute with `abspath(expanduser(…))`; the test (added after 1.7.0) expected
+  `expanduser(…)` alone, which on Windows keeps the `/` that `abspath` turns into `\`. CI's
+  Python job is Linux only, so the wheel workflow's Windows smoke on the tag was the first to
+  run it. Fixed on `main`; PyPI got its wheels from there (`gh workflow run wheels.yml --ref
+  main -f publish=true`), which is the documented way to redo a failed upload.
+- **A red run with no failed job means a runner was never assigned.** The job list shows
+  `cancelled`; the reason is only in the check run's annotations. `gh run rerun <id> --failed`
+  retries exactly those jobs on the same tag — it took two tries here.
+- **The local `target/release/ekos` goes stale at a version bump.** `scripts/python-package-test.sh`
+  prefers it and failed on "the binary and the package are one version" until it was pointed at
+  the freshly built debug binary (`EKOS_BIN=`).
 - **`ekos-bin` is not on PyPI** (404 on 2026-11-30), although the 1.7.0 notes mention it. The
   site's Python block says `pip install ekos` and that the command comes from an installer.
 - **A page generated from result files** is the way to keep "the answer shown" honest: the

@@ -7370,5 +7370,7 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
       `tools/sync_vocabulary.py` + nginx); the article drafted in `marketing/drafts/2026-11-30-rdf-sparql-article.md`
 - [x] v1.8.0 (2026-11-30, devlog_365): RFC 0270 released; console query links, object query, export block; site
       `/rdf/` examples and `/demo/` feature blocks
+- [ ] Release follow-ups from v1.8.0: run the Python package's tests on Windows in CI (a Windows-only test
+      failure reached the release); `ekos-bin` is still not on PyPI
 - [ ] RFC 0270: publish the article (owner); streaming export for ledgers several times iDempiere's size; SPARQL in
       the Python package
