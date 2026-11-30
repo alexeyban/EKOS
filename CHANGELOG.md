@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.8.0 — 2026-11-30
+
 **RDF and SPARQL** (RFC 0270)
 - `ekos export rdf`: the ledger as an RDF 1.1 dataset — N-Quads, TriG, JSON-LD or Turtle — with PROV-O evidence
   links, absolute IRIs and no blank nodes. What is pending review is written only with `--include claims`, in
@@ -24,6 +26,20 @@
   process's directory. A relative `out=` for a home project was written into the project's source directory.
 - `docs/python-api.md`: every class and function of the package, generated from its source
   (`scripts/python-api-doc.py`, checked in CI). The guide has recipes for projects and commands.
+
+**Console**
+- A SPARQL page under Explore: a query box, examples, the answer as a table, CSV, a link that carries the query,
+  and the whole export as a file in any of the four formats. An object's panel on the graph page opens a query
+  about that object. A reader who sees part of a workspace can use the page and queries that part.
+
+**Notes**
+- The SPARQL engine is the Oxigraph project's (0.5, built without RocksDB and without a network client). Its
+  latest release depends on `quick-xml` 0.37, which has two advisories in XML reading (RUSTSEC-2026-0194,
+  -0195). EKOS reads no XML through it; `scripts/audit.sh` carries a guarded exception that ends with the
+  upgrade to Oxigraph 0.6.
+- `hmac` 0.13 and `sha1` 0.11 in the workspace.
+- Measured on an iDempiere ledger (156,487 objects): the export is 5.16 million quads, 881 MB of N-Quads, 2 min
+  20 s and 3.2 GB of memory.
 
 ## v1.7.0 — 2026-11-29
 

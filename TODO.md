@@ -7368,5 +7368,7 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
       (`Vocabulary::from_turtle`), equal to its YAML equivalent; RDF/XML refused (devlog_363)
 - [x] RFC 0270: `ekos.ttl` served at `https://ekos.dev/ns` (Turtle, or the term page for a browser; site repo
       `tools/sync_vocabulary.py` + nginx); the article drafted in `marketing/drafts/2026-11-30-rdf-sparql-article.md`
+- [x] v1.8.0 (2026-11-30, devlog_365): RFC 0270 released; console query links, object query, export block; site
+      `/rdf/` examples and `/demo/` feature blocks
 - [ ] RFC 0270: publish the article (owner); streaming export for ledgers several times iDempiere's size; SPARQL in
       the Python package
