@@ -1,6 +1,6 @@
 [package]
 name = "ekos-rdf-gen"
-description = "RFC 0270 — the EKOS ledger as an RDF 1.1 dataset: pure rendering of KIR objects, relationships and evidence into N-Quads, TriG and Turtle"
+description = "RFC 0270 — the EKOS ledger as an RDF 1.1 dataset: pure rendering of KIR objects, relationships and evidence into N-Quads, TriG, JSON-LD and Turtle; SPARQL over it behind the `sparql` feature"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -2,7 +2,8 @@
 //!
 //! Pure rendering over `&KirObject` / `&KirRelationship` / `&KirEvidence`: no store, no file, no
 //! network. The caller reads the ledger (through whatever read gate applies to it) and hands the
-//! result to [`build`]; [`write`] serialises it as N-Quads, TriG or Turtle.
+//! result to [`build`]; [`write`] serialises it as N-Quads, TriG, JSON-LD or Turtle. With the
+//! `sparql` feature, `sparql::Engine` answers SPARQL over a built dataset.
 //!
 //! What "RDF" means here is three checkable properties (RFC 0270 §2):
 //!
