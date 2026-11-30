@@ -135,7 +135,8 @@ def test_a_path_argument_is_made_absolute_and_a_plain_value_is_left_alone() -> N
     argv = _cli.build_argv(export, {"out": "~/model.yaml", "to": "here.yaml", "note": "~/kept"})
     assert argv == [
         "export",
-        f"--out={os.path.expanduser('~/model.yaml')}",
+        # `abspath` as the package applies it: on Windows it also turns `/` into `\\`.
+        f"--out={os.path.abspath(os.path.expanduser('~/model.yaml'))}",
         f"--to={os.path.abspath('here.yaml')}",
         "--note=~/kept",
     ]
