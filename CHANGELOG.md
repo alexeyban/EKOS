@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+**RDF and SPARQL** (RFC 0270)
+- `ekos export rdf`: the ledger as an RDF 1.1 dataset — N-Quads, TriG, JSON-LD or Turtle — with PROV-O evidence
+  links, absolute IRIs and no blank nodes. What is pending review is written only with `--include claims`, in
+  its own graph and never as a plain edge. `--as-of`, `--base-iri`, `--kinds`, `--read-scope`; `--vocabulary`
+  prints the RDFS vocabulary. A table's columns are also nodes (`ekos:hasColumn`).
+- `ekos sparql`: a SPARQL 1.1 query over the same data, answered in memory by the Oxigraph engine. Read-only.
+  Table, JSON, CSV, TSV, XML; Turtle or N-Triples for `CONSTRUCT`. Eleven portable queries in `docs/sparql/`.
+- MCP tool `ekos_rdf_export`, `Knowledge.rdf()` in the Python package, and in the web console
+  `/api/workspaces/<id>/sparql`, `/api/workspaces/<id>/rdf` and an RDF download on the graph page.
+- `[semantics] ontology` reads a SKOS vocabulary in Turtle (`.ttl`) beside the YAML list: `skos:prefLabel`
+  names a term, `skos:altLabel` a synonym. Only names are read; suggestions stay suggestions.
+- CI checks the exports and the queries with Apache Jena. Guide: `docs/rdf.md`.
+
 **Python**
 - A file or directory argument given to `ekos.Cli.run` / `Project.run` is made absolute against the calling
   process's directory. A relative `out=` for a home project was written into the project's source directory.

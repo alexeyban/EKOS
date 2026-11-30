@@ -138,6 +138,7 @@ pub async fn commit_step(
 }
 
 /// RFC 0170 Phase 4: the user's ontology vocabulary (`[semantics] ontology`), or an empty one.
+/// YAML or JSON by default; a `.ttl` / `.turtle` / `.nt` file is read as SKOS (RFC 0270 R4).
 pub fn load_vocabulary(
     config: &EkosConfig,
     cwd: &Path,
@@ -146,8 +147,26 @@ pub fn load_vocabulary(
         return Ok(Default::default());
     };
     let path = cwd.join(rel);
+    let extension = path
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    // RDF/XML is refused before the file is opened: nothing in EKOS reads XML as RDF.
+    if matches!(extension.as_str(), "rdf" | "owl" | "xml") {
+        anyhow::bail!(
+            "[semantics] ontology: {} looks like RDF/XML, which is not read. Convert it to \
+             Turtle first (for example `riot --output=turtle`), or list the terms in YAML",
+            path.display()
+        );
+    }
     let text = std::fs::read_to_string(&path)
         .with_context(|| format!("[semantics] ontology: reading {}", path.display()))?;
+    // RFC 0270 R4: a Turtle file (N-Triples is Turtle too) is a SKOS vocabulary.
+    if matches!(extension.as_str(), "ttl" | "turtle" | "nt") {
+        return ekos_semantic::ontology::Vocabulary::from_turtle(&text)
+            .map_err(|e| anyhow::anyhow!("[semantics] ontology: parsing {}: {e}", path.display()));
+    }
     serde_yaml::from_str(&text)
         .with_context(|| format!("[semantics] ontology: parsing {}", path.display()))
 }
@@ -1794,6 +1813,56 @@ pub fn score(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// RFC 0270 R4: `[semantics] ontology` takes a SKOS file in Turtle beside the YAML list, and
+    /// the two give the same vocabulary — so the same suggestions, which stay suggestions.
+    #[test]
+    fn a_skos_vocabulary_loads_as_its_yaml_equivalent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        std::fs::write(
+            dir.join("terms.ttl"),
+            "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .\n\
+             @prefix schema: <https://schema.org/> .\n\
+             schema:Invoice a skos:Concept ; skos:prefLabel \"Invoice\"@en ; skos:altLabel \"bill\"@en .\n\
+             schema:Order skos:prefLabel \"Order\"@en .\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("terms.yaml"),
+            "prefixes:\n  schema: https://schema.org/\nterms:\n  - id: schema:Invoice\n    label: Invoice\n    synonyms: [bill]\n  - id: schema:Order\n    label: Order\n",
+        )
+        .unwrap();
+        let load = |file: &str| {
+            let mut config = EkosConfig::default();
+            config.semantics.ontology = Some(file.into());
+            load_vocabulary(&config, dir)
+        };
+        let from_skos = load("terms.ttl").unwrap();
+        assert_eq!(from_skos, load("terms.yaml").unwrap());
+        assert_eq!(from_skos.suggest("bills")[0].id, "schema:Invoice");
+        assert_eq!(from_skos.suggest("bills")[0].match_type, "close");
+
+        std::fs::write(dir.join("broken.ttl"), "schema:Invoice skos:prefLabel").unwrap();
+        let broken = load("broken.ttl").unwrap_err().to_string();
+        assert!(
+            broken.contains("broken.ttl") && broken.contains("line 1"),
+            "{broken}"
+        );
+        // RDF/XML is named and refused without being read: the file does not even exist.
+        let xml = load("thesaurus.rdf").unwrap_err().to_string();
+        assert!(xml.contains("RDF/XML") && xml.contains("Turtle"), "{xml}");
+        assert!(
+            load("absent.ttl")
+                .unwrap_err()
+                .to_string()
+                .contains("reading")
+        );
+        assert_eq!(
+            load_vocabulary(&EkosConfig::default(), dir).unwrap(),
+            Default::default()
+        );
+    }
 
     /// Issue #19: a commit subject holding a secret reaches the ledger only as a placeholder,
     /// and an excluded file is never blamed.

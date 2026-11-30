@@ -8,6 +8,7 @@
 pub mod args;
 pub mod conflicts;
 pub mod kinds;
+pub mod rdf;
 pub mod tools;
 
 /// Why a read failed, by who can fix it.

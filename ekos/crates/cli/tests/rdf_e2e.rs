@@ -1,7 +1,7 @@
 //! RFC 0270 R1 end to end, through the real `ekos` binary, on `tests/fixtures/ossie-tpcds`
 //! compiled with business semantics on (so the ledger holds hypotheses):
 //!
-//! - every format parses (`oxttl`), TriG and N-Quads are one dataset, and the counts the default
+//! - every format parses (`oxttl`, `oxjsonld`), TriG, JSON-LD and N-Quads are one dataset, and the counts the default
 //!   graph states are the counts read back;
 //! - an unchanged ledger exported twice — and again after an unchanged re-commit — is
 //!   byte-identical;
@@ -139,6 +139,23 @@ fn every_format_parses_and_the_stated_counts_are_the_counts_read_back() {
     let trig = export(&ws, &["--include", "claims,provenance", "--format", "trig"]);
     let from_trig = rows(&trig, Format::TriG).expect("valid TriG");
     assert_eq!(from_trig, all);
+
+    // JSON-LD: the same dataset, from the extension of --out.
+    let file = ws.join("all.jsonld");
+    ok(
+        &ws,
+        &[
+            "export",
+            "rdf",
+            "--include",
+            "claims,provenance",
+            "--out",
+            file.to_str().unwrap(),
+        ],
+    );
+    let json_ld = std::fs::read_to_string(&file).unwrap();
+    assert!(json_ld.starts_with("{\"@context\""));
+    assert_eq!(rows(&json_ld, Format::JsonLd).expect("valid JSON-LD"), all);
 
     // Turtle: the facts alone, and the format is taken from the file name.
     let out = ws.join("facts.ttl");

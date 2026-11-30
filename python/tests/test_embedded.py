@@ -226,6 +226,29 @@ def test_time(kb: ekos.Knowledge, tables: dict[str, str]) -> None:
 
 
 @needs_ledger
+def test_rdf(kb: ekos.Knowledge, tables: dict[str, str]) -> None:
+    export = kb.rdf(kinds=["Table"], include=["none"])
+    assert export.format == "nquads"
+    assert export.objects == export.objects_matched == 2
+    assert export.relationships == 1 and not export.truncated
+    assert export.quads == len(export.text.splitlines())
+    for table_id in tables.values():
+        assert f"<urn:uuid:{table_id}>" in export.text
+    assert "<https://ekos.dev/ns/rel#ForeignKey>" in export.text
+
+    one = kb.rdf(names=["ORDERS"], format="jsonld")
+    assert one.objects == 1 and one.relationships == 0
+    assert one.text.startswith('{"@context"')
+    cut = kb.rdf(kinds=["Table"], max_objects=1)
+    assert cut.truncated and cut.objects == 1 and cut.objects_matched == 2
+    assert kb.at("2000-01-01").rdf().objects == 0
+    assert kb.rdf(match="cust", format="turtle").text.count("rdf-schema#label") <= 1
+    with pytest.raises(ekos.QueryError, match="unknown format"):
+        kb.rdf(format="rdfxml")
+    assert one.to_dict()["format"] == "jsonld"
+
+
+@needs_ledger
 def test_vector_search_takes_the_query_vector_from_the_caller(kb: ekos.Knowledge) -> None:
     with pytest.raises(ekos.QueryError, match="vector"):
         kb.search("orders", mode="hybrid")
@@ -284,6 +307,7 @@ def test_asyncio_reads_match_the_blocking_ones(workspace: Path, tables: dict[str
         assert (await kb.query("orders")).claims == kb.sync.query("orders").claims
         assert (await kb.retrieve("orders"))["plan"] == kb.sync.retrieve("orders")["plan"]
         assert (await kb.graph(kinds=["Table"]))["nodes"] == kb.sync.graph(kinds=["Table"])["nodes"]
+        assert await kb.rdf(kinds=["Table"]) == kb.sync.rdf(kinds=["Table"])
         until = "2100-01-01"
         assert await kb.diff("2000-01-01", until) == kb.sync.diff("2000-01-01", until)
         assert await kb.refresh() is False

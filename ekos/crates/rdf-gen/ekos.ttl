@@ -407,9 +407,18 @@ ekos:claimsOmitted a rdf:Property ;
 ekos:column a rdf:Property ;
 	rdfs:label "column" ;
 	rdfs:comment "The column an evidence record points at." .
+ekos:columnNodes a rdf:Property ;
+	rdfs:label "columnNodes" ;
+	rdfs:comment "The number of column nodes an export wrote from `columns` properties." .
+ekos:columnOf a rdf:Property ;
+	rdfs:label "columnOf" ;
+	rdfs:comment "The table or view a column node belongs to." .
 ekos:confidence a rdf:Property ;
 	rdfs:label "confidence" ;
 	rdfs:comment "How sure the extractor was of an evidence record, from 0 to 1." .
+ekos:dataType a rdf:Property ;
+	rdfs:label "dataType" ;
+	rdfs:comment "The data type of a column, as declared." .
 ekos:ekosVersion a rdf:Property ;
 	rdfs:label "ekosVersion" ;
 	rdfs:comment "The EKOS version that wrote an export." .
@@ -431,6 +440,9 @@ ekos:from a rdf:Property ;
 ekos:graph a rdf:Property ;
 	rdfs:label "graph" ;
 	rdfs:comment "A named graph of an export." .
+ekos:hasColumn a rdf:Property ;
+	rdfs:label "hasColumn" ;
+	rdfs:comment "A column of a table or view: a node written from one entry of its `columns` property." .
 ekos:includes a rdf:Property ;
 	rdfs:label "includes" ;
 	rdfs:comment "An optional graph an export was asked to write." .
@@ -449,9 +461,18 @@ ekos:line a rdf:Property ;
 ekos:literalNormalization a rdf:Property ;
 	rdfs:label "literalNormalization" ;
 	rdfs:comment "How literal text was normalised. `none`: text is written as the ledger stores it, not in Unicode NFC." .
+ekos:notNull a rdf:Property ;
+	rdfs:label "notNull" ;
+	rdfs:comment "Whether a column is declared NOT NULL." .
 ekos:objectCount a rdf:Property ;
 	rdfs:label "objectCount" ;
 	rdfs:comment "The number of objects in a graph." .
+ekos:ordinal a rdf:Property ;
+	rdfs:label "ordinal" ;
+	rdfs:comment "The position of a column in its table, from 1." .
+ekos:primaryKey a rdf:Property ;
+	rdfs:label "primaryKey" ;
+	rdfs:comment "Whether a column is part of its table's primary key." .
 ekos:propertyValues a rdf:Property ;
 	rdfs:label "propertyValues" ;
 	rdfs:comment "The number of property values an export wrote." .
@@ -488,6 +509,9 @@ ekos:suggestedMapping a rdf:Property ;
 ekos:to a rdf:Property ;
 	rdfs:label "to" ;
 	rdfs:comment "The object a relationship ends at." .
+ekos:unique a rdf:Property ;
+	rdfs:label "unique" ;
+	rdfs:comment "Whether a column is declared unique." .
 ekos:validFrom a rdf:Property ;
 	rdfs:label "validFrom" ;
 	rdfs:comment "The start of the time a relationship holds in its domain, when stated." .

@@ -7358,7 +7358,10 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
       `scripts/audit.sh` (RUSTSEC-2026-0194 / -0195; RFC 0270 §11.6)
 - [ ] RFC 0270 R2 follow-ups: a query page in the console UI; a store kept between queries; the console endpoint
       for a restricted reader
-- [ ] RFC 0270 R3: JSON-LD with a context, MCP `ekos_rdf_export`, console download, the Python read, property
-      promotions (a table's columns as nodes)
-- [ ] RFC 0270 R4: `[semantics] ontology` reads a Turtle / SKOS vocabulary
+- [x] RFC 0270 R3 (reach): JSON-LD (`--format jsonld`, `oxjsonld`, the same quads as N-Quads); column nodes from a
+      table's `columns` (`ekos:hasColumn`, UUID v5 ids, the `rdf:JSON` literal kept); `ekos_read::rdf` behind MCP
+      `ekos_rdf_export` (scoped, at most 500 objects) and `Knowledge.rdf()`; console `GET /api/workspaces/<id>/rdf`
+      and the RDF link on the graph page; query `11-columns.rq` (devlog_363)
+- [x] RFC 0270 R4 (inbound): `[semantics] ontology` reads a SKOS vocabulary in Turtle
+      (`Vocabulary::from_turtle`), equal to its YAML equivalent; RDF/XML refused (devlog_363)
 - [ ] RFC 0270: serve `ekos.ttl` at `https://ekos.dev/ns` (owner's decision 2); the article (decision 6)

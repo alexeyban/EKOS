@@ -284,6 +284,41 @@ class Change(_Record):
 
 
 @dataclass(frozen=True)
+class RdfExport(_Record):
+    """Part of the ledger as RDF text (``ekos export rdf``'s mapping).
+
+    ``text`` is the dataset in ``format``. ``objects_matched`` is how many objects the request
+    selected and ``objects`` how many were written; ``truncated`` says the answer was cut at
+    ``max_objects``. ``pending_review_omitted`` counts what was left out because claims were not
+    asked for.
+    """
+
+    format: str
+    text: str
+    objects: int
+    objects_matched: int
+    relationships: int
+    evidence: int
+    quads: int
+    truncated: bool
+    pending_review_omitted: int
+
+    @classmethod
+    def from_json(cls, raw: JsonDict) -> RdfExport:
+        return cls(
+            format=raw["format"],
+            text=raw["dataset"],
+            objects=raw["objects"],
+            objects_matched=raw["objects_matched"],
+            relationships=raw["relationships"],
+            evidence=raw["evidence"],
+            quads=raw["quads"],
+            truncated=raw["truncated"],
+            pending_review_omitted=raw["pending_review_omitted"],
+        )
+
+
+@dataclass(frozen=True)
 class Diff(_Record):
     """What changed between two times. ``changed`` lists at most 200 of ``changed_total``."""
 

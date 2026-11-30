@@ -1,5 +1,5 @@
 //! Reading an export back, for checks: a test, a validation script, a consumer that wants to
-//! know what a file says without a triple store. The parser is `oxttl`'s.
+//! know what a file says without a triple store. The parsers are `oxttl`'s and `oxjsonld`'s.
 
 use std::collections::BTreeSet;
 
@@ -12,7 +12,7 @@ pub type Row = (String, String, String, String);
 /// Why a file could not be read as an EKOS export.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadError {
-    /// Not valid N-Quads, TriG or Turtle.
+    /// Not valid N-Quads, TriG, Turtle or JSON-LD.
     Syntax(String),
     /// A blank node or a term that is neither an IRI nor a literal: nothing EKOS writes.
     NotAnExport(String),
@@ -75,6 +75,10 @@ pub fn rows(text: &str, format: Format) -> Result<BTreeSet<Row>, ReadError> {
                     oxrdf::GraphName::DefaultGraph,
                 ))
             })
+            .collect(),
+        Format::JsonLd => oxjsonld::JsonLdParser::new()
+            .for_slice(text)
+            .map(|q| row(q.map_err(|e| syntax(&e))?))
             .collect(),
     }
 }

@@ -1183,3 +1183,168 @@ fn the_vocabulary_is_rdfs_only_and_names_each_term_once() {
     assert!(iris.contains(&"https://ekos.dev/ns#TransformNode".to_string()));
     assert!(iris.contains(&"https://ekos.dev/ns/rel#ForeignKey".to_string()));
 }
+
+#[test]
+fn json_ld_is_the_same_dataset_as_n_quads() {
+    let e = KirEvidence::new(
+        SourceLocation::at("sql/schema.sql", 12),
+        "CREATE TABLE \"orders\"\n(…)",
+    );
+    let orders = table("orders")
+        .with_evidence(e.id)
+        .with_property("s", json!("public"))
+        .with_property("b", json!(true))
+        .with_property("i", json!(42))
+        .with_property("big", json!(u64::MAX))
+        .with_property("f", json!(0.5))
+        .with_property("odd key/with space", json!("x"))
+        .with_property("list", json!(["b", "a"]))
+        .with_property(
+            "map",
+            json!({"z": 1, "a": {"y": null, "x": [1.5, 1e21, "t"]}}),
+        );
+    let customers = table("customers");
+    let fk = KirRelationship::new(RelationshipKind::ForeignKey, orders.id, customers.id);
+    let guess = same_as(&orders, &customers, "unconfirmed");
+    let d = export(&[orders, customers], &[fk, guess], &[e], &everything());
+    let text = to_string(&d, Format::JsonLd);
+    let doc: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    assert_eq!(doc["@context"]["ekos"], "https://ekos.dev/ns#");
+    assert_eq!(quads_of(&text, Format::JsonLd), parsed(&d));
+    assert_eq!(to_string(&d, Format::JsonLd), text, "deterministic");
+    assert_eq!(Format::from_name("jsonld"), Some(Format::JsonLd));
+    assert_eq!(Format::from_extension("jsonld"), Some(Format::JsonLd));
+    // The pending-review edge is a node in the claims graph here too, never a plain edge.
+    assert!(!text.contains("rel#SameAs\":[{\"@id\":\"urn:uuid:"));
+}
+
+#[test]
+fn a_tables_columns_are_also_nodes_a_query_can_reach() {
+    let orders = table("orders").with_property(
+        "columns",
+        json!([
+            {"name": "id", "data_type": "INTEGER", "not_null": true, "primary_key": true},
+            {"name": "note", "data_type": "TEXT", "description": "free text", "unique": false,
+             "extra": {"kept": "in the literal only"}},
+            {"name": "id", "data_type": "BIGINT"},
+            {"data_type": "no name"},
+            "not a map",
+            {"name": ""}
+        ]),
+    );
+    let subject = format!("urn:uuid:{}", orders.id);
+    let d = export(std::slice::from_ref(&orders), &[], &[], &everything());
+    assert_eq!(d.stats.column_nodes, 2);
+    let quads = parsed(&d);
+    // The whole value is still there, as one literal.
+    assert!(quads.iter().any(|q| {
+        q.1 == subject
+            && q.2 == "https://ekos.dev/ns/prop#columns"
+            && q.3
+                .ends_with("^^http://www.w3.org/1999/02/22-rdf-syntax-ns#JSON")
+    }));
+    let columns: Vec<&String> = quads
+        .iter()
+        .filter(|q| q.1 == subject && q.2 == "https://ekos.dev/ns#hasColumn")
+        .map(|q| &q.3)
+        .collect();
+    assert_eq!(columns.len(), 2);
+    let of = |column: &str, predicate: &str| -> Vec<String> {
+        quads
+            .iter()
+            .filter(|q| q.0 == FACTS && q.1 == column && q.2 == predicate)
+            .map(|q| q.3.clone())
+            .collect()
+    };
+    let named = |name: &str| -> String {
+        let label = format!("{name:?}^^http://www.w3.org/2001/XMLSchema#string");
+        columns
+            .iter()
+            .find(|c| of(c, "http://www.w3.org/2000/01/rdf-schema#label") == [label.clone()])
+            .unwrap_or_else(|| panic!("no column {name}"))
+            .to_string()
+    };
+    let id = named("id");
+    assert_eq!(of(&id, TYPE), ["https://ekos.dev/ns#Column"]);
+    assert_eq!(
+        of(&id, "https://ekos.dev/ns#columnOf"),
+        std::slice::from_ref(&subject)
+    );
+    assert_eq!(
+        of(&id, "https://ekos.dev/ns#ordinal"),
+        ["\"1\"^^http://www.w3.org/2001/XMLSchema#integer"]
+    );
+    // The first entry of a name wins; the second stays in the literal.
+    assert_eq!(
+        of(&id, "https://ekos.dev/ns#dataType"),
+        ["\"INTEGER\"^^http://www.w3.org/2001/XMLSchema#string"]
+    );
+    for flag in ["notNull", "primaryKey"] {
+        assert_eq!(
+            of(&id, &format!("https://ekos.dev/ns#{flag}")),
+            ["\"true\"^^http://www.w3.org/2001/XMLSchema#boolean"]
+        );
+    }
+    assert!(of(&id, "https://ekos.dev/ns#unique").is_empty());
+    let note = named("note");
+    assert_eq!(
+        of(&note, "https://ekos.dev/ns#ordinal"),
+        ["\"2\"^^http://www.w3.org/2001/XMLSchema#integer"]
+    );
+    assert_eq!(
+        of(&note, "https://ekos.dev/ns#unique"),
+        ["\"false\"^^http://www.w3.org/2001/XMLSchema#boolean"]
+    );
+    assert_eq!(
+        of(&note, "http://www.w3.org/2000/01/rdf-schema#comment"),
+        ["\"free text\"^^http://www.w3.org/2001/XMLSchema#string"]
+    );
+    // A column node is not a ledger object: it states no kind and is not counted as one.
+    assert!(of(&id, "https://ekos.dev/ns#kind").is_empty());
+    assert_eq!(d.stats.fact_objects, 1);
+    assert!(
+        quads
+            .iter()
+            .any(|q| q.2 == "https://ekos.dev/ns#columnNodes" && q.3.starts_with("\"2\""))
+    );
+    // The id depends on the owner and the name only: the same in the next export, and under
+    // a base IRI it is a path of its own.
+    assert_eq!(
+        parsed(&export(
+            std::slice::from_ref(&orders),
+            &[],
+            &[],
+            &everything()
+        )),
+        quads
+    );
+    let based = Options {
+        base_iri: Some("https://kg.example.org/".into()),
+        ..everything()
+    };
+    let under_base = parsed(&export(&[orders], &[], &[], &based));
+    assert!(under_base.iter().any(|q| {
+        q.2 == "https://ekos.dev/ns#hasColumn" && q.3.starts_with("https://kg.example.org/column/")
+    }));
+}
+
+#[test]
+fn the_columns_of_a_hypothesis_stay_in_the_claims_graph() {
+    let guess = table("maybe")
+        .with_property("status", json!("hypothesis"))
+        .with_property("columns", json!([{"name": "x", "data_type": "INT"}]));
+    let with = parsed(&export(
+        std::slice::from_ref(&guess),
+        &[],
+        &[],
+        &everything(),
+    ));
+    let column_quads: Vec<_> = with
+        .iter()
+        .filter(|q| q.2.ends_with("#hasColumn") || q.2.ends_with("#columnOf"))
+        .collect();
+    assert_eq!(column_quads.len(), 2);
+    assert!(column_quads.iter().all(|q| q.0 == CLAIMS));
+    let without = parsed(&export(&[guess], &[], &[], &Options::default()));
+    assert!(!without.iter().any(|q| q.2.ends_with("#hasColumn")));
+}

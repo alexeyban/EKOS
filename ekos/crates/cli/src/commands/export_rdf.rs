@@ -8,7 +8,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
 use ekos_compiler_core::EkosConfig;
 use ekos_ledger::KnowledgeReader;
@@ -31,8 +31,9 @@ pub struct RdfArgs {
 /// The format asked for: `--format`, else the extension of `--out`, else N-Quads.
 fn format_of(args: &RdfArgs) -> Result<Format> {
     if let Some(name) = &args.format {
-        return Format::from_name(name)
-            .with_context(|| format!("unknown --format `{name}` (want nquads, trig or turtle)"));
+        return Format::from_name(name).with_context(|| {
+            format!("unknown --format `{name}` (want nquads, trig, jsonld or turtle)")
+        });
     }
     let by_extension = args
         .out
@@ -43,24 +44,10 @@ fn format_of(args: &RdfArgs) -> Result<Format> {
     Ok(by_extension.unwrap_or(Format::NQuads))
 }
 
-/// `(claims, provenance)` from the names given on the command line or in `[rdf] include`.
-fn includes(names: &[String]) -> Result<(bool, bool)> {
-    let mut claims = false;
-    let mut provenance = false;
-    for name in names.iter().flat_map(|n| n.split(',')).map(str::trim) {
-        match name {
-            "claims" => claims = true,
-            "provenance" => provenance = true,
-            "none" | "" => {}
-            other => bail!("unknown graph `{other}` to include (want claims, provenance or none)"),
-        }
-    }
-    Ok((claims, provenance))
-}
-
 /// The options of one export, from the arguments and `[rdf]`.
 pub fn options(config: &EkosConfig, args: &RdfArgs) -> Result<Options> {
-    let (claims, provenance) = includes(args.include.as_deref().unwrap_or(&config.rdf.include))?;
+    let (claims, provenance) =
+        ekos_read::rdf::includes(args.include.as_deref().unwrap_or(&config.rdf.include))?;
     let as_of = match &args.as_of {
         Some(text) => Some(
             DateTime::parse_from_rfc3339(text)
@@ -98,27 +85,10 @@ pub fn options(config: &EkosConfig, args: &RdfArgs) -> Result<Options> {
     })
 }
 
-/// The export of what `ledger` holds, read as of `opts.as_of` when set.
+/// The export of what `ledger` holds, read as of `opts.as_of` when set. One implementation with
+/// the MCP tool and the Python package: `ekos_read::rdf`.
 pub fn dataset(ledger: &dyn KnowledgeReader, opts: &Options) -> Result<Dataset> {
-    let (objects, relationships) = match opts.as_of {
-        Some(at) => (ledger.all_objects_at(at)?, ledger.all_relationships_at(at)?),
-        None => (ledger.all_objects()?, ledger.all_relationships()?),
-    };
-    let mut evidence = Vec::new();
-    if opts.provenance {
-        for id in ekos_rdf_gen::evidence_needed(&objects, &relationships, opts) {
-            // A record the reader may not see, or that the ledger lost, is counted as missing.
-            if let Some(found) = ledger.get_evidence(&id)? {
-                evidence.push(found);
-            }
-        }
-    }
-    Ok(ekos_rdf_gen::build(
-        &objects,
-        &relationships,
-        &evidence,
-        opts,
-    )?)
+    Ok(ekos_read::rdf::dataset(ledger, opts)?)
 }
 
 /// What an export wrote and left out, for a person.

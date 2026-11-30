@@ -18,9 +18,9 @@ sparql = ["dep:oxigraph"]
 ekos-kir.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
+uuid.workspace = true
 oxrdf = "0.3"
 oxttl = "0.2"
+oxjsonld = "0.2"
 oxigraph = { version = "0.5", default-features = false, optional = true }
 
-[dev-dependencies]
-uuid.workspace = true

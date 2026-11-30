@@ -15,6 +15,7 @@ ekos-runtime.workspace = true
 ekos-ekl.workspace = true
 ekos-compiler-core.workspace = true
 ekos-semantic.workspace = true
+ekos-rdf-gen.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
 thiserror.workspace = true

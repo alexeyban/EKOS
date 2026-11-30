@@ -123,6 +123,9 @@ pub const SCOPED_TOOLS: &[&str] = &[
     "ekos_sql_check",
     // RFC 0245: builds the model from the scoped store's objects, relationships and evidence only.
     "ekos_ossie_export",
+    // RFC 0270: the export is built from the scoped store's objects, relationships and evidence
+    // (read by id) only.
+    "ekos_rdf_export",
     // RFC 0247: reads annotation objects through the scoped store; they carry no source, so a
     // source-restricted reader sees none of them.
     "ekos_annotations",
@@ -1198,6 +1201,7 @@ fn tool_definitions(config: &EkosConfig, ext: &Extensions) -> Vec<Value> {
         tools.push(sql_generate_tool_definition());
     }
     tools.push(ossie_export_tool_definition());
+    tools.push(rdf_export_tool_definition());
     tools.push(annotations_tool_definition());
     tools.push(profile_tool_definition());
     tools.push(relationships_tool_definition());
@@ -1367,6 +1371,27 @@ fn annotations_tool_definition() -> Value {
                 "kind": { "type": "string", "enum": ["comment", "instruction", "synonym"] },
                 "state": { "type": "string", "enum": ["active", "stale", "withdrawn", "all"], "description": "Default active" },
                 "limit": { "type": "integer", "description": "Max items (default 50, max 200)" }
+            }
+        }
+    })
+}
+
+/// RFC 0270 — read-only: part of the ledger as RDF text.
+fn rdf_export_tool_definition() -> Value {
+    json!({
+        "name": "ekos_rdf_export",
+        "description": "Part of the ledger as an RDF 1.1 dataset (N-Quads, TriG, Turtle or JSON-LD): objects, the relationships between them and the evidence each was derived from, with absolute IRIs and no blank nodes. For a tool or agent that works with RDF or SPARQL. Narrow it with `kinds`, `names` or `match`; at most 500 objects per call, in name order. Named graphs: `…graph/facts` (accepted), `…graph/provenance` (evidence), and `…graph/claims` only when `include` names `claims` — what is there is pending review, a hypothesis and not a fact: say so when you use it. Read-only.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "format": { "type": "string", "enum": ["nquads", "trig", "turtle", "jsonld"], "description": "Default nquads. Turtle has no named graphs and holds the facts alone" },
+                "include": { "type": "array", "items": { "type": "string", "enum": ["claims", "provenance", "none"] }, "description": "The optional graphs to write (default: the project's `[rdf] include`, else provenance)" },
+                "kinds": { "type": "array", "items": { "type": "string" }, "description": "Only objects of these kinds, e.g. [\"Table\", \"View\"]" },
+                "rel_kinds": { "type": "array", "items": { "type": "string" }, "description": "Only relationships of these kinds" },
+                "names": { "type": "array", "items": { "type": "string" }, "description": "Only objects with exactly these names (case-insensitive; at most 500)" },
+                "match": { "type": "string", "description": "Only objects whose name contains this (case-insensitive)" },
+                "as_of": { "type": "string", "description": "The ledger as it stood at this RFC 3339 instant" },
+                "max_objects": { "type": "integer", "description": "Max objects (default 50, max 500)" }
             }
         }
     })
@@ -2294,6 +2319,7 @@ fn call_tool(
         "ekos_dependents" => Ok(tools::dependents(&runtime, args)?),
         "ekos_impact" => Ok(tools::impact(&runtime, args)?),
         "ekos_graph_export" => Ok(tools::graph_export(workspace, ledger, args)?),
+        "ekos_rdf_export" => Ok(ekos_read::rdf::export(config, ledger, args)?),
         "ekos_diff" => Ok(tools::diff(ledger, &runtime, args)?),
         "ekos_status" => Ok(json!({
             "entries": ledger.entry_count()?,
@@ -3372,7 +3398,7 @@ mod tests {
         }
         let id = json!({ "id": customers.id.to_string() });
         let arguments = |tool: &str| match tool {
-            "ekos_status" | "ekos_graph_export" => json!({}),
+            "ekos_status" | "ekos_graph_export" | "ekos_rdf_export" => json!({}),
             "ekos_search" => json!({ "query": "orders", "limit": 5 }),
             "ekos_query" | "ekos_retrieve" => json!({ "question": "what depends on customers?" }),
             // Without ORDER BY a FIND's row order is the store's iteration order, which differs
@@ -3424,7 +3450,7 @@ mod tests {
             );
             compared += 1;
         }
-        assert_eq!(compared, 12);
+        assert_eq!(compared, 13);
     }
 
     /// RFC 0181: a tool is either one a restricted reader may call (it reads only through the
@@ -3538,6 +3564,8 @@ mod tests {
                 "ekos_sql_check",
                 // RFC 0245 — read-only.
                 "ekos_ossie_export",
+                // RFC 0270 — read-only.
+                "ekos_rdf_export",
                 // RFC 0247 — read-only.
                 "ekos_annotations",
                 // RFC 0252 — read-only.
@@ -6621,5 +6649,121 @@ mod tests {
         writer.append_object(&table("c_payment")).unwrap();
         let after = export(&mut cache, json!({ "match": "c_" }));
         assert_eq!(names(&after), ["c_invoice", "c_order", "c_payment"]);
+    }
+
+    /// RFC 0270: `ekos_rdf_export` is the export narrowed and capped — the same mapping as
+    /// `ekos export rdf`, so what is pending review is in the claims graph only when asked for.
+    #[test]
+    fn rdf_export_narrows_caps_and_keeps_claims_out_by_default() {
+        use ekos_kir::{KirEvidence, KirObject, KirRelationship, ObjectKind, SourceLocation};
+        use ekos_rdf_gen::Format;
+        use ekos_rdf_gen::read::rows;
+        let config = EkosConfig::default();
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let writer = ekos_ledger::FactLedger::open(&facts_dir(&config, dir)).unwrap();
+        let evidence = KirEvidence::new(
+            SourceLocation::at("db/schema.sql", 3),
+            "CREATE TABLE c_order",
+        );
+        writer.append_evidence(&evidence).unwrap();
+        let order = KirObject::new("c_order", ObjectKind::Table).with_evidence(evidence.id);
+        let invoice = KirObject::new("c_invoice", ObjectKind::Table);
+        let product = KirObject::new("m_product", ObjectKind::Table);
+        let guess = KirObject::new("OpenOrders", ObjectKind::BusinessConcept)
+            .with_property("status", json!("hypothesis"));
+        for o in [&order, &invoice, &product, &guess] {
+            writer.append_object(o).unwrap();
+        }
+        writer
+            .append_relationship(&KirRelationship::new(
+                RelationshipKind::ForeignKey,
+                invoice.id,
+                order.id,
+            ))
+            .unwrap();
+        let mut cache = StoreCache::new();
+        let mut export = |args: Value| -> Value {
+            let line = req(
+                1,
+                "tools/call",
+                json!({ "name": "ekos_rdf_export", "arguments": args }),
+            );
+            tool_json(&parse(
+                &handle_message(&config, dir, &line, &mut cache).unwrap(),
+            ))
+        };
+        let labels = |v: &Value, format: Format| -> Vec<String> {
+            let mut found: Vec<String> = rows(v["dataset"].as_str().unwrap(), format)
+                .unwrap()
+                .into_iter()
+                .filter(|q| q.2.ends_with("rdf-schema#label") && q.1.starts_with("urn:uuid:"))
+                .map(|q| q.3.split('"').nth(1).unwrap().to_string())
+                .collect();
+            found.sort();
+            found
+        };
+
+        // Everything, by default: the three tables, their edge, the evidence; no hypothesis.
+        let all = export(json!({}));
+        assert_eq!(all["format"], "nquads");
+        assert_eq!(
+            labels(&all, Format::NQuads),
+            ["c_invoice", "c_order", "m_product"]
+        );
+        assert_eq!(all["objects"], 3);
+        assert_eq!(all["relationships"], 1);
+        assert_eq!(all["evidence"], 1);
+        assert_eq!(all["pending_review_omitted"], 1);
+        assert_eq!(all["truncated"], false);
+        let text = all["dataset"].as_str().unwrap();
+        assert!(text.contains("CREATE TABLE c_order"));
+        assert!(!text.contains("OpenOrders") && !text.contains("graph/claims"));
+        assert_eq!(all["quads"], text.lines().count());
+
+        // Claims only when asked for, and then in their own graph.
+        let with_claims = export(json!({ "include": ["claims"], "format": "trig" }));
+        let claims: Vec<_> = rows(with_claims["dataset"].as_str().unwrap(), Format::TriG)
+            .unwrap()
+            .into_iter()
+            .filter(|q| q.3.contains("OpenOrders"))
+            .collect();
+        assert_eq!(claims.len(), 1);
+        assert_eq!(claims[0].0, "urn:ekos:graph/claims");
+        assert_eq!(with_claims["evidence"], 0, "provenance was not asked for");
+
+        // Narrowed: an edge whose other end is outside the answer is not written.
+        let one = export(json!({ "names": ["C_ORDER", "absent"], "format": "jsonld" }));
+        assert_eq!(labels(&one, Format::JsonLd), ["c_order"]);
+        assert_eq!(one["relationships"], 0);
+        let by_part = export(json!({ "match": "c_", "kinds": ["Table"], "include": ["none"] }));
+        assert_eq!(labels(&by_part, Format::NQuads), ["c_invoice", "c_order"]);
+        assert_eq!(by_part["relationships"], 1);
+
+        // Capped, in name order, and it says so.
+        let cut = export(json!({ "max_objects": 2 }));
+        assert_eq!(labels(&cut, Format::NQuads), ["c_invoice", "c_order"]);
+        assert_eq!(cut["objects_matched"], 3);
+        assert_eq!(cut["truncated"], true);
+
+        // The past.
+        let before = export(json!({ "as_of": "2000-01-01T00:00:00Z" }));
+        assert_eq!(before["objects"], 0);
+
+        for (args, want) in [
+            (json!({ "format": "rdfxml" }), "unknown format"),
+            (json!({ "include": ["everything"] }), "unknown graph"),
+            (json!({ "as_of": "yesterday" }), "RFC 3339"),
+            (json!({ "names": [1] }), "must hold text"),
+            (json!({ "max_objects": 501 }), "max_objects"),
+        ] {
+            let line = req(
+                1,
+                "tools/call",
+                json!({ "name": "ekos_rdf_export", "arguments": args }),
+            );
+            let said = handle_message(&config, dir, &line, &mut StoreCache::new()).unwrap();
+            assert!(said.contains(want), "{want}: {said}");
+        }
     }
 }

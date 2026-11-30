@@ -3,11 +3,11 @@
 # from another project than the one EKOS writes with (oxttl):
 #
 #   1. compile tests/fixtures/ossie-tpcds (business semantics on, so the ledger holds hypotheses)
-#   2. export N-Quads, TriG and Turtle (claims and provenance included) and the vocabulary;
+#   2. export N-Quads, TriG, Turtle and JSON-LD (claims and provenance included) and the vocabulary;
 #      `riot --validate` must accept every file without an error or a warning
 #   3. load the N-Quads into a Jena TDB2 store and ask it, in SPARQL, how many quads each named
 #      graph holds: the answer must be what the export's default graph states
-#   4. run the ten documented queries of docs/sparql/ in Jena and in `ekos sparql` (Oxigraph's
+#   4. run the documented queries of docs/sparql/ in Jena and in `ekos sparql` (Oxigraph's
 #      engine over the same export): the two engines must give the same rows
 #   5. with --ledgersmb: the same for LedgerSMB (cloned at LEDGERSMB_REF unless a directory is given)
 #
@@ -191,15 +191,15 @@ documented_queries() {
       || die "$name: $base" "Jena and ekos sparql disagree (see $name.$base.jena.csv, $name.$base.ekos.csv)"
     same=$((same + 1))
   done
-  if [[ "$same" -ne 10 ]]; then
-    die "$name: documented queries" "expected 10 query files in docs/sparql, found $same"
+  if [[ "$same" -ne 11 ]]; then
+    die "$name: documented queries" "expected 11 query files in docs/sparql, found $same"
   fi
   record "$name: the $same documented queries, Jena against \`ekos sparql\`" "the same rows"
 }
 
 export_and_validate() {
   local name="$1" ws="$2" format file
-  for format in nq trig ttl; do
+  for format in nq trig ttl jsonld; do
     file="$OUT/$name.$format"
     (cd "$ws" && "$EKOS_BIN" export rdf --include claims,provenance --out "$file" \
       > "$OUT/$name.$format.export.log" 2>&1) \
@@ -213,6 +213,8 @@ export_and_validate() {
     die "$name: no owl:sameAs" "an export states owl:sameAs"
   fi
   load_and_count "$name" "$OUT/$name.nq"
+  # R3: the JSON-LD file is the same dataset — the same counts after Jena reads it.
+  load_and_count "$name-jsonld" "$OUT/$name.jsonld"
 }
 
 # ── 1–3. the TPC-DS fixture ────────────────────────────────────────────────────────────────

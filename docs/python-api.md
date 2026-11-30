@@ -193,6 +193,31 @@ graph(**options: Any) -> JsonDict
 The compiled graph in the compact export format (`ekos graph export`'s options:
 `level`, `kinds`, `rel_kinds`, `max_nodes`, `as_of`, …).
 
+#### `Knowledge.rdf`
+
+```python
+rdf(
+    *,
+    format: str = 'nquads',
+    include: Sequence[str] | None = None,
+    kinds: Sequence[str] | None = None,
+    rel_kinds: Sequence[str] | None = None,
+    names: Sequence[str] | None = None,
+    match: str | None = None,
+    as_of: Timestamp | None = None,
+    max_objects: int = 50,
+) -> RdfExport
+```
+
+Part of the ledger as an RDF 1.1 dataset, as text (`ekos export rdf`'s mapping).
+
+`format` is `"nquads"`, `"trig"`, `"turtle"` or `"jsonld"`. `include` names
+the optional graphs: `"provenance"` (evidence records) and `"claims"` (what is
+pending review, in its own graph and never as a plain edge); the default is the
+project's `[rdf] include`, else provenance. `kinds`, `names` (exact, any case) and
+`match` (a part of the name) narrow the objects; at most 500 are written, in name
+order. For the whole ledger as a file, run `ekos export rdf`.
+
 #### `Knowledge.diff`
 
 ```python
@@ -230,6 +255,14 @@ graph(**options: Any) -> JsonDict
 ```
 
 The compiled graph as it was.
+
+#### `KnowledgeAt.rdf`
+
+```python
+rdf(**options: Any) -> RdfExport
+```
+
+The RDF export as it was (the options of `Knowledge.rdf`).
 
 ## Projects
 
@@ -823,6 +856,14 @@ async def graph(**options: Any) -> JsonDict
 
 `Knowledge.graph` as a coroutine: the same arguments and result.
 
+#### `AsyncKnowledge.rdf`
+
+```python
+async def rdf(**options: Any) -> RdfExport
+```
+
+`Knowledge.rdf` as a coroutine: the same arguments and result.
+
 #### `AsyncKnowledge.diff`
 
 ```python
@@ -1120,6 +1161,27 @@ Something written to the ledger in a time window: an object or a relationship.
 | `kind` | `str \| None` |
 | `from_id` | `str \| None` |
 | `to_id` | `str \| None` |
+
+### `ekos.RdfExport`
+
+Part of the ledger as RDF text (`ekos export rdf`'s mapping).
+
+`text` is the dataset in `format`. `objects_matched` is how many objects the request
+selected and `objects` how many were written; `truncated` says the answer was cut at
+`max_objects`. `pending_review_omitted` counts what was left out because claims were not
+asked for.
+
+| Field | Type |
+|---|---|
+| `format` | `str` |
+| `text` | `str` |
+| `objects` | `int` |
+| `objects_matched` | `int` |
+| `relationships` | `int` |
+| `evidence` | `int` |
+| `quads` | `int` |
+| `truncated` | `bool` |
+| `pending_review_omitted` | `int` |
 
 ### `ekos.Diff`
 

@@ -243,6 +243,18 @@ impl Iris {
         self.node("evidence", id)
     }
 
+    /// A column of `owner` (a table, a view), a node written from the owner's `columns`
+    /// property (§3.3). The id is derived from the owner's id and the column's name, so it is
+    /// the same in every export; it is not the id of anything in the ledger.
+    pub fn column(&self, owner: &KirId, name: &str) -> String {
+        let seed = format!("ekos-rdf:column:{owner}:{name}");
+        let id = KirId(uuid::Uuid::new_v5(
+            &uuid::Uuid::NAMESPACE_URL,
+            seed.as_bytes(),
+        ));
+        self.node("column", &id)
+    }
+
     pub fn graph(&self, name: &str) -> String {
         match &self.base {
             Some(base) => format!("{base}graph/{name}"),

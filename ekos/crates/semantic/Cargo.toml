@@ -9,6 +9,9 @@ homepage.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+# RFC 0270 R4: a Turtle / SKOS vocabulary for `[semantics] ontology`.
+oxrdf = "0.3"
+oxttl = "0.2"
 ekos-common.workspace = true
 ekos-kir.workspace = true
 ekos-observation-sdk.workspace = true

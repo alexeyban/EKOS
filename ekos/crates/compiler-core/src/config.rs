@@ -399,9 +399,10 @@ pub struct SemanticsConfig {
     /// The most concepts described per commit.
     #[serde(default = "default_semantics_llm_max")]
     pub llm_max_definitions: usize,
-    /// A vocabulary file (YAML/JSON: `terms: [{id, label, synonyms}]`, optional `prefixes`) to
-    /// suggest ontology mappings from — exact word matches only, always hypotheses. Relative to
-    /// the workspace root. Unset: no suggestions.
+    /// A vocabulary file to suggest ontology mappings from — exact word matches only, always
+    /// hypotheses. YAML/JSON (`terms: [{id, label, synonyms}]`, optional `prefixes`), or a
+    /// Turtle file (`.ttl`) with SKOS labels: `skos:prefLabel` names a term, `skos:altLabel` a
+    /// synonym. Relative to the workspace root. Unset: no suggestions.
     #[serde(default)]
     pub ontology: Option<PathBuf>,
 }

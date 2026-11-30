@@ -35,6 +35,9 @@ pub mod vocab;
 mod write;
 
 pub use iri::{BaseIriError, Iris};
-pub use map::{Dataset, FIXED_TERMS, MAPPING_SUGGESTIONS, Options, Stats, build, evidence_needed};
+pub use map::{
+    COLUMNS, Dataset, FIXED_TERMS, MAPPING_SUGGESTIONS, Options, Stats, build, evidence_needed,
+    is_written,
+};
 pub use term::{Datatype, Graph, Quad, Term, canonical_json};
 pub use write::{Format, TURTLE_HEADER, to_string, write};

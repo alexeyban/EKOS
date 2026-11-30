@@ -1360,7 +1360,8 @@ columns) — plus SQL in Perl strings, application constants (Perl `use constant
 Python `Enum` classes; matched to columns by label agreement or name) and marked glossaries (local
 docs, Confluence; unmatched terms become gaps). Filters through CTEs and derived tables are
 restated on the base table. `[semantics] ontology = "<file>"` adds exact/close
-mapping suggestions from your own vocabulary, exported as annotations only. With `[semantics] enabled = true`, `ekos commit`
+mapping suggestions from your own vocabulary — a YAML list of terms, or a SKOS file in Turtle (`.ttl`:
+`skos:prefLabel` names a term, `skos:altLabel` is a synonym) — exported as annotations only. With `[semantics] enabled = true`, `ekos commit`
 synthesizes **hypotheses** from them, deterministically and without an LLM:
 
 | Kind | What |
@@ -1526,7 +1527,7 @@ OSSIE_REF=main scripts/ossie-validate.sh         # against Ossie's latest spec
 
 `ekos export rdf` writes the ledger as an RDF 1.1 dataset — objects, relationships and the
 evidence each was derived from — for a team that already runs a triple store. N-Quads (the
-default), TriG, or Turtle; no blank nodes; sorted, so an unchanged ledger gives the same bytes.
+default), TriG, JSON-LD, or Turtle; no blank nodes; sorted, so an unchanged ledger gives the same bytes.
 
 ```bash
 ekos export rdf --out shop.nq                              # facts and their evidence
@@ -1545,7 +1546,11 @@ ekos export rdf --vocabulary > ekos.ttl
   a plain edge; a rejected item is not exported; a confirmed `SameAs` is `ekosr:SameAs`, never
   `owl:sameAs`; a mapping suggestion is `ekos:suggestedMapping`, never `skos:exactMatch`.
 - **Values.** Text, booleans, whole numbers and other numbers are `xsd:` literals; a list or map
-  is one `rdf:JSON` literal (a table's `columns` is one), so nested values are opaque to SPARQL.
+  is one `rdf:JSON` literal, so nested values are opaque to SPARQL — except a table's `columns`,
+  whose entries are also nodes (`ekos:hasColumn`, with name, position, type, key).
+- **For agents and Python.** The MCP tool `ekos_rdf_export` and `Knowledge.rdf()` return part of
+  the ledger as RDF text, narrowed by kind or name and capped at 500 objects. The console's graph
+  page has an **RDF** download (`GET /api/workspaces/<id>/rdf`).
 - **IRIs.** `urn:uuid:<id>` unless `--base-iri` or `[rdf] base-iri` is set; kinds and property
   keys under `https://ekos.dev/ns…`, names percent-encoded.
 - The export honours `--read-scope`, and its class in the console is `read`.
@@ -1574,7 +1579,7 @@ ekos sparql 'ASK { ?t a ekos:View }' --as-of 2026-10-01T00:00:00Z
 - **Limits.** `--timeout` (default 60 s), `--max-rows`.
 - `--read-scope` applies. The export is rebuilt for every query (about 10 s per 400,000 quads).
 - **Console.** `GET` / `POST /api/workspaces/<id>/sparql`, format by `Accept`.
-- [`docs/sparql/`](sparql/) holds ten portable queries (impact, lineage, evidence, open claims,
+- [`docs/sparql/`](sparql/) holds eleven portable queries (impact, lineage, evidence, open claims,
   …), each tested against the EKL query or MCP tool that gives the same answer, and compared
   between Apache Jena and `ekos sparql` in CI.
 

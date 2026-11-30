@@ -1,0 +1,21 @@
+PREFIX ekos:  <https://ekos.dev/ns#>
+PREFIX ekosr: <https://ekos.dev/ns/rel#>
+PREFIX ekosp: <https://ekos.dev/ns/prop#>
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX rdfs:  <http://www.w3.org/2000/01/rdf-schema#>
+
+# The columns of the table date_dim, in order, with their types and which are the key.
+# A table's `columns` property is one JSON literal; each entry with a name is also a node.
+# The same list as `object.properties.columns` of the MCP tool ekos_state.
+SELECT ?ordinal ?name ?type ?key WHERE {
+  GRAPH <urn:ekos:graph/facts> {
+    ?table a ekos:Table ;
+           rdfs:label "date_dim" ;
+           ekos:hasColumn ?column .
+    ?column rdfs:label ?name ;
+            ekos:ordinal ?ordinal .
+    OPTIONAL { ?column ekos:dataType ?type }
+    OPTIONAL { ?column ekos:primaryKey ?key }
+  }
+}
+ORDER BY ?ordinal

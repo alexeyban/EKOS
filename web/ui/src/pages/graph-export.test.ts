@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockDownload } from "../test/mockDownload";
-import { exportGltf, exportPng } from "./graph-export";
+import { exportGltf, exportPng, rdfExportHref } from "./graph-export";
 import type { GLink, GNode } from "./graph-shared";
 
 afterEach(() => {
@@ -102,5 +102,19 @@ describe("exportGltf", () => {
     const gltf = JSON.parse(await lastBlob()!.text());
     // Only "a" is positioned, so the edge to unpositioned "b" is dropped — no lines mesh at all.
     expect(gltf.nodes.map((n: { name: string }) => n.name)).toEqual(["objects"]);
+  });
+});
+
+describe("rdfExportHref", () => {
+  it("points at the workspace's RDF route, N-Quads with evidence and no claims by default", () => {
+    expect(rdfExportHref("acme.shop")).toBe(
+      "/api/workspaces/acme.shop/rdf?format=nquads&include=provenance",
+    );
+  });
+
+  it("takes a format and the graphs to include, and escapes the workspace id", () => {
+    expect(rdfExportHref("a b/c", "jsonld", "claims,provenance")).toBe(
+      "/api/workspaces/a%20b%2Fc/rdf?format=jsonld&include=claims%2Cprovenance",
+    );
   });
 });

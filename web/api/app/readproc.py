@@ -40,6 +40,8 @@ _ALLOWED: dict[tuple[str, ...], frozenset[str]] = {
     # RFC 0245: the Apache Ossie model, as JSON for the viewer and as YAML for download.
     ("export", "ossie", "--json"): frozenset({"--status"}),
     ("export", "ossie", "--yaml"): frozenset({"--status"}),
+    # RFC 0270: the ledger as an RDF file; the route checks both values against fixed lists.
+    ("export", "rdf"): frozenset({"--format", "--include"}),
     # RFC 0172 conflicting evidence — read only.
     ("conflicts", "list", "--json"): frozenset({"--status", "--type"}),
     # RFC 0247 annotations, read only; the route checks `--target` (an entity id or `project`).

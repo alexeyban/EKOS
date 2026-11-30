@@ -29,6 +29,9 @@ with open(os.environ["FAKE_LOG"], "a") as f:
     f.write(json.dumps(args) + "\n")
 if args[:1] == ["mcp"]:
     sys.exit(0)
+if args[:2] == ["export", "rdf"]:
+    print("<urn:a> <urn:b> <urn:c> <urn:ekos:graph/facts> .")
+    sys.exit(0)
 if args[:1] != ["sparql"]:
     sys.exit(3)
 query = args[-1]
@@ -177,6 +180,30 @@ def test_the_callers_mistakes_are_400_and_the_servers_502(setup: tuple[TestClien
     assert c.post("/api/workspaces/w/sparql", headers=R, content="x" * 90_000).status_code == 400
     assert c.post("/api/workspaces/w/sparql", headers=R, content="x" * 30_000).status_code == 400
     assert len(_sparql_calls(log)) == before, "a refused request reached the CLI"
+
+
+@_not_on_windows("the fake ekos is a `#!` script")
+def test_the_export_is_a_file_to_save(setup: tuple[TestClient, Path]) -> None:
+    c, log = setup
+    r = c.get("/api/workspaces/w/rdf", headers=R)
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"] == "application/n-quads"
+    assert r.headers["content-disposition"] == 'attachment; filename="w.nq"'
+    assert r.text.startswith("<urn:a>")
+    r = c.get("/api/workspaces/w/rdf", headers=R, params={"format": "jsonld", "include": "claims"})
+    assert r.headers["content-disposition"] == 'attachment; filename="w.jsonld"'
+    assert r.headers["content-type"] == "application/ld+json"
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    exports = [c[c.index("export") :] for c in calls if "export" in c]
+    assert exports == [
+        ["export", "rdf", "--format", "nquads", "--include", "provenance"],
+        ["export", "rdf", "--format", "jsonld", "--include", "claims"],
+    ]
+    for params in ({"format": "rdfxml"}, {"include": "everything"}, {"format": "trig --out x"}):
+        assert c.get("/api/workspaces/w/rdf", headers=R, params=params).status_code == 422
+    assert c.get("/api/workspaces/w/rdf").status_code == 401
+    with pytest.raises(ReadProcError):
+        _check_allowed(["export", "rdf", "--out", "/tmp/x"])
 
 
 def test_the_endpoint_needs_a_reader(setup: tuple[TestClient, Path]) -> None:

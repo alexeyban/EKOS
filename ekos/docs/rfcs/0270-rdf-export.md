@@ -1,6 +1,6 @@
 # RFC 0270 — RDF export: the ledger as an RDF 1.1 dataset
 
-**Status:** Accepted (2026-11-29); R0 and R1 done (devlog_361), R2 done (2026-11-30, devlog_362), R3–R4 open · **Target:** R1 in the release after 1.7.0
+**Status:** Accepted (2026-11-29); R0 and R1 done (devlog_361), R2 done (2026-11-30, devlog_362), R3 and R4 done (2026-11-30, devlog_363) · **Target:** R1 in the release after 1.7.0
 **Depends on:** RFC 0003 (KIR), RFC 0029 (identity candidates), RFC 0047 (claims, validity), RFC 0134
 (`as_of`), RFC 0136 (id determinism), RFC 0137 (evidence provenance), RFC 0170 (business semantics,
 LinkML), RFC 0172 (ConflictingEvidence), RFC 0186 (command catalogue), RFC 0245 (Ossie — the export
@@ -456,3 +456,50 @@ lock file lists optional dependencies too.
 older than 0.41 in the lock file is 0.37 and is a dependency of `sparesults` and `oxrdfxml`
 alone, and the locked Oxigraph is 0.5.x. Another dependent, or an Oxigraph upgrade, makes the
 advisories fatal again. The block is removed with the upgrade to Oxigraph 0.6.
+
+## 12. R3: what was built (2026-11-30)
+
+| Item of §4 | Built as |
+|---|---|
+| JSON-LD with a context | `Format::JsonLd` (`--format jsonld`, `.jsonld`), written by `oxjsonld`: expanded form with the prefixes as `@context`. It parses back to exactly the quads of the N-Quads file (tests; Jena reads it and counts the same graphs in `rdf.yml`). An `rdf:JSON` value is a typed string, not a native `@json` value: a processor re-serialises `@json` with RFC 8785, which prints numbers as IEEE doubles and would change a 64-bit integer |
+| MCP `ekos_rdf_export` | `ekos_read::rdf::export`, one implementation for the MCP tool and the Python read. `format`, `include`, `kinds`, `rel_kinds`, `names`, `match`, `as_of`, `max_objects` (50, at most 500, in name order). The cap is on objects the export writes (`ekos_rdf_gen::is_written`), so a hidden hypothesis does not use a slot. In `SCOPED_TOOLS` and the console's `mcp_policy` |
+| A download on the console's graph page | `GET /api/workspaces/<id>/rdf` (the whole export through `ekos export rdf`, a file response) and an **RDF** link in the graph toolbar. Not for a reader who sees part of a workspace |
+| The read in the Python package | `Knowledge.rdf(...) -> RdfExport`, `KnowledgeAt.rdf`, `ekos.aio`; row `rdf_export` in `READS` |
+| Property promotions (§3.3) | One: each entry of a `columns` property with a `name` is also a node (`ekos:hasColumn` / `ekos:columnOf`, `rdfs:label`, `ekos:ordinal`, `ekos:dataType`, `ekos:notNull`, `ekos:primaryKey`, `ekos:unique`, `rdfs:comment`), in the owner's graph. Its IRI comes from a UUID version 5 of the owner's id and the name, so it is stable and there is still no blank node. The `rdf:JSON` literal stays. Query `docs/sparql/11-columns.rq` is held equal to `ekos_state` |
+
+`export_rdf::dataset` moved to `ekos_read::rdf::dataset`, so the CLI export, `ekos sparql`, the
+MCP tool and Python read the ledger through one function.
+
+Not built: SHACL shapes for the export (§7 left them optional); a `prov:Activity` mapping of
+`KirEvent` (§8.3); a second promotion — none was asked for, and each needs a shape that is the
+same across the analyzers that write the property.
+
+## 13. R4: what was built (2026-11-30)
+
+`ekos_semantic::ontology::Vocabulary::from_turtle` reads a SKOS vocabulary written in Turtle
+into the `Vocabulary` the YAML file gives. `commands/semantics.rs::load_vocabulary` chooses by
+extension: `.ttl`, `.turtle`, `.nt` are Turtle; anything else is YAML or JSON as before.
+
+- A term is an IRI with a `skos:prefLabel`, or without one an `rdfs:label`. The label is the
+  untagged one, else English, else the first by language tag; the other preferred labels,
+  `skos:altLabel` and `skos:hiddenLabel` are synonyms. The id is the IRI, shortened with the
+  longest prefix the file declares; only prefixes in use are kept.
+- `skos:ConceptScheme`, `skos:Collection` and blank nodes are not terms.
+- Nothing but labels is read. `skos:exactMatch`, `skos:broader` and definitions are ignored.
+- **Exit bar:** a SKOS file and the hand-listed file of the same terms give equal `Vocabulary`
+  values and equal suggestions for every tested name (`ontology.rs` tests; the loader's test in
+  `commands/semantics.rs` compares a `.ttl` with a `.yaml`).
+- RDF/XML (`.rdf`, `.owl`, `.xml`) is refused by name before the file is opened. Reading it
+  would be the XML path §11.6 says EKOS does not have.
+
+Suggestions are unchanged in kind: hypotheses, exported as `ekos:suggestedMapping` in
+`graph/claims` (§3.6) and as `ekos_suggested_*` annotations in LinkML.
+
+## 14. What is left of this RFC
+
+- Serving `ekos.ttl` at `https://ekos.dev/ns` (decision 9.2) and the article (decision 9.6): the
+  owner's.
+- Oxigraph 0.6 and the end of the audit exception (§11.6).
+- From §11.5: a query page in the console, a store kept between queries, the console's SPARQL
+  endpoint for a restricted reader.
+- An iDempiere-scale ledger was not measured (§10.1, item 9).

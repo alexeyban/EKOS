@@ -2529,11 +2529,11 @@ enum ExportCommands {
         with_time_spine: bool,
     },
     /// The ledger as an RDF 1.1 dataset (RFC 0270): objects, relationships and their evidence
-    /// as N-Quads, TriG or Turtle. What is pending review is written only with
+    /// as N-Quads, TriG, JSON-LD or Turtle. What is pending review is written only with
     /// `--include claims`, in its own graph and never as a plain edge
     Rdf {
-        /// nquads (default), trig or turtle; taken from the extension of --out when not given.
-        /// Turtle has no named graphs and holds the facts alone
+        /// nquads (default), trig, jsonld or turtle; taken from the extension of --out when not
+        /// given. Turtle has no named graphs and holds the facts alone
         #[arg(long, value_name = "FORMAT")]
         format: Option<String>,
         /// Write here instead of stdout

@@ -1,5 +1,5 @@
-//! Serialisation (RFC 0270 §3.8): N-Quads and TriG for the whole dataset, Turtle for
-//! `graph/facts` alone. The writers are `oxttl`'s; this module only hands them the quads in order.
+//! Serialisation (RFC 0270 §3.8): N-Quads, TriG and JSON-LD for the whole dataset, Turtle for
+//! `graph/facts` alone. The writers are `oxttl`'s and `oxjsonld`'s; this module only hands them the quads in order.
 
 use std::io::{self, Write};
 
@@ -18,6 +18,8 @@ pub enum Format {
     TriG,
     /// `graph/facts` only: Turtle has no named graphs.
     Turtle,
+    /// JSON-LD 1.1, the same dataset as N-Quads, with the prefixes as its context.
+    JsonLd,
 }
 
 impl Format {
@@ -26,6 +28,7 @@ impl Format {
             "nquads" | "nq" => Some(Format::NQuads),
             "trig" => Some(Format::TriG),
             "turtle" | "ttl" => Some(Format::Turtle),
+            "jsonld" | "json-ld" => Some(Format::JsonLd),
             _ => None,
         }
     }
@@ -138,6 +141,19 @@ pub fn write(dataset: &Dataset, format: Format, mut out: impl Write) -> io::Resu
             for q in dataset.quads.iter().filter(|q| q.graph == Graph::Facts) {
                 let quad = iris.quad(q);
                 w.serialize_triple(TripleRef::new(quad.subject, quad.predicate, quad.object))?;
+            }
+            w.finish()?;
+        }
+        Format::JsonLd => {
+            let mut serializer = oxjsonld::JsonLdSerializer::new();
+            for (prefix, namespace) in PREFIXES {
+                serializer = serializer
+                    .with_prefix(prefix, namespace)
+                    .map_err(bad_prefix)?;
+            }
+            let mut w = serializer.for_writer(&mut out);
+            for q in &dataset.quads {
+                w.serialize_quad(iris.quad(q))?;
             }
             w.finish()?;
         }

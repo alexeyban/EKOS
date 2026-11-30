@@ -22,6 +22,7 @@ from ._types import (
     Neighbor,
     Object,
     ObjectState,
+    RdfExport,
     Status,
 )
 
@@ -180,6 +181,39 @@ class Knowledge:
         raw: JsonDict = self._call("graph_export", _present(**options))
         return raw
 
+    def rdf(
+        self,
+        *,
+        format: str = "nquads",  # noqa: A002 - the name every RDF tool uses
+        include: Sequence[str] | None = None,
+        kinds: Sequence[str] | None = None,
+        rel_kinds: Sequence[str] | None = None,
+        names: Sequence[str] | None = None,
+        match: str | None = None,
+        as_of: Timestamp | None = None,
+        max_objects: int = 50,
+    ) -> RdfExport:
+        """Part of the ledger as an RDF 1.1 dataset, as text (``ekos export rdf``'s mapping).
+
+        ``format`` is ``"nquads"``, ``"trig"``, ``"turtle"`` or ``"jsonld"``. ``include`` names
+        the optional graphs: ``"provenance"`` (evidence records) and ``"claims"`` (what is
+        pending review, in its own graph and never as a plain edge); the default is the
+        project's ``[rdf] include``, else provenance. ``kinds``, ``names`` (exact, any case) and
+        ``match`` (a part of the name) narrow the objects; at most 500 are written, in name
+        order. For the whole ledger as a file, run ``ekos export rdf``.
+        """
+        arguments = _present(
+            format=format,
+            include=None if include is None else list(include),
+            kinds=None if kinds is None else list(kinds),
+            rel_kinds=None if rel_kinds is None else list(rel_kinds),
+            names=None if names is None else list(names),
+            match=match,
+            as_of=None if as_of is None else _rfc3339(as_of),
+            max_objects=max_objects,
+        )
+        return RdfExport.from_json(self._call("rdf_export", arguments))
+
     def diff(self, since: Timestamp, until: Timestamp | None = None) -> Diff:
         """What was written between two times (``until`` defaults to now)."""
         arguments = _present(
@@ -212,6 +246,10 @@ class KnowledgeAt:
     def graph(self, **options: Any) -> JsonDict:
         """The compiled graph as it was."""
         return self._knowledge.graph(**{**options, "as_of": self.when})
+
+    def rdf(self, **options: Any) -> RdfExport:
+        """The RDF export as it was (the options of :meth:`Knowledge.rdf`)."""
+        return self._knowledge.rdf(**{**options, "as_of": self.when})
 
 
 def _project_dir(project: str, tenant: str | None, home: str | os.PathLike[str] | None) -> str:

@@ -6,6 +6,7 @@ import type { Conflict } from "../api/types";
 import { disputedIds } from "./conflicts-shared";
 import type { GraphCanvasHandle } from "./GraphCanvas";
 import { colorFor, SERVER_LAYOUT_THRESHOLD, type GLink, type GNode } from "./graph-shared";
+import { rdfExportHref } from "./graph-export";
 import { impactHopMap, neighborhoodToGraph, type ImpactOut, type NeighborhoodOut } from "./graph-v2";
 import { GraphTimeline, type TimelinePoint } from "./GraphTimeline";
 import { ObjectPanel } from "./ObjectPanel";
@@ -121,6 +122,9 @@ interface ToolbarProps {
   onCopyLink: () => void;
   onPng: () => void;
   onGltf: () => void;
+  /** Where the whole ledger is served as an RDF file (RFC 0270); `null` for a reader who sees
+   * part of the workspace, whom that route refuses. */
+  rdfHref: string | null;
   onToggleFullscreen: () => void;
 }
 
@@ -177,6 +181,16 @@ function GraphToolbar(p: ToolbarProps) {
         <button type="button" className="pill" onClick={p.onGltf} title="save the current view as a glTF model">
           <Icon name="download" size={12} /> glTF
         </button>
+        {p.rdfHref !== null && (
+          <a
+            className="pill"
+            href={p.rdfHref}
+            download
+            title="save the whole ledger as an RDF 1.1 dataset (N-Quads): facts and their evidence, nothing pending review"
+          >
+            <Icon name="download" size={12} /> RDF
+          </a>
+        )}
         <button type="button" className="pill" aria-pressed={p.fullscreen} onClick={p.onToggleFullscreen}>
           {p.fullscreen ? "exit fullscreen" : "fullscreen"}
         </button>
@@ -591,6 +605,7 @@ export function Graph() {
         onCopyLink={copyLink}
         onPng={() => canvasRef.current?.exportPng()}
         onGltf={() => canvasRef.current?.exportGltf()}
+        rdfHref={whole ? rdfExportHref(id) : null}
         onToggleFullscreen={() => setFullscreen((f) => !f)}
       />
 

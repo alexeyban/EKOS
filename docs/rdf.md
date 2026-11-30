@@ -1,7 +1,7 @@
 # RDF export
 
 `ekos export rdf` writes a compiled ledger as an RDF 1.1 dataset: every object, every
-relationship and the evidence each was derived from, as N-Quads, TriG or Turtle. Load the file
+relationship and the evidence each was derived from, as N-Quads, TriG, JSON-LD or Turtle. Load the file
 into the triple store you already run (Apache Jena, GraphDB, Stardog, Neptune, Oxigraph) and
 query it there.
 
@@ -11,6 +11,7 @@ involved in compiling. Design and measurements: [RFC 0270](https://github.com/al
 ```bash
 ekos export rdf --out shop.nq                              # N-Quads: facts and their evidence
 ekos export rdf --out shop.trig                            # the same dataset, with prefixes
+ekos export rdf --out shop.jsonld                          # the same dataset as JSON-LD 1.1
 ekos export rdf --out facts.ttl                            # Turtle: the facts alone
 ekos export rdf --include claims,provenance --out all.nq   # also what is pending review
 ekos export rdf --as-of 2026-10-01T00:00:00Z --out then.nq # the ledger as it stood then
@@ -19,16 +20,22 @@ ekos export rdf --base-iri https://kg.example.com/shop/ --out shop.nq
 ekos export rdf --vocabulary > ekos.ttl                    # the vocabulary; reads no ledger
 ```
 
-Without `--out` the dataset goes to standard output. The format is `--format nquads|trig|turtle`,
-or the extension of `--out` (`.nq`, `.trig`, `.ttl`), or N-Quads.
+Without `--out` the dataset goes to standard output. The format is
+`--format nquads|trig|jsonld|turtle`, or the extension of `--out` (`.nq`, `.trig`, `.jsonld`,
+`.ttl`), or N-Quads.
+
+JSON-LD is written in expanded form — full IRIs, every literal with its datatype — with the
+prefixes as its `@context`, so a JSON-LD processor can compact it. It converts to exactly the
+quads of the N-Quads file: an `rdf:JSON` value is a typed string there too, not a native
+`@json` value, which a processor would re-serialise.
 
 ## What is promised
 
 RDF 1.1 itself says software cannot conform to it directly, so the claim here is three things
 that can be checked:
 
-1. **Syntax.** Every file is N-Quads 1.1, TriG 1.1 or Turtle 1.1. EKOS writes with the Oxigraph
-   project's `oxttl`; CI reads the files back with Apache Jena (`riot --validate`), loads them into
+1. **Syntax.** Every file is N-Quads 1.1, TriG 1.1, Turtle 1.1 or JSON-LD 1.1. EKOS writes with
+   the Oxigraph project's `oxttl` and `oxjsonld`; CI reads the files back with Apache Jena (`riot --validate`), loads them into
    a Jena TDB2 store and counts each graph in SPARQL.
 2. **Abstract syntax.** Every subject, predicate and graph name is an absolute IRI; every object is
    an absolute IRI or a literal with a datatype. There are no blank nodes.
@@ -90,7 +97,38 @@ sources are compiled again. The export's description says how many random ids it
 | list or map | one `rdf:JSON` literal, keys sorted |
 
 A list is not turned into repeated triples (the order would be lost) or an `rdf:List` (blank
-nodes). The cost: a nested value, a table's `columns` among them, is opaque to SPARQL.
+nodes). The cost: a nested value is opaque to SPARQL. One nested value is also written as nodes.
+
+### Columns
+
+Each entry of a `columns` property that has a `name` is, beside the literal, a node in the same
+graph as its table or view:
+
+```turtle
+<urn:uuid:9f0c…>  ekos:hasColumn  <urn:uuid:c41e…> .
+
+<urn:uuid:c41e…>  a                ekos:Column ;
+                  rdfs:label       "customer_id" ;
+                  ekos:columnOf    <urn:uuid:9f0c…> ;
+                  ekos:ordinal     2 ;
+                  ekos:dataType    "INTEGER" ;
+                  ekos:notNull     true ;
+                  ekos:primaryKey  false ;
+                  rdfs:comment     "who placed the order" .
+```
+
+- `ekos:ordinal` is the position in the list, from 1. `ekos:dataType`, `ekos:notNull`,
+  `ekos:primaryKey`, `ekos:unique` and `rdfs:comment` (the entry's `description`) are written
+  when the entry states them. Any other key of an entry is in the literal only.
+- The node's id is derived from the table's id and the column's name: the same in every export.
+  Under a base IRI it is `<base>column/<id>`. It is not an object of the ledger, states no
+  `ekos:kind`, and is not counted in `ekos:objectCount`; the description counts these nodes as
+  `ekos:columnNodes`.
+- A second entry with a name already seen in the same table is left to the literal.
+- The columns of a table that is pending review are in `graph/claims` with it.
+
+This is the only such mapping. Another property becomes nodes when someone needs to query it
+and its shape is the same across the analyzers that write it.
 
 ## Relationships and evidence
 
@@ -227,9 +265,9 @@ it reading the ledger. For many queries over one ledger, export once and load a 
 **Builds.** The engine is the `sparql` feature of the `ekos` crate, on by default. A build with
 `--no-default-features` keeps the command, which then says it has no engine.
 
-### Ten queries
+### Eleven queries
 
-[`docs/sparql/`](sparql/) holds ten queries written to run unchanged in any SPARQL 1.1 store:
+[`docs/sparql/`](sparql/) holds eleven queries written to run unchanged in any SPARQL 1.1 store:
 they declare their prefixes and name their graphs. Each states which EKL query or MCP tool gives
 the same answer, and the tests hold them to it (`crates/cli/tests/sparql_e2e.rs`); CI also runs
 each in Apache Jena and in `ekos sparql` and compares the rows.
@@ -246,6 +284,7 @@ each in Apache Jena and in `ekos sparql` and compares the rows.
 | [`08-open-claims`](sparql/08-open-claims.rq) | What is waiting for a person | `FIND Object WHERE status = 'hypothesis'` |
 | [`09-relationships-per-kind`](sparql/09-relationships-per-kind.rq) | Relationships per kind | `FIND Relationship COUNT GROUP BY kind` |
 | [`10-unreferenced-tables`](sparql/10-unreferenced-tables.rq) | Tables no foreign key refers to | query 01 minus the ends of query 03 (EKL has no negation) |
+| [`11-columns`](sparql/11-columns.rq) | A table's columns, in order, with types and key | `ekos_state` (`object.properties.columns`) |
 
 Queries 02, 08 and 09 need `--include claims`. The graph names in the files are the default
 ones; with a base IRI they are `<base>graph/facts` and so on. The counts of 02 and 09 equal EKL's
@@ -263,6 +302,70 @@ update or a malformed query is a 400. The endpoint is not offered to a reader wh
 only part of a workspace. There is no query page in the UI; the command is also in the Commands
 tab.
 
+`GET /api/workspaces/<id>/rdf?format=nquads|trig|turtle|jsonld&include=…` serves the whole export
+as a file to save; the **RDF** link on the graph page downloads the N-Quads with evidence and
+nothing pending review. An export over 256 MB is refused there: run `ekos export rdf --out` on
+the machine.
+
+## For agents and for Python
+
+The MCP tool `ekos_rdf_export` returns part of the ledger as RDF text for an agent or a tool that
+works with RDF: `format`, `include`, `kinds`, `rel_kinds`, `names` (exact object names), `match`
+(a part of the name), `as_of`, and `max_objects` (default 50, at most 500, taken in name order).
+The answer says how many objects matched and whether it was cut. A relationship is written when
+both its ends are in the answer. It is read-only, and a reader with a restricted scope may call
+it: it reads through the same store as `ekos_search`.
+
+The Python package has the same read:
+
+```python
+import ekos
+kb = ekos.open("path/to/workspace")
+export = kb.rdf(kinds=["Table", "View"], format="trig", include=["provenance"])
+export.text          # the dataset
+export.truncated     # True when more than max_objects matched
+```
+
+For the whole ledger as a file, run `ekos export rdf` (from Python: `project.run("export",
+"rdf", out="ledger.nq")`).
+
+## A SKOS vocabulary as input
+
+The other direction is narrow on purpose. `[semantics] ontology` (business semantics, RFC 0170)
+names the vocabulary EKOS suggests mappings from. Beside the YAML list it takes a SKOS file
+written in Turtle:
+
+```toml
+[semantics]
+enabled = true
+ontology = "vocab/finance.ttl"     # .ttl, .turtle or .nt
+```
+
+```turtle
+@prefix skos:   <http://www.w3.org/2004/02/skos/core#> .
+@prefix schema: <https://schema.org/> .
+
+schema:Invoice a skos:Concept ;
+    skos:prefLabel "Invoice"@en, "Rechnung"@de ;
+    skos:altLabel  "bill"@en .
+```
+
+- A term is any IRI with a `skos:prefLabel`, or without one an `rdfs:label`. Its label is the
+  untagged one, else the English one, else the first by language tag. `skos:altLabel`,
+  `skos:hiddenLabel` and the labels in other languages are synonyms.
+- Its id is the IRI, shortened with a prefix the file declares (`schema:Invoice`).
+- A `skos:ConceptScheme` or `skos:Collection` is not a term. A blank node is skipped.
+- Only names are read. `skos:exactMatch`, `skos:broader`, definitions and every other statement
+  are ignored: a vocabulary gives EKOS names to suggest and never facts.
+- The file gives the same suggestions as a YAML file listing the same terms, and they are the
+  same kind of thing: an exact word match with a label is an *exact* suggestion, with a synonym a
+  *close* one, exported as `ekos:suggestedMapping` in `graph/claims` and never as
+  `skos:exactMatch`.
+- RDF/XML (`.rdf`, `.owl`) is not read. Convert it first, for example
+  `riot --output=turtle thesaurus.rdf > thesaurus.ttl`.
+
+EKOS does not import RDF as facts and does no ontology alignment.
+
 ## Checking an export yourself
 
 ```bash
@@ -275,5 +378,5 @@ The script compiles the fixture, exports all three formats and the vocabulary, r
 query returns with the ones the export states. One riot warning is reported, not failed on:
 U+FFFD in a string, which is in the ledger when a source file was not valid UTF-8 (two evidence
 fragments in LedgerSMB). `.github/workflows/rdf.yml` runs it on every
-change to the exporter. It also runs the ten queries of `docs/sparql/` in Jena and in
+change to the exporter. It also runs the queries of `docs/sparql/` in Jena and in
 `ekos sparql` and fails when the two engines return different rows.

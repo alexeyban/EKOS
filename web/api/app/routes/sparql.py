@@ -1,4 +1,4 @@
-"""SPARQL over a workspace's ledger (RFC 0270 R2).
+"""SPARQL over a workspace's ledger, and the ledger as an RDF file (RFC 0270 R2, R3).
 
 * `GET /workspaces/{id}/sparql?query=…`
 * `POST /workspaces/{id}/sparql` with the query as the body (`application/sparql-query`)
@@ -9,6 +9,9 @@ Oxigraph's engine. Read-only: the CLI parses the text as a query, so an update i
 results JSON by default, XML, CSV or TSV for `SELECT` / `ASK`; Turtle or N-Triples for
 `CONSTRUCT` / `DESCRIBE`.
 
+* `GET /workspaces/{id}/rdf?format=nquads|trig|turtle|jsonld[&include=…]` — the whole export
+  (`ekos export rdf`) as a file to save: what the graph page's RDF link downloads.
+
 The answer is capped (`max_rows`, default 10 000 — the header `X-Ekos-Truncated: true` says when
 it was cut) and the query is stopped after `timeout` seconds. Not served to a reader who sees
 only part of a workspace: the CLI is not run under a read scope here, so the routes are not
@@ -16,6 +19,8 @@ marked `scoped` (`ekos sparql --read-scope` does that on the command line).
 """
 
 from __future__ import annotations
+
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
@@ -25,19 +30,20 @@ from ..deps import require_workspace
 from ..settings import Settings, get_settings
 from ._responses import BAD_GATEWAY, BAD_REQUEST
 
-router = APIRouter(prefix="/workspaces/{workspace_id}/sparql", tags=["sparql"])
+router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["rdf"])
 
 # `Accept` media type → (`ekos sparql --format`, the response's content type).
+_RESULTS_JSON = "application/sparql-results+json"
 _FORMATS = {
-    "application/sparql-results+json": ("json", "application/sparql-results+json"),
-    "application/json": ("json", "application/sparql-results+json"),
+    _RESULTS_JSON: ("json", _RESULTS_JSON),
+    "application/json": ("json", _RESULTS_JSON),
     "application/sparql-results+xml": ("xml", "application/sparql-results+xml"),
     "text/csv": ("csv", "text/csv; charset=utf-8"),
     "text/tab-separated-values": ("tsv", "text/tab-separated-values; charset=utf-8"),
     "text/turtle": ("turtle", "text/turtle; charset=utf-8"),
     "application/n-triples": ("ntriples", "application/n-triples"),
 }
-_DEFAULT = _FORMATS["application/sparql-results+json"]
+_DEFAULT = _FORMATS[_RESULTS_JSON]
 _BIG = 32 << 20
 # What `ekos sparql` says when the request, not the server, is at fault.
 _CALLER_ERRORS = (
@@ -91,7 +97,7 @@ async def _answer(
 
 
 @router.get(
-    "", dependencies=[Depends(allow("read"))], responses={400: BAD_REQUEST, 502: BAD_GATEWAY}
+    "/sparql", dependencies=[Depends(allow("read"))], responses={400: BAD_REQUEST, 502: BAD_GATEWAY}
 )
 async def sparql_get(
     request: Request,
@@ -108,7 +114,7 @@ async def sparql_get(
 
 
 @router.post(
-    "", dependencies=[Depends(allow("read"))], responses={400: BAD_REQUEST, 502: BAD_GATEWAY}
+    "/sparql", dependencies=[Depends(allow("read"))], responses={400: BAD_REQUEST, 502: BAD_GATEWAY}
 )
 async def sparql_post(
     request: Request,
@@ -128,3 +134,42 @@ async def sparql_post(
     except UnicodeDecodeError as exc:
         raise HTTPException(status_code=400, detail="sparql: the query is not UTF-8") from exc
     return await _answer(request, settings, ws, query, include, as_of, max_rows, seconds)
+
+
+# `format` → (file extension, content type) of an export.
+_EXPORTS = {
+    "nquads": ("nq", "application/n-quads"),
+    "trig": ("trig", "application/trig"),
+    "turtle": ("ttl", "text/turtle; charset=utf-8"),
+    "jsonld": ("jsonld", "application/ld+json"),
+}
+_EXPORT_LIMIT = 256 << 20
+_FILE_NAME = re.compile(r"[^A-Za-z0-9._-]")
+
+
+@router.get("/rdf", dependencies=[Depends(allow("read"))], responses={502: BAD_GATEWAY})
+async def rdf_export(
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    format: str = Query(default="nquads", pattern="^(nquads|trig|turtle|jsonld)$"),
+    include: str = Query(
+        default="provenance", pattern="^(provenance|claims|claims,provenance|none)$"
+    ),
+) -> Response:
+    """The ledger as an RDF 1.1 dataset, as a file (`ekos export rdf`). Without `claims` in
+    `include`, nothing pending review is in it. An export larger than 256 MB is refused: run
+    `ekos export rdf --out` on the machine instead."""
+    extension, content_type = _EXPORTS[format]
+    argv = ["export", "rdf", "--format", format, "--include", include]
+    try:
+        text = await readproc.read_text(
+            settings.ekos_bin, ws.path, argv, max_output=_EXPORT_LIMIT, time_limit=300.0
+        )
+    except readproc.ReadProcError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    name = _FILE_NAME.sub("_", ws.id) or "ledger"
+    return Response(
+        content=text,
+        media_type=content_type,
+        headers={"Content-Disposition": f'attachment; filename="{name}.{extension}"'},
+    )

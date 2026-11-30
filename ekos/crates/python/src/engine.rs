@@ -120,6 +120,11 @@ pub const READS: &[Read] = &[
         scoped: true,
     },
     Read {
+        name: "rdf_export",
+        mcp_tool: Some("ekos_rdf_export"),
+        scoped: true,
+    },
+    Read {
         name: "audit",
         mcp_tool: Some("ekos_audit"),
         scoped: false,
@@ -326,6 +331,7 @@ impl Engine {
                 "impact" => tools::impact(runtime, args)?,
                 "diff" => tools::diff(store, runtime, args)?,
                 "graph_export" => tools::graph_export(cwd, store, args)?,
+                "rdf_export" => ekos_read::rdf::export(config, store, args)?,
                 "audit" => tools::audit(store, args)?,
                 "facts" => facts(runtime, args)?,
                 "history" => history(runtime, args)?,
@@ -513,12 +519,23 @@ mod tests {
         assert!(call("retrieve", json!({ "question": "orders" }))["plan"].is_object());
         assert!(call("diff", json!({ "from": "2000-01-01T00:00:00Z" }))["changed_total"].is_u64());
         assert!(call("graph_export", json!({}))["nodes"].is_array());
+        let rdf = call(
+            "rdf_export",
+            json!({ "kinds": ["Table"], "include": ["none"] }),
+        );
+        assert_eq!(rdf["objects"], 2);
+        assert!(
+            rdf["dataset"]
+                .as_str()
+                .unwrap()
+                .contains("<https://ekos.dev/ns#Table>")
+        );
         assert!(call("audit", id(&orders))["writes"].is_array());
 
         let served: Vec<&str> = READS.iter().map(|r| r.name).collect();
         assert_eq!(
             served.len(),
-            14,
+            15,
             "a new read needs a line in this test: {served:?}"
         );
     }

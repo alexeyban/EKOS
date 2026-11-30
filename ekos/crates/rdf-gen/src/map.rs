@@ -12,6 +12,8 @@ use crate::term::{Datatype, Graph, Quad, Term};
 /// The property that holds ontology mapping suggestions (RFC 0170). Written to `graph/claims`
 /// only, whatever the standing of the object that carries it: a suggestion is not a decision.
 pub const MAPPING_SUGGESTIONS: &str = "mapping_suggestions";
+/// The property whose entries are also written as column nodes (§3.3).
+pub const COLUMNS: &str = "columns";
 
 /// What to export and how to name it.
 #[derive(Debug, Clone)]
@@ -73,6 +75,8 @@ pub struct Stats {
     /// Exported ids, and how many are random (UUID version 4): those change on a re-compile.
     pub ids: usize,
     pub random_ids: usize,
+    /// Column nodes written from `columns` properties (§3.3).
+    pub column_nodes: usize,
     /// Quads per graph, in [`Graph`] order.
     pub quads: [usize; 4],
 }
@@ -115,6 +119,17 @@ fn object_standing(o: &KirObject, opts: &Options) -> Standing {
         Standing::Claim
     } else {
         Standing::Fact
+    }
+}
+
+/// `true` when an export with `opts` writes `o`: it is not session memory, not rejected, of an
+/// asked-for kind, and either accepted or — when claims are asked for — pending review. For a
+/// caller that caps how many objects it hands to [`build`].
+pub fn is_written(o: &KirObject, opts: &Options) -> bool {
+    match object_standing(o, opts) {
+        Standing::Fact => true,
+        Standing::Claim => opts.claims,
+        Standing::Rejected | Standing::Session | Standing::FilteredOut => false,
     }
 }
 
@@ -217,6 +232,7 @@ pub fn evidence_needed(
 struct Terms {
     rdf_type: Arc<str>,
     label: Arc<str>,
+    comment: Arc<str>,
     derived_from: Arc<str>,
     prov_entity: Arc<str>,
     fixed: HashMap<&'static str, Arc<str>>,
@@ -226,7 +242,7 @@ struct Terms {
 
 /// Every fixed property and class of the `ekos:` namespace with the sentence the vocabulary
 /// gives it. `true` marks a class.
-pub const FIXED_TERMS: [(&str, bool, &str); 37] = [
+pub const FIXED_TERMS: [(&str, bool, &str); 45] = [
     (
         "Relationship",
         true,
@@ -368,6 +384,34 @@ pub const FIXED_TERMS: [(&str, bool, &str); 37] = [
         false,
         "The number of property values written as `rdf:JSON` literals.",
     ),
+    (
+        "hasColumn",
+        false,
+        "A column of a table or view: a node written from one entry of its `columns` property.",
+    ),
+    (
+        "columnOf",
+        false,
+        "The table or view a column node belongs to.",
+    ),
+    (
+        "ordinal",
+        false,
+        "The position of a column in its table, from 1.",
+    ),
+    ("dataType", false, "The data type of a column, as declared."),
+    ("notNull", false, "Whether a column is declared NOT NULL."),
+    (
+        "primaryKey",
+        false,
+        "Whether a column is part of its table's primary key.",
+    ),
+    ("unique", false, "Whether a column is declared unique."),
+    (
+        "columnNodes",
+        false,
+        "The number of column nodes an export wrote from `columns` properties.",
+    ),
 ];
 
 impl Terms {
@@ -375,6 +419,7 @@ impl Terms {
         Self {
             rdf_type: format!("{RDF}type").into(),
             label: format!("{RDFS}label").into(),
+            comment: format!("{RDFS}comment").into(),
             derived_from: format!("{PROV}wasDerivedFrom").into(),
             prov_entity: format!("{PROV}Entity").into(),
             fixed: FIXED_TERMS
@@ -516,9 +561,72 @@ impl Builder<'_> {
         let kind = self.terms.fixed("kind");
         self.push(graph, &subject, kind, Term::string(o.kind.to_string()));
         self.common(graph, &subject, &o.properties, &o.evidence, o.created_at);
+        if let Some(columns) = o
+            .properties
+            .get(COLUMNS)
+            .and_then(serde_json::Value::as_array)
+        {
+            self.columns(graph, &subject, &o.id, columns);
+        }
         match graph {
             Graph::Claims => self.stats.claim_objects += 1,
             _ => self.stats.fact_objects += 1,
+        }
+    }
+
+    /// The one promotion of §3.3: each entry of a `columns` property that is a map with a
+    /// `name` becomes a node in the owner's graph, linked both ways, with the fields every
+    /// analyzer writes the same way. The `rdf:JSON` literal stays: it is the whole value, and
+    /// the nodes are the part of it a query can reach. A second entry with a name already seen
+    /// is left to the literal.
+    fn columns(
+        &mut self,
+        graph: Graph,
+        owner: &Arc<str>,
+        owner_id: &KirId,
+        columns: &[serde_json::Value],
+    ) {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for (position, entry) in columns.iter().enumerate() {
+            let Some(name) = entry.get("name").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            if name.is_empty() || !seen.insert(name) {
+                continue;
+            }
+            let node: Arc<str> = self.iris.column(owner_id, name).into();
+            let rdf_type = self.terms.rdf_type.clone();
+            let class = self.terms.class(&ObjectKind::Column);
+            self.push(graph, &node, rdf_type, Term::Iri(class));
+            let label = self.terms.label.clone();
+            self.push(graph, &node, label, Term::string(name));
+            let has = self.terms.fixed("hasColumn");
+            self.push(graph, owner, has, Term::Iri(node.clone()));
+            let of = self.terms.fixed("columnOf");
+            self.push(graph, &node, of, Term::Iri(owner.clone()));
+            let ordinal = self.terms.fixed("ordinal");
+            self.push(graph, &node, ordinal, Term::integer(position + 1));
+            if let Some(text) = entry.get("data_type").and_then(serde_json::Value::as_str) {
+                let predicate = self.terms.fixed("dataType");
+                self.push(graph, &node, predicate, Term::string(text));
+            }
+            for (key, term) in [
+                ("not_null", "notNull"),
+                ("primary_key", "primaryKey"),
+                ("unique", "unique"),
+            ] {
+                if let Some(flag) = entry.get(key).and_then(serde_json::Value::as_bool) {
+                    let predicate = self.terms.fixed(term);
+                    let value = Term::from_json(&serde_json::Value::Bool(flag))
+                        .expect("a boolean is a literal");
+                    self.push(graph, &node, predicate, value);
+                }
+            }
+            if let Some(text) = entry.get("description").and_then(serde_json::Value::as_str) {
+                let comment = self.terms.comment.clone();
+                self.push(graph, &node, comment, Term::string(text));
+            }
+            self.stats.column_nodes += 1;
         }
     }
 
@@ -641,6 +749,7 @@ impl Builder<'_> {
             ("randomIds", s.random_ids),
             ("propertyValues", s.property_values),
             ("jsonValues", s.json_values),
+            ("columnNodes", s.column_nodes),
         ] {
             say(self, name, Term::integer(n));
         }

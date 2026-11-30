@@ -159,3 +159,16 @@ export function exportGltf(nodes: GNode[], links: GLink[]): void {
   const blob = new Blob([JSON.stringify(gltf)], { type: "model/gltf+json" });
   triggerDownload(blob, `ekos-graph-${Date.now()}.gltf`);
 }
+
+/** RFC 0270: the console route that serves the whole ledger as an RDF file. A plain link, not a
+ * fetch: the browser saves the response to disk without holding it in memory, and the session
+ * cookie goes with it. `include` defaults to evidence only, so nothing pending review is in the
+ * file unless `claims` is asked for. */
+export function rdfExportHref(
+  workspace: string,
+  format: "nquads" | "trig" | "turtle" | "jsonld" = "nquads",
+  include: "provenance" | "claims,provenance" | "none" = "provenance",
+): string {
+  const query = new URLSearchParams({ format, include });
+  return `/api/workspaces/${encodeURIComponent(workspace)}/rdf?${query.toString()}`;
+}

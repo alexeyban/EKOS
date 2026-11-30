@@ -30,6 +30,7 @@ from ._types import (
     Neighbor,
     Object,
     ObjectState,
+    RdfExport,
     Status,
 )
 
@@ -106,6 +107,9 @@ class AsyncKnowledge:
 
     async def graph(self, **options: Any) -> JsonDict:
         return await asyncio.to_thread(lambda: self.sync.graph(**options))
+
+    async def rdf(self, **options: Any) -> RdfExport:
+        return await asyncio.to_thread(lambda: self.sync.rdf(**options))
 
     async def diff(self, since: Timestamp, until: Timestamp | None = None) -> Diff:
         return await asyncio.to_thread(self.sync.diff, since, until)

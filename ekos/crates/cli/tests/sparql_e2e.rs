@@ -1,7 +1,7 @@
 //! RFC 0270 R2 end to end, through the real `ekos` binary, on `tests/fixtures/ossie-tpcds`
 //! compiled with business semantics on.
 //!
-//! The exit bar of R2: the ten queries of `docs/sparql/` — the files the guide points to — each
+//! The exit bar of R2: the queries of `docs/sparql/` (ten, and an eleventh since R3) — the files the guide points to — each
 //! return what the matching EKL query or MCP read returns on the same ledger. The reads are the
 //! `ekos-read` functions behind the MCP tools, called through `ekos_python::engine::Engine`.
 //! Then the command itself: `--as-of`, formats, `--out`, stdin, and what it refuses.
@@ -301,6 +301,30 @@ fn q10_unreferenced_tables_are_the_tables_no_foreign_key_ends_at() {
 }
 
 #[test]
+fn q11_columns_are_the_columns_ekos_state_shows() {
+    let rows = documented("11-columns.rq");
+    let state = engine()
+        .call("state", &json!({ "id": id_of("date_dim") }), None)
+        .unwrap();
+    let columns: BTreeSet<Vec<String>> = state["object"]["properties"]["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            vec![
+                (i + 1).to_string(),
+                text(&c["name"]),
+                text(&c["data_type"]),
+                text(&c["primary_key"]),
+            ]
+        })
+        .collect();
+    assert_eq!(columns.len(), 6);
+    assert_eq!(tuples(&rows, &["ordinal", "name", "type", "key"]), columns);
+}
+
+#[test]
 fn every_documented_query_is_tested_here() {
     let dir = query_file("01-tables.rq");
     let mut files: Vec<String> = std::fs::read_dir(dir.parent().unwrap())
@@ -309,7 +333,7 @@ fn every_documented_query_is_tested_here() {
         .filter(|n| n.ends_with(".rq"))
         .collect();
     files.sort();
-    assert_eq!(files.len(), 10, "{files:?}");
+    assert_eq!(files.len(), 11, "{files:?}");
     let this = std::fs::read_to_string(file!())
         .or_else(|_| {
             std::fs::read_to_string(

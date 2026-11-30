@@ -27,6 +27,7 @@ from ._types import (
     Neighbor,
     Object,
     ObjectState,
+    RdfExport,
     Relationship,
     Status,
 )
@@ -59,6 +60,7 @@ __all__ = [
     "ObjectState",
     "Project",
     "QueryError",
+    "RdfExport",
     "Relationship",
     "Result",
     "Stage",
