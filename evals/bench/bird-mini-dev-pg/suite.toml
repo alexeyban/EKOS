@@ -1,0 +1,32 @@
+# RFC 0271 — BIRD Mini-Dev on PostgreSQL, the "Mini-Dev 1024" release (2026-10-28 update).
+#
+# The questions are the PostgreSQL edition at the same pinned Hugging Face revision as the SQLite
+# suite. The data is on a PostgreSQL server: BIRD's MINIDEV_postgresql/BIRD_dev.sql loaded with
+# one schema per database and a SELECT-only role (ekos-text2sql-bird: pg/load-minidev.sh).
+# `ekos eval bench prepare` takes only database_description/*.csv from the archive.
+name = "bird-mini-dev-pg"
+adapter = "bird"
+version = "Mini-Dev 1024 (PostgreSQL)"
+dialect = "postgres"
+new-dev = false
+notes = "birdsql/bird_mini_dev @ 5b256b5a (data/manifest.json revision colleague_review_fixes_20261025); data from minidev.zip MINIDEV_postgresql/BIRD_dev.sql"
+
+[questions]
+file = "mini_dev_postgresql.jsonl"
+url = "https://huggingface.co/datasets/birdsql/bird_mini_dev/resolve/5b256b5a9c17478f06ed6912612e9a14d17065c8/data/mini_dev_postgresql.jsonl"
+sha256 = "ff8b561724d8e643bc906434e9e612cc43a782a385764f1c288ffe82c73cbc2c"
+
+[databases]
+file = "minidev.zip"
+url = "https://bird-bench.oss-cn-beijing.aliyuncs.com/minidev.zip"
+sha256 = "cc48ba16838204e4e214512030cb572eeb5f7bcdd999bae4b9b6ff12ec13b92f"
+prefix = "minidev/MINIDEV/dev_databases/"
+
+[postgres]
+# postgresql://bird_reader:<password>@<host>:<port>/bird — read from the environment, never written.
+url-env = "EKOS_BIRD_PG_URL"
+
+# The same split as bird-mini-dev: fixed seed, stratified by database and difficulty, 40% / 60%.
+[split]
+seed = 240
+tune-fraction = 0.4

@@ -1,4 +1,5 @@
-//! The BIRD adapter (RFC 0240 §2.7): Mini-Dev and Dev, SQLite.
+//! The BIRD adapter (RFC 0240 §2.7): Mini-Dev and Dev, SQLite; Mini-Dev on PostgreSQL (RFC 0271),
+//! where each database is a schema of one server and the archive gives only the dictionaries.
 //!
 //! Inputs are the question file (`question_id`, `db_id`, `question`, `evidence`, `SQL`,
 //! `difficulty`; JSON array or JSON Lines), and per database the `.sqlite` file and its
@@ -13,10 +14,10 @@ use super::context::ValueMatch;
 use super::context::{
     DbPack, SchemaInfo, ValueIndex, extract_sql, join_pairs, raw_ddl, render_values, sql_shape,
 };
-use super::context::{PROFILE_VERSION, Profile, Shown, render_value_groups};
+use super::context::{PROFILE_VERSION, Profile, Quotes, Shown, render_value_groups};
 use super::leakage::{self, normalise};
 use super::report::BenchReport;
-use super::sqlexec::{self, Db, Row};
+use super::sqlexec::{self, Db, Dialect, Row};
 use super::suite::{self, Suite, SuiteDirs};
 use super::{
     BenchAdapter, BenchScenario, ContextKind, ExperimentConfig, ExportTarget, Prediction,
@@ -123,6 +124,24 @@ impl BirdAdapter {
         Self { suite, dirs }
     }
 
+    fn dialect(&self) -> Result<Dialect> {
+        Dialect::from_suite(&self.suite.dialect).ok_or_else(|| {
+            anyhow!(
+                "suite {:?} is {}; sqlite and postgres suites run",
+                self.suite.name,
+                self.suite.dialect
+            )
+        })
+    }
+
+    /// Whether `db_id` has what `extract` writes for this suite's engine.
+    fn extracted(&self, db_id: &str, dialect: Dialect) -> bool {
+        match dialect {
+            Dialect::Sqlite => self.db_dir(db_id).join(format!("{db_id}.sqlite")).is_file(),
+            Dialect::Postgres => self.db_dir(db_id).join("database_description").is_dir(),
+        }
+    }
+
     fn all_scenarios(&self) -> Result<Vec<BenchScenario>> {
         let path = self.dirs.locate(&self.suite.questions);
         load_questions(&path)
@@ -139,13 +158,12 @@ impl BirdAdapter {
     /// Unpacks `<prefix><db>/<db>.sqlite` and `<prefix><db>/database_description/*.csv` for every
     /// database the questions use. Nothing else in the archive is read.
     fn extract(&self, db_ids: &BTreeSet<String>) -> Result<()> {
+        let dialect = self.dialect()?;
         let source = &self.suite.databases;
         let archive = self.dirs.locate(source);
         let marker = self.dirs.databases().join(".extracted");
         let want = source.sha256.clone().unwrap_or_default();
-        let complete = db_ids
-            .iter()
-            .all(|d| self.db_dir(d).join(format!("{d}.sqlite")).is_file());
+        let complete = db_ids.iter().all(|d| self.extracted(d, dialect));
         if complete && std::fs::read_to_string(&marker).ok().as_deref() == Some(want.as_str()) {
             return Ok(());
         }
@@ -168,7 +186,7 @@ impl BirdAdapter {
             let Some(rest) = name.strip_prefix(&prefix) else {
                 continue;
             };
-            let Some(out) = allowlisted(rest, db_ids) else {
+            let Some(out) = allowlisted(rest, db_ids, dialect) else {
                 continue;
             };
             let out = self.dirs.databases().join(out);
@@ -180,8 +198,12 @@ impl BirdAdapter {
             written += 1;
         }
         for d in db_ids {
-            if !self.db_dir(d).join(format!("{d}.sqlite")).is_file() {
-                bail!("{} has no {prefix}{d}/{d}.sqlite", archive.display());
+            if !self.extracted(d, dialect) {
+                let wanted = match dialect {
+                    Dialect::Sqlite => format!("{d}.sqlite"),
+                    Dialect::Postgres => "database_description/".to_string(),
+                };
+                bail!("{} has no {prefix}{d}/{wanted}", archive.display());
             }
         }
         tracing::info!("extracted {written} files from {}", archive.display());
@@ -213,11 +235,16 @@ fn unpack_inner(outer: &Path, inner: &str, dir: &Path) -> Result<PathBuf> {
 }
 
 /// `<db>/<db>.sqlite` or `<db>/database_description/<x>.csv`, for a database in `db_ids`; any
-/// other archive entry is `None`.
-fn allowlisted(rest: &str, db_ids: &BTreeSet<String>) -> Option<String> {
+/// other archive entry is `None`. A PostgreSQL suite (RFC 0271) takes the dictionaries only: its
+/// data is on the server.
+fn allowlisted(rest: &str, db_ids: &BTreeSet<String>, dialect: Dialect) -> Option<String> {
     let parts: Vec<&str> = rest.split('/').collect();
     match parts.as_slice() {
-        [db, file] if db_ids.contains(*db) && *file == format!("{db}.sqlite") => {
+        [db, file]
+            if dialect == Dialect::Sqlite
+                && db_ids.contains(*db)
+                && *file == format!("{db}.sqlite") =>
+        {
             Some(format!("{db}/{file}"))
         }
         [db, "database_description", file]
@@ -401,7 +428,7 @@ pub fn project_schema(db: &Db, desc_dir: &Path) -> Result<(String, String)> {
             let names: Vec<String> = pk.iter().map(|c| dq(&c.0)).collect();
             body.push(format!("  PRIMARY KEY ({})", names.join(", ")));
         }
-        for (from, to_table, to_col) in foreign_keys(db, t)? {
+        for (from, to_table, to_col) in db.foreign_keys(t)? {
             let to_col = to_col.unwrap_or_else(|| from.clone());
             body.push(format!(
                 "  FOREIGN KEY ({}) REFERENCES {} ({})",
@@ -450,28 +477,11 @@ fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `(column, referenced table, referenced column)` per foreign key of `table`.
-fn foreign_keys(db: &Db, table: &str) -> Result<Vec<(String, String, Option<String>)>> {
-    let mut stmt = db
-        .connection()
-        .prepare(&format!("PRAGMA foreign_key_list({})", dq(table)))?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok((
-                r.get::<_, String>(3)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, Option<String>>(4)?,
-            ))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(rows)
-}
-
 /// Foreign keys of every table as `a.x = b.y` — the join paths raw DDL states.
 fn ddl_joins(db: &Db, schema: &SchemaInfo) -> Result<Vec<String>> {
     let mut out = Vec::new();
     for t in &schema.table_names {
-        for (from, to, to_col) in foreign_keys(db, t)? {
+        for (from, to, to_col) in db.foreign_keys(t)? {
             let to_col = to_col.unwrap_or_else(|| from.clone());
             out.push(format!("{t}.{from} = {to}.{to_col}"));
         }
@@ -562,6 +572,7 @@ fn render_schema(
     let shown = Shown {
         examples: true,
         empties,
+        quotes: Quotes::for_dialect(h.db.dialect()),
     };
     let raw = || -> Result<String> {
         let mut text = raw_ddl(&h.db)?;
@@ -632,7 +643,10 @@ fn lookup_values(
     let index = required(h.values.as_ref(), "value index", &s.db_id)?;
     if cfg.value_lookup_version < 2 {
         p.values = index.lookup(&s.question);
-        return Ok(render_values(&p.values));
+        return Ok(render_values(
+            &p.values,
+            Quotes::for_dialect(h.db.dialect()),
+        ));
     }
     let groups = index.lookup_v2(&s.question, h.profile.as_ref());
     p.values = groups
@@ -645,7 +659,10 @@ fn lookup_values(
             })
         })
         .collect();
-    Ok(render_value_groups(&groups))
+    Ok(render_value_groups(
+        &groups,
+        Quotes::for_dialect(h.db.dialect()),
+    ))
 }
 
 /// What to do with one answer: keep it, or send it back with feedback.
@@ -744,11 +761,10 @@ pub fn check_sql(
     db_id: &str,
     sql: &str,
 ) -> Result<Vec<ekos_sqlgen::Finding>> {
-    use ekos_sql_dialect_sdk::SqlDialectParser;
     let schema = required(h.sql_schema.as_ref(), "checks schema", db_id)?;
-    let parser = ekos_plugin_sql_dialect_sqlite::SqliteDialectParser;
+    let parser = h.db.dialect().parser();
     let dialect = parser.sqlparser_dialect();
-    let probe = sqlexec::SqliteProbe {
+    let probe = sqlexec::DbProbe {
         db: &h.db,
         timeout: cfg.limits().timeout,
     };
@@ -772,11 +788,10 @@ async fn answer_with_checks(
     prompt: &str,
     p: &mut Prediction,
 ) -> Result<()> {
-    use ekos_sql_dialect_sdk::SqlDialectParser;
     let schema = required(h.sql_schema.as_ref(), "checks schema", db_id)?;
-    let parser = ekos_plugin_sql_dialect_sqlite::SqliteDialectParser;
+    let parser = h.db.dialect().parser();
     let dialect = parser.sqlparser_dialect();
-    let probe = sqlexec::SqliteProbe {
+    let probe = sqlexec::DbProbe {
         db: &h.db,
         timeout: cfg.limits().timeout,
     };
@@ -878,13 +893,7 @@ impl BenchAdapter for BirdAdapter {
     }
 
     fn prepare(&self, ctx: &PrepareCtx) -> Result<Vec<ProjectSpec>> {
-        if self.suite.dialect != "sqlite" {
-            bail!(
-                "suite {:?} is {}; only sqlite suites run today (RFC 0240 §2.7)",
-                self.suite.name,
-                self.suite.dialect
-            );
-        }
+        let dialect = self.dialect()?;
         suite::verify(
             &self.suite.questions,
             &self.dirs.locate(&self.suite.questions),
@@ -902,8 +911,10 @@ impl BenchAdapter for BirdAdapter {
         std::fs::create_dir_all(self.dirs.values())?;
         let mut specs = Vec::new();
         for db_id in &db_ids {
-            let db_path = self.database_path(db_id);
-            let db = Db::open(&db_path)?;
+            let db = self.open_database(db_id)?;
+            if db.tables()?.is_empty() {
+                bail!("database {db_id} has no tables");
+            }
             let (schema_sql, dictionary_text) =
                 project_schema(&db, &self.db_dir(db_id).join("database_description"))?;
             let source_dir = self.dirs.projects().join(db_id);
@@ -945,13 +956,13 @@ impl BenchAdapter for BirdAdapter {
                 let profile = Profile::build(&db, &schema)?;
                 std::fs::write(&profile_path, serde_json::to_string(&profile)?)?;
             }
-            // RFC 0252 §8: the references and keys found in the data.
+            // RFC 0252 §8: the references and keys found in the data (SQLite only; RFC 0271 §2.6).
             let signals_path = self.dirs.values().join(format!("{db_id}.signals.json"));
             let current = std::fs::read_to_string(&signals_path)
                 .ok()
                 .and_then(|t| serde_json::from_str::<super::data_signals::DataSignals>(&t).ok())
                 .is_some_and(|s| s.version >= super::data_signals::SIGNALS_VERSION);
-            if ctx.force || !current {
+            if dialect == Dialect::Sqlite && (ctx.force || !current) {
                 let schema = SchemaInfo::read(&db)?;
                 let salt = super::data_signals::salt(&self.dirs.values())?;
                 let signals = super::data_signals::discover(&db, &schema, &salt)?;
@@ -980,6 +991,18 @@ impl BenchAdapter for BirdAdapter {
 
     fn database_path(&self, db_id: &str) -> PathBuf {
         self.db_dir(db_id).join(format!("{db_id}.sqlite"))
+    }
+
+    fn open_database(&self, db_id: &str) -> Result<Db> {
+        match self.dialect()? {
+            Dialect::Sqlite => Db::open(&self.database_path(db_id)),
+            Dialect::Postgres => {
+                let spec = self.suite.postgres.as_ref().ok_or_else(|| {
+                    anyhow!("suite {:?} has no [postgres] table", self.suite.name)
+                })?;
+                Db::postgres(&spec.url()?, db_id)
+            }
+        }
     }
 
     async fn run_one(
@@ -1022,7 +1045,8 @@ impl BenchAdapter for BirdAdapter {
                 cfg.profile_version >= 2,
             )?;
             schema_text.push_str(&values_text);
-            let prompt = fill_prompt_with(template, "SQLite", &schema_text, &block);
+            let prompt =
+                fill_prompt_with(template, h.db.dialect().engine_name(), &schema_text, &block);
             if cfg.strategy == Strategy::Agent {
                 let protocol = ekos_sqlgen::agent::protocol(cfg.max_turns, cfg.verify);
                 p.prompt_hash = suite::sha256_hex(format!("{template}{protocol}").as_bytes());
@@ -1045,7 +1069,8 @@ impl BenchAdapter for BirdAdapter {
                 cfg.profile_version >= 2,
             )?;
             schema_text.push_str(&values_text);
-            let prompt = fill_prompt_with(template, "SQLite", &schema_text, &block);
+            let prompt =
+                fill_prompt_with(template, h.db.dialect().engine_name(), &schema_text, &block);
             if let Some(c) = answer_candidate(rt, cfg, h, &prompt, &mut p).await? {
                 candidates.push(c);
             }
@@ -1260,10 +1285,27 @@ mod tests {
     fn only_databases_and_dictionaries_leave_the_archive() {
         let dbs: BTreeSet<String> = ["shop".to_string()].into();
         assert_eq!(
-            allowlisted("shop/shop.sqlite", &dbs).as_deref(),
+            allowlisted("shop/shop.sqlite", &dbs, Dialect::Sqlite).as_deref(),
             Some("shop/shop.sqlite")
         );
-        assert!(allowlisted("shop/database_description/orders.csv", &dbs).is_some());
+        assert!(
+            allowlisted(
+                "shop/database_description/orders.csv",
+                &dbs,
+                Dialect::Sqlite
+            )
+            .is_some()
+        );
+        // RFC 0271: a PostgreSQL suite's data is on the server; only the dictionary leaves.
+        assert!(
+            allowlisted(
+                "shop/database_description/orders.csv",
+                &dbs,
+                Dialect::Postgres
+            )
+            .is_some()
+        );
+        assert!(allowlisted("shop/shop.sqlite", &dbs, Dialect::Postgres).is_none());
         for refused in [
             "mini_dev_sqlite.json",
             "mini_dev_sqlite_gold.sql",
@@ -1272,7 +1314,10 @@ mod tests {
             "other/other.sqlite",
             "shop/shop.sql",
         ] {
-            assert!(allowlisted(refused, &dbs).is_none(), "{refused}");
+            assert!(
+                allowlisted(refused, &dbs, Dialect::Sqlite).is_none(),
+                "{refused}"
+            );
         }
     }
 

@@ -26,6 +26,7 @@ pub mod context;
 pub mod data_signals;
 pub mod fixture;
 pub mod leakage;
+pub mod pgexec;
 pub mod report;
 pub mod split;
 pub mod sqlexec;
@@ -433,6 +434,10 @@ pub trait BenchAdapter {
     fn scenarios(&self, split: Split) -> Result<Vec<BenchScenario>>;
     /// The database file for `db_id`.
     fn database_path(&self, db_id: &str) -> PathBuf;
+    /// A read-only connection to `db_id`: its file, or (RFC 0271) its schema on a server.
+    fn open_database(&self, db_id: &str) -> Result<Db> {
+        Db::open(&self.database_path(db_id))
+    }
     async fn run_one(
         &self,
         s: &BenchScenario,

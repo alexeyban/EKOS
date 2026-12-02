@@ -1,0 +1,38 @@
+# RFC 0271: EKOS K2 (RFC 0242) with BIRD's evidence on Mini-Dev PostgreSQL, Claude Sonnet 5.5
+# through Anthropic's API. The method and settings are the BIRD submission cell's
+# (ekos-text2sql-bird cells/k2.toml); only the model, the route and the cap differ.
+name = "K2-sonnet-pg"
+description = "EKOS K2 + evidence, Claude Sonnet 5.5 via the Anthropic API, PostgreSQL"
+context = "ekos-pack"
+evidence = true
+value-lookup = true
+few-shot = 0
+n = 1
+r = 1
+max-tokens = 4096
+ves-iterations = 3
+timeout-seconds = 30
+profiles = true
+profile-version = 2
+value-lookup-version = 2
+prompt = "ekos-v1"
+result-checks = false
+vary-context = false
+strategy = "agent"
+verify = true
+checks = ["E000", "P001", "P002", "P003", "P004", "P005", "L001", "L003", "L004", "L005", "L006", "L007", "L008"]
+
+[llm]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+api-key-env = "ANTHROPIC_API_KEY"
+# The person approved $30 for this run (2026-12-02); the run stops by itself at the cap.
+budget-usd = 30.0
+
+# Anthropic's list price (the built-in table holds OpenCode Zen's): $2 / $10 per million tokens,
+# cache reads $0.10, cache writes (5 minutes) 1.25 × input.
+[llm.prices."claude-sonnet-5-5"]
+input = 2.0
+output = 10.0
+cache-read = 0.10
+cache-write = 2.50

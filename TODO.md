@@ -7374,3 +7374,16 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
       failure reached the release); `ekos-bin` is still not on PyPI
 - [ ] RFC 0270: publish the article (owner); streaming export for ledgers several times iDempiere's size; SPARQL in
       the Python package
+
+## RFC 0271 — BIRD on PostgreSQL (2026-12-02)
+
+- [x] `sqlexec::Db` over SQLite and PostgreSQL (`pgexec.rs`: a thread per database, read-only role
+  required, psycopg2-equal cells); per-engine profile and value SQL, with SQLite's unchanged
+- [x] Suite `dialect = "postgres"` + `[postgres] url-env`; `evals/bench/bird-mini-dev-pg`; the
+  prompt's engine and identifier quoting follow the database
+- [x] Live suite `crates/evals/tests/bird_pg_live.rs` (`EKOS_BIRD_PG_ADMIN_URL`)
+- [x] ekos-text2sql-bird: `pg/load-minidev.sh`, `pg/fetch-minidev.sh`, `pg/minidev.sh`,
+  `docker-compose.pg.yml`, `cells/k2-sonnet-anthropic.toml`, `run.sh` with `PG_URL`
+- [ ] The Sonnet 5.5 run on all 500 questions (needs `ANTHROPIC_API_KEY`; $30 cap approved)
+- [ ] A release with RFC 0271, pinned in the BIRD package's image
+

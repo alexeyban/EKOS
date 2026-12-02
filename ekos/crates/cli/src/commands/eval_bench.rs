@@ -13,7 +13,6 @@ use ekos_compiler_core::EkosConfig;
 use ekos_compiler_core::config::LlmConfig;
 use ekos_evals::bench::context::{self, DbPack, Profile, SchemaInfo, ValueIndex};
 use ekos_evals::bench::report::{self, BenchReport, RunMeta};
-use ekos_evals::bench::sqlexec::Db;
 use ekos_evals::bench::suite::{Suite, SuiteDirs};
 use ekos_evals::bench::{
     self, BenchAdapter, DbHandle, ExperimentConfig, ExportTarget, PrepareCtx, ProjectSpec, RunCtx,
@@ -648,7 +647,14 @@ fn open_db(
     prepared: Option<&Prepared>,
     db_id: &str,
 ) -> Result<DbHandle> {
-    let db = Db::open(&adapter.database_path(db_id))?;
+    if cfg.data_signals && suite.dialect != "sqlite" {
+        bail!(
+            "data signals (RFC 0252) are measured on SQLite suites only; suite {} is {}",
+            suite.name,
+            suite.dialect
+        );
+    }
+    let db = adapter.open_database(db_id)?;
     let schema = SchemaInfo::read(&db)?;
     let location = crate::home::location(&dirs.home(), TENANT, db_id)?;
     let (pack, fingerprint) = if location.config_path().is_file() {

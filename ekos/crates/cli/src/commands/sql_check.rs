@@ -366,7 +366,7 @@ struct SqliteFile(ekos_evals::bench::sqlexec::Db);
 impl Probe for SqliteFile {
     fn preview(&self, sql: &str, max_rows: usize) -> Result<ekos_sqlgen::probe::Preview, String> {
         ekos_sqlgen::guard::single_select(sql, &sqlparser::dialect::SQLiteDialect {})?;
-        ekos_evals::bench::sqlexec::SqliteProbe {
+        ekos_evals::bench::sqlexec::DbProbe {
             db: &self.0,
             timeout: std::time::Duration::from_secs(30),
         }

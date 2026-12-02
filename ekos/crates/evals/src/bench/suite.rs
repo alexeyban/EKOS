@@ -20,7 +20,7 @@ pub struct Suite {
     pub adapter: String,
     /// The benchmark's own release name, recorded in every report (`Mini-Dev 1024`).
     pub version: String,
-    /// The SQL engine the questions are written for. Only `sqlite` is run today.
+    /// The SQL engine the questions are written for: `sqlite`, or `postgres` (RFC 0271).
     #[serde(default = "default_dialect")]
     pub dialect: String,
     /// Reports from this suite are marked "New Dev" (BIRD's cleaned dev split, Nov 2025).
@@ -30,6 +30,9 @@ pub struct Suite {
     pub databases: Source,
     #[serde(default)]
     pub split: SplitSpec,
+    /// RFC 0271: where a `postgres` suite's databases are served — one schema per database.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub postgres: Option<PostgresSpec>,
     /// Where the suite came from, for the report; free text.
     #[serde(default)]
     pub notes: Option<String>,
@@ -59,6 +62,30 @@ pub struct Source {
     /// `dev_20240627/dev_databases.zip`); `prefix` then applies inside it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inner: Option<String>,
+}
+
+/// RFC 0271: a PostgreSQL server holding the benchmark, one schema per database (named after
+/// the database id), reached through a role that can only read.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct PostgresSpec {
+    /// The environment variable holding the connection URL
+    /// (`postgresql://bird_reader:…@host:port/bird`). The URL itself is never written anywhere.
+    pub url_env: String,
+}
+
+impl PostgresSpec {
+    /// The URL from the environment.
+    pub fn url(&self) -> Result<String> {
+        match std::env::var(&self.url_env) {
+            Ok(v) if !v.trim().is_empty() => Ok(v),
+            _ => bail!(
+                "{} is not set: give it the read-only connection URL of the PostgreSQL server \
+                 that holds this suite (postgresql://<reader>:<password>@<host>:<port>/<db>)",
+                self.url_env
+            ),
+        }
+    }
 }
 
 /// The tuning / hold-out split (RFC 0240 §6, first open question).
@@ -94,6 +121,22 @@ impl Suite {
                     source.file
                 );
             }
+        }
+        match (suite.dialect.as_str(), &suite.postgres) {
+            ("sqlite", None) => {}
+            ("postgres", Some(_)) => {}
+            ("postgres", None) => bail!(
+                "{}: a postgres suite needs a [postgres] table with url-env",
+                path.display()
+            ),
+            ("sqlite", Some(_)) => bail!(
+                "{}: [postgres] is only read by a suite with dialect = \"postgres\"",
+                path.display()
+            ),
+            (other, _) => bail!(
+                "{}: dialect {other:?} is not supported (sqlite or postgres)",
+                path.display()
+            ),
         }
         if !(0.0..=1.0).contains(&suite.split.tune_fraction) {
             bail!("{}: split.tune-fraction must be in [0, 1]", path.display());

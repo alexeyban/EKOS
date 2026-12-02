@@ -3,7 +3,7 @@
 //! value lookup, and schema-linking / join-path / value-hit measures read from the gold SQL.
 
 use super::leakage::normalise;
-use super::sqlexec::Db;
+use super::sqlexec::{Cell, Db, Dialect, ExecError, Row};
 use anyhow::Result;
 use ekos_kir::{KirObject, KirRelationship, ObjectKind, RelationshipKind};
 use serde::{Deserialize, Serialize};
@@ -31,9 +31,35 @@ fn quote(name: &str) -> String {
     format!("`{}`", name.replace('`', "``"))
 }
 
+/// How identifiers are quoted in the text a model is shown (RFC 0271). SQLite accepts
+/// backticks, and SQLite prompts keep them; PostgreSQL reads a backtick as an error, so its
+/// prompts use double quotes — the model copies what it is shown.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Quotes {
+    #[default]
+    Backtick,
+    Double,
+}
+
+impl Quotes {
+    pub fn for_dialect(dialect: Dialect) -> Quotes {
+        match dialect {
+            Dialect::Sqlite => Quotes::Backtick,
+            Dialect::Postgres => Quotes::Double,
+        }
+    }
+
+    pub fn quote(self, name: &str) -> String {
+        match self {
+            Quotes::Backtick => quote(name),
+            Quotes::Double => super::pgexec::quote_ident(name),
+        }
+    }
+}
+
 // ── The database's own schema ────────────────────────────────────────────────────────────────
 
-/// Tables and columns as SQLite reports them — the truth the measures are checked against.
+/// Tables and columns as the database reports them — the truth the measures are checked against.
 #[derive(Debug, Clone, Default)]
 pub struct SchemaInfo {
     /// Lower-case table name → its columns as `(name, declared type, pk position)`.
@@ -44,29 +70,10 @@ pub struct SchemaInfo {
 
 impl SchemaInfo {
     pub fn read(db: &Db) -> Result<SchemaInfo> {
-        let conn = db.connection();
-        let mut names: Vec<String> = Vec::new();
-        let mut stmt = conn.prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' \
-             ORDER BY rowid",
-        )?;
-        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
-        for r in rows {
-            names.push(r?);
-        }
+        let names = db.tables()?;
         let mut tables = BTreeMap::new();
         for t in &names {
-            let mut stmt = conn.prepare(&format!("PRAGMA table_info({})", quote(t)))?;
-            let cols = stmt
-                .query_map([], |r| {
-                    Ok((
-                        r.get::<_, String>(1)?,
-                        r.get::<_, Option<String>>(2)?.unwrap_or_default(),
-                        r.get::<_, i64>(5)?,
-                    ))
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            tables.insert(t.to_lowercase(), cols);
+            tables.insert(t.to_lowercase(), db.columns(t)?);
         }
         Ok(SchemaInfo {
             tables,
@@ -86,9 +93,13 @@ impl SchemaInfo {
     }
 }
 
-/// Cell A/B: the `CREATE TABLE` statements exactly as stored in the database file.
+/// Cell A/B: the `CREATE TABLE` statements exactly as stored in the database file. PostgreSQL
+/// keeps no DDL text, so there they are written from the catalogue (RFC 0271).
 pub fn raw_ddl(db: &Db) -> Result<String> {
-    let mut stmt = db.connection().prepare(
+    if db.dialect() == Dialect::Postgres {
+        return synthesised_ddl(db);
+    }
+    let mut stmt = db.connection()?.prepare(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' \
          AND sql IS NOT NULL ORDER BY rowid",
     )?;
@@ -97,6 +108,41 @@ pub fn raw_ddl(db: &Db) -> Result<String> {
     for r in rows {
         out.push_str(r?.trim());
         out.push_str(";\n\n");
+    }
+    Ok(out)
+}
+
+/// `CREATE TABLE` from the catalogue: columns with their declared types, the primary key, the
+/// foreign keys.
+fn synthesised_ddl(db: &Db) -> Result<String> {
+    let dq = |n: &str| format!("\"{}\"", n.replace('"', "\"\""));
+    let mut out = String::new();
+    for t in db.tables()? {
+        let cols = db.columns(&t)?;
+        let mut body: Vec<String> = cols
+            .iter()
+            .map(|(c, ty, _)| format!("    {} {ty}", dq(c)))
+            .collect();
+        let mut pk: Vec<&(String, String, i64)> = cols.iter().filter(|c| c.2 > 0).collect();
+        pk.sort_by_key(|c| c.2);
+        if !pk.is_empty() {
+            let names: Vec<String> = pk.iter().map(|c| dq(&c.0)).collect();
+            body.push(format!("    PRIMARY KEY ({})", names.join(", ")));
+        }
+        for (from, to, to_col) in db.foreign_keys(&t)? {
+            let to_col = to_col.unwrap_or_else(|| from.clone());
+            body.push(format!(
+                "    FOREIGN KEY ({}) REFERENCES {} ({})",
+                dq(&from),
+                dq(&to),
+                dq(&to_col)
+            ));
+        }
+        out.push_str(&format!(
+            "CREATE TABLE {} (\n{}\n);\n\n",
+            dq(&t),
+            body.join(",\n")
+        ));
     }
     Ok(out)
 }
@@ -190,6 +236,7 @@ impl DbPack {
     /// The pack with each column's profile (RFC 0241) appended to its comment; `examples`
     /// false leaves the example values out (one of the varied renderings).
     pub fn render_with(&self, profile: Option<&Profile>, shown: Shown) -> String {
+        let q = |n: &str| shown.quotes.quote(n);
         let mut out = String::new();
         for t in &self.tables {
             if let Some(d) = &t.description {
@@ -198,7 +245,7 @@ impl DbPack {
             if let Some(tp) = profile.and_then(|p| p.table(&t.name)) {
                 out.push_str(&format!("-- {} rows\n", tp.rows));
             }
-            out.push_str(&format!("CREATE TABLE {} (\n", quote(&t.name)));
+            out.push_str(&format!("CREATE TABLE {} (\n", q(&t.name)));
             let pk: Vec<&str> = t
                 .columns
                 .iter()
@@ -211,7 +258,7 @@ impl DbPack {
                 } else {
                     ""
                 };
-                out.push_str(&format!("    {} {}{comma}", quote(&c.name), c.data_type));
+                out.push_str(&format!("    {} {}{comma}", q(&c.name), c.data_type));
                 let mut notes = Vec::new();
                 if let Some(d) = &c.description {
                     notes.push(one_line(d));
@@ -225,7 +272,7 @@ impl DbPack {
                 out.push('\n');
             }
             if !pk.is_empty() {
-                let pk: Vec<String> = pk.iter().map(|c| quote(c)).collect();
+                let pk: Vec<String> = pk.iter().map(|c| q(c)).collect();
                 out.push_str(&format!("    PRIMARY KEY ({})\n", pk.join(", ")));
             }
             out.push_str(");\n\n");
@@ -317,35 +364,24 @@ pub struct ValueMatch {
 
 impl ValueIndex {
     pub fn build(db: &Db, schema: &SchemaInfo) -> Result<ValueIndex> {
-        let conn = db.connection();
+        let sql = ProfileSql::for_db(db);
         let mut columns = Vec::new();
         for t in &schema.table_names {
             for (c, ty, _) in &schema.tables[&t.to_lowercase()] {
-                let ty = ty.to_uppercase();
-                let textual =
-                    ty.is_empty() || ["CHAR", "TEXT", "CLOB"].iter().any(|k| ty.contains(k));
-                if !textual {
+                if !is_textual(ty) {
                     continue;
                 }
-                let (qt, qc) = (quote(t), quote(c));
+                let (qt, qc) = (sql.ident(t), sql.ident(c));
                 let limit = Duration::from_secs(PROFILE_QUERY_SECONDS);
-                let values = bounded(db, limit, &format!("values of {t}.{c}"), || {
-                    let distinct: i64 = conn.query_row(
-                        &format!("SELECT COUNT(DISTINCT {qc}) FROM {qt}"),
-                        [],
-                        |r| r.get(0),
-                    )?;
+                let values = bounded(db, limit, &format!("values of {t}.{c}"), |q| {
+                    let distinct = int(&first(q(&format!(
+                        "SELECT COUNT(DISTINCT {qc}) FROM {qt}"
+                    ))?));
                     if distinct == 0 || distinct > MAX_DISTINCT {
                         return Ok(Vec::new());
                     }
-                    let mut stmt = conn.prepare(&format!(
-                        "SELECT DISTINCT {qc} FROM {qt} WHERE typeof({qc}) = 'text' \
-                         AND length({qc}) BETWEEN 1 AND {MAX_VALUE_CHARS} ORDER BY {qc}"
-                    ))?;
-                    let values = stmt
-                        .query_map([], |r| r.get::<_, String>(0))?
-                        .collect::<rusqlite::Result<Vec<_>>>()?;
-                    Ok(values)
+                    let rows = q(&sql.distinct_text_values(&qc, &qt))?;
+                    Ok(rows.into_iter().filter_map(text_cell).collect())
                 })
                 .unwrap_or_default();
                 if !values.is_empty() {
@@ -390,7 +426,7 @@ impl ValueIndex {
 }
 
 /// The lookup result as prompt text.
-pub fn render_values(matches: &[ValueMatch]) -> String {
+pub fn render_values(matches: &[ValueMatch], quotes: Quotes) -> String {
     if matches.is_empty() {
         return String::new();
     }
@@ -398,8 +434,8 @@ pub fn render_values(matches: &[ValueMatch]) -> String {
     for m in matches {
         out.push_str(&format!(
             "--   {}.{} = '{}'\n",
-            quote(&m.table),
-            quote(&m.column),
+            quotes.quote(&m.table),
+            quotes.quote(&m.column),
             m.value.replace('\'', "''")
         ));
     }
@@ -420,6 +456,8 @@ pub struct Shown {
     pub examples: bool,
     /// RFC 0241 profile v2: the count of empty-string values, and that they mean "missing".
     pub empties: bool,
+    /// RFC 0271: identifier quoting, the database's own.
+    pub quotes: Quotes,
 }
 
 impl Default for Shown {
@@ -427,6 +465,7 @@ impl Default for Shown {
         Self {
             examples: true,
             empties: false,
+            quotes: Quotes::Backtick,
         }
     }
 }
@@ -520,14 +559,22 @@ fn is_list_column(distinct_values: &[String]) -> bool {
 /// databases, and `prepare` must finish).
 pub const PROFILE_QUERY_SECONDS: u64 = 60;
 
-/// Runs `f` with a deadline on `db`; `None` (logged) when it fails or runs out of time.
+/// Runs one statement inside a [`bounded`] block.
+type Run<'a> = dyn Fn(&str) -> Result<Vec<Row>, ExecError> + 'a;
+
+/// Runs `f` with a deadline on `db`; `None` (logged) when it fails or runs out of time. `f`
+/// runs its statements through the function it is given, all under the one deadline.
 fn bounded<T>(
     db: &Db,
     limit: Duration,
     what: &str,
-    f: impl FnOnce() -> rusqlite::Result<T>,
+    f: impl FnOnce(&Run<'_>) -> Result<T, ExecError>,
 ) -> Option<T> {
-    match db.with_deadline(limit, |_| f()) {
+    let result = db.with_deadline(limit, |deadline| {
+        let run = |sql: &str| db.query_until(sql, deadline);
+        f(&run)
+    });
+    match result {
         Ok(v) => Some(v),
         Err(e) => {
             tracing::warn!("{what}: left out ({e})");
@@ -536,30 +583,164 @@ fn bounded<T>(
     }
 }
 
+/// The first row of a result (empty when there is none).
+fn first(rows: Vec<Row>) -> Row {
+    rows.into_iter().next().unwrap_or_default()
+}
+
+fn int(row: &Row) -> i64 {
+    int_at(row, 0)
+}
+
+fn int_at(row: &Row, i: usize) -> i64 {
+    match row.get(i) {
+        Some(Cell::Int(n)) => *n,
+        Some(Cell::Real(bits)) => f64::from_bits(*bits) as i64,
+        _ => 0,
+    }
+}
+
+fn float_at(row: &Row, i: usize) -> Option<f64> {
+    match row.get(i) {
+        Some(Cell::Int(n)) => Some(*n as f64),
+        Some(Cell::Real(bits)) => Some(f64::from_bits(*bits)),
+        _ => None,
+    }
+}
+
+/// The first cell of a row when it is text.
+fn text_cell(row: Row) -> Option<String> {
+    match row.into_iter().next() {
+        Some(Cell::Text(t)) => Some(t),
+        _ => None,
+    }
+}
+
+/// A declared type that holds text (SQLite affinity rules; PostgreSQL `text`, `character …`).
+fn is_textual(ty: &str) -> bool {
+    let ty = ty.to_uppercase();
+    ty.is_empty() || ["CHAR", "TEXT", "CLOB"].iter().any(|k| ty.contains(k))
+}
+
+/// A PostgreSQL declared type that holds numbers.
+fn is_pg_numeric(ty: &str) -> bool {
+    let ty = ty.to_lowercase();
+    ["int", "numeric", "decimal", "real", "double"]
+        .iter()
+        .any(|k| ty.contains(k))
+}
+
+/// How the profile and value-index statements are written for one engine (RFC 0271). (In
+/// PostgreSQL `ORDER BY 1 COLLATE "C"` collates the literal 1, not the first column, and a
+/// `DISTINCT` query may only order by what it selects: the collation is on the selected value.) SQLite's
+/// text is the text profiles were always built with; PostgreSQL has no `typeof`, so the declared
+/// type decides what is text and what is a number.
+struct ProfileSql {
+    dialect: Dialect,
+}
+
+impl ProfileSql {
+    fn for_db(db: &Db) -> ProfileSql {
+        ProfileSql {
+            dialect: db.dialect(),
+        }
+    }
+
+    fn ident(&self, name: &str) -> String {
+        match self.dialect {
+            Dialect::Sqlite => quote(name),
+            Dialect::Postgres => super::pgexec::quote_ident(name),
+        }
+    }
+
+    fn distinct_text_values(&self, qc: &str, qt: &str) -> String {
+        match self.dialect {
+            Dialect::Sqlite => format!(
+                "SELECT DISTINCT {qc} FROM {qt} WHERE typeof({qc}) = 'text' \
+                 AND length({qc}) BETWEEN 1 AND {MAX_VALUE_CHARS} ORDER BY {qc}"
+            ),
+            Dialect::Postgres => format!(
+                "SELECT DISTINCT {qc}::text COLLATE \"C\" AS v FROM {qt} WHERE length({qc}) \
+                 BETWEEN 1 AND {MAX_VALUE_CHARS} ORDER BY v"
+            ),
+        }
+    }
+
+    fn counts(&self, qc: &str, qt: &str, ty: &str) -> String {
+        let empty = match self.dialect {
+            Dialect::Sqlite => {
+                format!("COALESCE(SUM(typeof({qc}) = 'text' AND trim({qc}) = ''), 0)")
+            }
+            Dialect::Postgres if is_textual(ty) => {
+                format!("COALESCE(SUM(CASE WHEN trim({qc}) = '' THEN 1 ELSE 0 END), 0)")
+            }
+            Dialect::Postgres => "0".to_string(),
+        };
+        format!("SELECT COUNT(*) - COUNT({qc}), COUNT(DISTINCT {qc}), {empty} FROM {qt}")
+    }
+
+    fn sample(&self, qc: &str, qt: &str) -> String {
+        match self.dialect {
+            Dialect::Sqlite => format!(
+                "SELECT DISTINCT CAST({qc} AS TEXT) FROM {qt} WHERE {qc} IS NOT NULL LIMIT 2000"
+            ),
+            Dialect::Postgres => format!(
+                "SELECT DISTINCT CAST({qc} AS TEXT) COLLATE \"C\" AS v FROM {qt} \
+                 WHERE {qc} IS NOT NULL ORDER BY v LIMIT 2000"
+            ),
+        }
+    }
+
+    /// `None` when the column cannot hold numbers.
+    fn sentinel_counts(&self, qc: &str, qt: &str, ty: &str) -> Option<String> {
+        let (num, min) = match self.dialect {
+            Dialect::Sqlite => (
+                format!("typeof({qc}) IN ('integer', 'real')"),
+                format!(
+                    "MIN(CASE WHEN typeof({qc}) IN ('integer', 'real') AND {qc} > 0 THEN {qc} END)"
+                ),
+            ),
+            Dialect::Postgres if is_pg_numeric(ty) => (
+                "TRUE".to_string(),
+                format!("MIN(CASE WHEN {qc} > 0 THEN {qc} END)::float8"),
+            ),
+            Dialect::Postgres => return None,
+        };
+        Some(match self.dialect {
+            Dialect::Sqlite => format!(
+                "SELECT COALESCE(SUM({num} AND {qc} = 0), 0), \
+                 COALESCE(SUM({num} AND {qc} = -1), 0), \
+                 COALESCE(SUM({num} AND {qc} < 0 AND {qc} <> -1), 0), \
+                 {min} FROM {qt}"
+            ),
+            Dialect::Postgres => format!(
+                "SELECT COALESCE(SUM(CASE WHEN {qc} = 0 THEN 1 ELSE 0 END), 0), \
+                 COALESCE(SUM(CASE WHEN {qc} = -1 THEN 1 ELSE 0 END), 0), \
+                 COALESCE(SUM(CASE WHEN {qc} < 0 AND {qc} <> -1 THEN 1 ELSE 0 END), 0), \
+                 {min} FROM {qt}"
+            ),
+        })
+    }
+}
+
 /// One column's statistics.
 fn column_profile(
-    conn: &rusqlite::Connection,
-    qt: &str,
-    qc: &str,
+    q: &Run<'_>,
+    sql: &ProfileSql,
+    (qt, qc, ty): (&str, &str, &str),
     rows: i64,
-) -> rusqlite::Result<ColumnProfile> {
-    let (nulls, distinct, empty): (i64, i64, i64) = conn.query_row(
-        &format!(
-            "SELECT COUNT(*) - COUNT({qc}), COUNT(DISTINCT {qc}), \
-             COALESCE(SUM(typeof({qc}) = 'text' AND trim({qc}) = ''), 0) FROM {qt}"
-        ),
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-    )?;
-    let mut stmt = conn.prepare(&format!(
-        "SELECT DISTINCT CAST({qc} AS TEXT) FROM {qt} WHERE {qc} IS NOT NULL LIMIT 2000"
-    ))?;
-    let sample: Vec<String> = stmt
-        .query_map([], |r| r.get::<_, Option<String>>(0))?
-        .filter_map(|v| v.ok().flatten())
+) -> Result<ColumnProfile, ExecError> {
+    let counts = first(q(&sql.counts(qc, qt, ty))?);
+    let (nulls, distinct, empty) = (int_at(&counts, 0), int_at(&counts, 1), int_at(&counts, 2));
+    let sample: Vec<String> = q(&sql.sample(qc, qt))?
+        .into_iter()
+        .filter_map(text_cell)
         .collect();
     let list_valued = is_list_column(&sample);
-    let sentinels = sentinels(conn, qt, qc, rows)?;
+    let sentinels = match sql.sentinel_counts(qc, qt, ty) {
+        Some(stmt) => sentinels(&first(q(&stmt)?), rows),
+        None => Vec::new(),
+    };
     let examples = sample
         .iter()
         .filter(|v| !v.trim().is_empty())
@@ -585,25 +766,12 @@ const SENTINEL_GAP: f64 = 10.0;
 
 /// `0` or `-1` used for "unknown" in a numeric column (RFC 0242): `0` when it holds at least
 /// [`SENTINEL_SHARE`] of the rows, nothing is negative and the smallest positive value is at least
-/// [`SENTINEL_GAP`]; `-1` when it holds that share and no other value is negative.
-fn sentinels(
-    conn: &rusqlite::Connection,
-    qt: &str,
-    qc: &str,
-    rows: i64,
-) -> rusqlite::Result<Vec<(String, u64)>> {
-    let num = format!("typeof({qc}) IN ('integer', 'real')");
-    let (zeros, minus_one, other_negative, min_positive): (i64, i64, i64, Option<f64>) = conn
-        .query_row(
-            &format!(
-                "SELECT COALESCE(SUM({num} AND {qc} = 0), 0), \
-                 COALESCE(SUM({num} AND {qc} = -1), 0), \
-                 COALESCE(SUM({num} AND {qc} < 0 AND {qc} <> -1), 0), \
-                 MIN(CASE WHEN {num} AND {qc} > 0 THEN {qc} END) FROM {qt}"
-            ),
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )?;
+/// [`SENTINEL_GAP`]; `-1` when it holds that share and no other value is negative. `counts` is
+/// the row of [`ProfileSql::sentinel_counts`].
+fn sentinels(counts: &Row, rows: i64) -> Vec<(String, u64)> {
+    let (zeros, minus_one, other_negative) =
+        (int_at(counts, 0), int_at(counts, 1), int_at(counts, 2));
+    let min_positive = float_at(counts, 3);
     let enough = |n: i64| n >= 2 && n as f64 >= SENTINEL_SHARE * rows as f64;
     let mut out = Vec::new();
     if enough(zeros)
@@ -616,7 +784,7 @@ fn sentinels(
     if enough(minus_one) && other_negative == 0 && min_positive.is_some() {
         out.push(("-1".to_string(), minus_one as u64));
     }
-    Ok(out)
+    out
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -650,22 +818,20 @@ impl Profile {
     /// `limit` (RFC 0244): what does not finish in time is left out of the profile (and logged)
     /// rather than holding up `prepare` on a giant table.
     pub fn build_within(db: &Db, schema: &SchemaInfo, limit: Duration) -> Result<Profile> {
-        let conn = db.connection();
+        let sql = ProfileSql::for_db(db);
         let mut tables = BTreeMap::new();
         for t in &schema.table_names {
-            let qt = quote(t);
-            let Some(rows) = bounded(db, limit, &format!("row count of {t}"), || {
-                conn.query_row(&format!("SELECT COUNT(*) FROM {qt}"), [], |r| {
-                    r.get::<_, i64>(0)
-                })
+            let qt = sql.ident(t);
+            let Some(rows) = bounded(db, limit, &format!("row count of {t}"), |q| {
+                Ok(int(&first(q(&format!("SELECT COUNT(*) FROM {qt}"))?)))
             }) else {
                 continue;
             };
             let mut columns = BTreeMap::new();
-            for (c, _, _) in &schema.tables[&t.to_lowercase()] {
-                let qc = quote(c);
-                if let Some(cp) = bounded(db, limit, &format!("profile of {t}.{c}"), || {
-                    column_profile(conn, &qt, &qc, rows)
+            for (c, ty, _) in &schema.tables[&t.to_lowercase()] {
+                let qc = sql.ident(c);
+                if let Some(cp) = bounded(db, limit, &format!("profile of {t}.{c}"), |q| {
+                    column_profile(q, &sql, (&qt, &qc, ty), rows)
                 }) {
                     columns.insert(c.to_lowercase(), cp);
                 }
@@ -697,10 +863,18 @@ impl Profile {
         let mut out = String::from("-- Column profiles:\n");
         for t in &schema.table_names {
             let Some(tp) = self.table(t) else { continue };
-            out.push_str(&format!("-- {} ({} rows)\n", quote(t), tp.rows));
+            out.push_str(&format!(
+                "-- {} ({} rows)\n",
+                shown.quotes.quote(t),
+                tp.rows
+            ));
             for (c, _, _) in &schema.tables[&t.to_lowercase()] {
                 if let Some(cp) = tp.columns.get(&c.to_lowercase()) {
-                    out.push_str(&format!("--   {}: {}\n", quote(c), cp.describe(shown)));
+                    out.push_str(&format!(
+                        "--   {}: {}\n",
+                        shown.quotes.quote(c),
+                        cp.describe(shown)
+                    ));
                 }
             }
         }
@@ -806,7 +980,7 @@ fn named_in(question: &str, value: &str) -> bool {
 }
 
 /// Value lookup v2 as prompt text.
-pub fn render_value_groups(groups: &[ValueGroup]) -> String {
+pub fn render_value_groups(groups: &[ValueGroup], quotes: Quotes) -> String {
     if groups.is_empty() {
         return String::new();
     }
@@ -819,13 +993,13 @@ pub fn render_value_groups(groups: &[ValueGroup]) -> String {
                 if *list {
                     format!(
                         "{}.{} (list column: {} LIKE '%{}%')",
-                        quote(t),
-                        quote(c),
-                        quote(c),
+                        quotes.quote(t),
+                        quotes.quote(c),
+                        quotes.quote(c),
                         g.value.replace('\'', "''")
                     )
                 } else {
-                    format!("{}.{}", quote(t), quote(c))
+                    format!("{}.{}", quotes.quote(t), quotes.quote(c))
                 }
             })
             .collect();
@@ -920,19 +1094,8 @@ pub fn sqlgen_schema(
                         .collect(),
                     ..Default::default()
                 });
-                let mut stmt = db
-                    .connection()
-                    .prepare(&format!("PRAGMA foreign_key_list({})", quote(t)))?;
-                let found = stmt
-                    .query_map([], |r| {
-                        Ok((
-                            r.get::<_, String>(2)?,
-                            r.get::<_, String>(3)?,
-                            r.get::<_, Option<String>>(4)?,
-                        ))
-                    })?
-                    .collect::<Result<Vec<_>, _>>()?;
-                for (to, from, to_col) in found {
+                let found = db.foreign_keys(t)?;
+                for (from, to, to_col) in found {
                     let to_col = to_col.unwrap_or_else(|| {
                         schema
                             .tables
@@ -1318,7 +1481,11 @@ mod tests {
         let g = idx.lookup_v2("How many 'Creature' cards are there?", Some(&profile));
         assert_eq!(g[0].value, "Creature");
         assert!(g[0].columns[0].2, "marked as a list column");
-        let text = render_value_groups(&g);
+        let text = render_value_groups(&g, Quotes::Backtick);
+        // RFC 0271: a PostgreSQL prompt shows the identifiers as PostgreSQL reads them.
+        let pg = render_value_groups(&g, Quotes::Double);
+        assert!(!pg.contains('`'), "{pg}");
+        assert!(pg.contains("\"types\" LIKE '%Creature%'"), "{pg}");
         assert!(text.contains("`types` LIKE '%Creature%'"), "{text}");
         // As the first word of a question, a capital means nothing.
         assert!(idx.lookup_v2("Fireball is a card?", None).is_empty());

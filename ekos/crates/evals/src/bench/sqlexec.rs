@@ -1,10 +1,11 @@
-//! Running benchmark SQL against a SQLite database, and the execution-based metrics (RFC 0240
+//! Running benchmark SQL against a benchmark database, and the execution-based metrics (RFC 0240
 //! §2.5): EX, Soft-F1 and R-VES as `bird-bench/mini_dev`'s evaluator computes them.
 //!
-//! The official evaluator runs each query through Python's `sqlite3` and compares `fetchall()`
-//! results with Python equality, so `1 == 1.0` and `(1,) == (1.0,)`. [`Cell`] keeps that rule:
-//! a real with an integral value and an integer are the same cell. Everything else compares by
-//! type and value. The connection is read-only and every query runs under a deadline.
+//! The official evaluator runs each query through Python's `sqlite3` (or psycopg2, for the
+//! PostgreSQL edition — RFC 0271) and compares `fetchall()` results with Python equality, so
+//! `1 == 1.0` and `(1,) == (1.0,)`. [`Cell`] keeps that rule: a real with an integral value and an
+//! integer are the same cell. Everything else compares by type and value. The connection is
+//! read-only and every query runs under a deadline.
 
 use anyhow::{Result, anyhow};
 use rusqlite::types::ValueRef;
@@ -23,6 +24,13 @@ pub enum Cell {
     Real(u64),
     Text(String),
     Blob(Vec<u8>),
+    /// RFC 0271: a PostgreSQL `numeric` that is neither integral nor exactly a binary fraction —
+    /// a Python `Decimal` equal only to an equal `Decimal`. Normalised text.
+    Decimal(String),
+    /// RFC 0271: `datetime.date`, `datetime.time`, `datetime.datetime` — never equal to text.
+    Date(String),
+    Time(String),
+    Timestamp(String),
 }
 
 impl Cell {
@@ -33,6 +41,21 @@ impl Cell {
             ValueRef::Real(f) => Cell::real(f),
             ValueRef::Text(t) => Cell::Text(String::from_utf8_lossy(t).into_owned()),
             ValueRef::Blob(b) => Cell::Blob(b.to_vec()),
+        }
+    }
+
+    /// The cell as text, for a preview a model reads.
+    pub fn text(self) -> Option<String> {
+        match self {
+            Cell::Null => None,
+            Cell::Int(x) => Some(x.to_string()),
+            Cell::Real(bits) => Some(f64::from_bits(bits).to_string()),
+            Cell::Text(s)
+            | Cell::Decimal(s)
+            | Cell::Date(s)
+            | Cell::Time(s)
+            | Cell::Timestamp(s) => Some(s),
+            Cell::Blob(_) => Some("<blob>".into()),
         }
     }
 
@@ -82,8 +105,52 @@ impl Default for Limits {
     }
 }
 
+/// The engine a benchmark database runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialect {
+    Sqlite,
+    /// RFC 0271.
+    Postgres,
+}
+
+impl Dialect {
+    /// The suite's `dialect` value.
+    pub fn from_suite(name: &str) -> Option<Dialect> {
+        match name {
+            "sqlite" => Some(Dialect::Sqlite),
+            "postgres" | "postgresql" => Some(Dialect::Postgres),
+            _ => None,
+        }
+    }
+
+    /// The engine's name in BIRD's prompt (`{engine}`).
+    pub fn engine_name(self) -> &'static str {
+        match self {
+            Dialect::Sqlite => "SQLite",
+            Dialect::Postgres => "PostgreSQL",
+        }
+    }
+
+    /// The dialect plugin the checks and the agent use.
+    pub fn parser(self) -> Box<dyn ekos_sql_dialect_sdk::SqlDialectParser> {
+        match self {
+            Dialect::Sqlite => Box::new(ekos_plugin_sql_dialect_sqlite::SqliteDialectParser),
+            Dialect::Postgres => Box::new(ekos_plugin_sql_dialect_postgres::PostgresDialectParser),
+        }
+    }
+}
+
 /// A read-only connection to one benchmark database.
 pub struct Db {
+    engine: Engine,
+}
+
+enum Engine {
+    Sqlite(SqliteDb),
+    Postgres(super::pgexec::PgDb),
+}
+
+struct SqliteDb {
     conn: Connection,
     /// When the statement now running must stop; `None` between deadline-bound calls. The
     /// progress handler that reads it is installed once, at [`Db::open`] (rusqlite ≥ 0.41 needs
@@ -114,33 +181,196 @@ impl Db {
             }),
         )
         .map_err(|e| anyhow!("installing the query deadline: {e}"))?;
-        Ok(Db { conn, deadline })
+        Ok(Db {
+            engine: Engine::Sqlite(SqliteDb { conn, deadline }),
+        })
     }
 
-    pub fn connection(&self) -> &Connection {
-        &self.conn
+    /// RFC 0271: one schema of a PostgreSQL server, through a read-only role.
+    pub fn postgres(url: &str, schema: &str) -> Result<Db> {
+        Ok(Db {
+            engine: Engine::Postgres(super::pgexec::PgDb::connect(url, schema)?),
+        })
     }
 
-    /// Runs `f` with SQLite interrupting any statement still running after `limit`.
+    pub fn dialect(&self) -> Dialect {
+        match &self.engine {
+            Engine::Sqlite(_) => Dialect::Sqlite,
+            Engine::Postgres(_) => Dialect::Postgres,
+        }
+    }
+
+    /// The SQLite connection; an error on any other engine.
+    pub fn connection(&self) -> Result<&Connection> {
+        match &self.engine {
+            Engine::Sqlite(s) => Ok(&s.conn),
+            Engine::Postgres(_) => Err(anyhow!("not a SQLite database")),
+        }
+    }
+
+    /// Runs `f` with SQLite interrupting any statement still running after `limit`. On
+    /// PostgreSQL every query carries its own `statement_timeout`, so `f` simply runs.
     pub fn with_deadline<T>(&self, limit: Duration, f: impl FnOnce(Instant) -> T) -> T {
         let deadline = Instant::now() + limit;
-        self.set_deadline(Some(deadline));
+        let Engine::Sqlite(s) = &self.engine else {
+            return f(deadline);
+        };
+        s.set_deadline(Some(deadline));
         let result = f(deadline);
-        self.set_deadline(None);
+        s.set_deadline(None);
         result
-    }
-
-    fn set_deadline(&self, value: Option<Instant>) {
-        if let Ok(mut d) = self.deadline.lock() {
-            *d = value;
-        }
     }
 
     /// Run one statement and fetch every row, as `cursor.execute(sql); cursor.fetchall()` does.
     pub fn query(&self, sql: &str, limits: Limits) -> Result<Vec<Row>, ExecError> {
-        self.with_deadline(limits.timeout, |deadline| {
-            self.query_inner(sql, limits.max_rows, deadline)
+        match &self.engine {
+            Engine::Sqlite(s) => self.with_deadline(limits.timeout, |deadline| {
+                s.query_inner(sql, limits.max_rows, deadline)
+            }),
+            Engine::Postgres(pg) => pg.query(sql, limits),
+        }
+    }
+
+    /// One statement inside [`Db::with_deadline`]: it stops at `deadline`, which the caller's
+    /// block set (SQLite), or runs with the time left as its `statement_timeout` (PostgreSQL).
+    pub fn query_until(&self, sql: &str, deadline: Instant) -> Result<Vec<Row>, ExecError> {
+        match &self.engine {
+            Engine::Sqlite(s) => s.query_inner(sql, usize::MAX, deadline),
+            Engine::Postgres(pg) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(ExecError::Timeout);
+                }
+                pg.query(
+                    sql,
+                    Limits {
+                        timeout: left,
+                        max_rows: usize::MAX,
+                    },
+                )
+            }
+        }
+    }
+
+    /// Wall-clock time of one full execution, for R-VES.
+    pub fn time(&self, sql: &str, limits: Limits) -> Result<Duration, ExecError> {
+        let start = Instant::now();
+        self.query(sql, limits)?;
+        Ok(start.elapsed())
+    }
+
+    /// Table names, in the database's own order (SQLite: file order; PostgreSQL: by name).
+    pub fn tables(&self) -> Result<Vec<String>> {
+        match &self.engine {
+            Engine::Sqlite(s) => {
+                let mut stmt = s.conn.prepare(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE \
+                     'sqlite_%' ORDER BY rowid",
+                )?;
+                let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+                Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+            }
+            Engine::Postgres(pg) => pg.tables(),
+        }
+    }
+
+    /// `(name, declared type, primary-key position)` per column of `table`.
+    pub fn columns(&self, table: &str) -> Result<Vec<(String, String, i64)>> {
+        match &self.engine {
+            Engine::Sqlite(s) => {
+                let mut stmt = s
+                    .conn
+                    .prepare(&format!("PRAGMA table_info({})", backtick(table)))?;
+                let cols = stmt
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, String>(1)?,
+                            r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                            r.get::<_, i64>(5)?,
+                        ))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(cols)
+            }
+            Engine::Postgres(pg) => pg.columns(table),
+        }
+    }
+
+    /// `(column, referenced table, referenced column)` per foreign-key column of `table`; the
+    /// referenced column is `None` when SQLite's declaration leaves it to the primary key.
+    pub fn foreign_keys(&self, table: &str) -> Result<Vec<(String, String, Option<String>)>> {
+        match &self.engine {
+            Engine::Sqlite(s) => {
+                let mut stmt = s
+                    .conn
+                    .prepare(&format!("PRAGMA foreign_key_list({})", backtick(table)))?;
+                let rows = stmt
+                    .query_map([], |r| {
+                        Ok((
+                            r.get::<_, String>(3)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, Option<String>>(4)?,
+                        ))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            }
+            Engine::Postgres(pg) => pg.foreign_keys(table),
+        }
+    }
+
+    /// The first `max_rows` rows of one query, as text, under `timeout`.
+    pub fn preview(
+        &self,
+        sql: &str,
+        max_rows: usize,
+        timeout: Duration,
+    ) -> Result<ekos_sqlgen::probe::Preview, String> {
+        let s = match &self.engine {
+            Engine::Sqlite(s) => s,
+            Engine::Postgres(pg) => return pg.preview(sql, max_rows, timeout),
+        };
+        self.with_deadline(timeout, |deadline| {
+            let map = |e: rusqlite::Error| {
+                if Instant::now() > deadline {
+                    "timeout".to_string()
+                } else {
+                    e.to_string()
+                }
+            };
+            let mut stmt = s.conn.prepare(sql).map_err(map)?;
+            let columns: Vec<String> = stmt.column_names().map(str::to_string).collect();
+            let width = columns.len();
+            let mut rows = stmt.query([]).map_err(map)?;
+            let mut out = ekos_sqlgen::probe::Preview {
+                columns,
+                ..Default::default()
+            };
+            while let Some(row) = rows.next().map_err(map)? {
+                if out.rows.len() >= max_rows {
+                    out.truncated = true;
+                    break;
+                }
+                let mut cells = Vec::with_capacity(width);
+                for i in 0..width {
+                    cells.push(Cell::from_ref(row.get_ref(i).map_err(map)?).text());
+                }
+                out.rows.push(cells);
+            }
+            Ok(out)
         })
+    }
+}
+
+fn backtick(name: &str) -> String {
+    format!("`{}`", name.replace('`', "``"))
+}
+
+impl SqliteDb {
+    fn set_deadline(&self, value: Option<Instant>) {
+        if let Ok(mut d) = self.deadline.lock() {
+            *d = value;
+        }
     }
 
     fn query_inner(
@@ -172,60 +402,18 @@ impl Db {
         }
         Ok(out)
     }
-
-    /// Wall-clock time of one full execution, for R-VES.
-    pub fn time(&self, sql: &str, limits: Limits) -> Result<Duration, ExecError> {
-        let start = Instant::now();
-        self.query(sql, limits)?;
-        Ok(start.elapsed())
-    }
 }
 
 /// The checks' read-only window on a benchmark database (RFC 0242): every probe query runs
 /// under the cell's deadline and reads at most the rows asked for.
-pub struct SqliteProbe<'a> {
+pub struct DbProbe<'a> {
     pub db: &'a Db,
     pub timeout: Duration,
 }
 
-impl ekos_sqlgen::probe::Probe for SqliteProbe<'_> {
+impl ekos_sqlgen::probe::Probe for DbProbe<'_> {
     fn preview(&self, sql: &str, max_rows: usize) -> Result<ekos_sqlgen::probe::Preview, String> {
-        let conn = &self.db.conn;
-        self.db.with_deadline(self.timeout, |deadline| {
-            let map = |e: rusqlite::Error| {
-                if Instant::now() > deadline {
-                    "timeout".to_string()
-                } else {
-                    e.to_string()
-                }
-            };
-            let mut stmt = conn.prepare(sql).map_err(map)?;
-            let columns: Vec<String> = stmt.column_names().map(|c| c.to_string()).collect();
-            let width = columns.len();
-            let mut rows = stmt.query([]).map_err(map)?;
-            let mut out = ekos_sqlgen::probe::Preview {
-                columns,
-                ..Default::default()
-            };
-            while let Some(row) = rows.next().map_err(map)? {
-                if out.rows.len() >= max_rows {
-                    out.truncated = true;
-                    break;
-                }
-                let mut cells = Vec::with_capacity(width);
-                for i in 0..width {
-                    cells.push(match Cell::from_ref(row.get_ref(i).map_err(map)?) {
-                        Cell::Null => None,
-                        Cell::Int(x) => Some(x.to_string()),
-                        Cell::Real(bits) => Some(f64::from_bits(bits).to_string()),
-                        Cell::Text(s) => Some(s),
-                        Cell::Blob(_) => Some("<blob>".into()),
-                    });
-                }
-                out.rows.push(cells);
-            }
-            Ok(out)
-        })
+        self.db.preview(sql, max_rows, self.timeout)
     }
 }
 
@@ -516,6 +704,7 @@ mod tests {
         // by the deadline that has already passed.
         let n: i64 = db
             .connection()
+            .unwrap()
             .query_row(
                 "WITH RECURSIVE r(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM r WHERE i < 200000) \
                  SELECT count(*) FROM r",

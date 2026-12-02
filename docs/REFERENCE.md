@@ -1231,6 +1231,27 @@ K2 scored **76.2%** on the same hold-out split. That is +4.6 over the same pack 
 (71.5%; CI 0.0 to +9.3, so not shown at 5%; +7.1 with p = 0.007 on the tune split), and **+22.9
 points over raw DDL** with the same model, for $0.78 a run.
 
+**BIRD Mini-Dev on PostgreSQL (RFC 0271).** A suite with `dialect = "postgres"` runs on a
+PostgreSQL server instead of SQLite files, as `evals/bench/bird-mini-dev-pg` does:
+
+- **The data.** BIRD's `pg_dump` is loaded with one schema per database. The loader is
+  `pg/load-minidev.sh` in the BIRD package.
+- **The connection.** EKOS connects through the URL in the variable `[postgres] url-env` names, as a
+  role that can only read. It refuses a role that can write, and sets `search_path` to the
+  question's database.
+- **`prepare`** takes only the column descriptions from the archive.
+- **The prompt** says `PostgreSQL` and quotes identifiers with `"`.
+- **The checks** use the PostgreSQL dialect.
+- **The scorer** compares values as BIRD's psycopg2 scorer does:
+  - a `numeric` equals a float only when it is exactly that float;
+  - `bool` is an integer;
+  - dates are not text.
+
+```bash
+EKOS_BIRD_PG_URL=postgresql://bird_reader:…@localhost:5432/bird \
+  ekos eval bench prepare --suite bird-mini-dev-pg
+```
+
 ### Checking and writing SQL for a database (RFC 0242 / 0243)
 
 `ekos sql check q.sql` lints a query against the ledger's tables, columns, keys and foreign keys,

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `ekos eval bench` runs BIRD on PostgreSQL (RFC 0271):
+  - a suite with `dialect = "postgres"` and `[postgres] url-env`; each database is a schema, read
+    through a role that cannot write;
+  - the new suite `bird-mini-dev-pg` (Mini-Dev 1024, 500 questions);
+  - values are compared as BIRD's psycopg2 scorer compares them;
+  - the prompt quotes identifiers the way the database does.
+
 ## v1.8.0 — 2026-11-30
 
 **RDF and SPARQL** (RFC 0270)

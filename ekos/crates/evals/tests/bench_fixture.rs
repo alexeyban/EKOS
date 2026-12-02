@@ -55,6 +55,7 @@ fn pack_from_catalogue(db: &Db, schema: &SchemaInfo) -> DbPack {
         });
         let mut stmt = db
             .connection()
+            .unwrap()
             .prepare(&format!("PRAGMA foreign_key_list(\"{t}\")"))
             .unwrap();
         let fks: Vec<(String, String, String)> = stmt

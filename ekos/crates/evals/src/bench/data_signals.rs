@@ -109,7 +109,7 @@ pub fn salt(values_dir: &std::path::Path) -> Result<String> {
 
 /// Registers `md5(text)` (lowercase hex; `NULL` for `NULL`) on the connection.
 pub fn register_md5(db: &Db) -> Result<()> {
-    db.connection().create_scalar_function(
+    db.connection()?.create_scalar_function(
         "md5",
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
@@ -124,12 +124,14 @@ pub fn register_md5(db: &Db) -> Result<()> {
 }
 
 fn number(db: &Db, sql: &str) -> Result<i64> {
-    Ok(db.connection().query_row(sql, [], |r| r.get::<_, i64>(0))?)
+    Ok(db
+        .connection()?
+        .query_row(sql, [], |r| r.get::<_, i64>(0))?)
 }
 
 /// A row of text cells (SQLite returns what it computed; numbers are rendered).
 fn text_row(db: &Db, sql: &str) -> Result<Vec<Option<String>>> {
-    let mut stmt = db.connection().prepare(sql)?;
+    let mut stmt = db.connection()?.prepare(sql)?;
     let n = stmt.column_count();
     let row = stmt.query_row([], |r| {
         (0..n)
@@ -153,7 +155,7 @@ fn text_row(db: &Db, sql: &str) -> Result<Vec<Option<String>>> {
 fn declared(db: &Db, schema: &SchemaInfo) -> Result<BTreeSet<(String, String, String, String)>> {
     let mut out = BTreeSet::new();
     for t in &schema.table_names {
-        let mut stmt = db.connection().prepare(&format!(
+        let mut stmt = db.connection()?.prepare(&format!(
             "PRAGMA foreign_key_list({})",
             profile::ident(Flavor::Sqlite, t).map_err(|e| anyhow!(e))?
         ))?;
@@ -432,6 +434,7 @@ mod tests {
         register_md5(&db).unwrap();
         let h: String = db
             .connection()
+            .unwrap()
             .query_row("SELECT md5('abc')", [], |r| r.get(0))
             .unwrap();
         assert_eq!(h, "900150983cd24fb0d6963f7d28e17f72");
