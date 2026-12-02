@@ -1252,6 +1252,18 @@ EKOS_BIRD_PG_URL=postgresql://bird_reader:…@localhost:5432/bird \
   ekos eval bench prepare --suite bird-mini-dev-pg
 ```
 
+**And on MySQL (RFC 0272).** A suite with `dialect = "mysql"` and `[mysql] url-env` works the same
+way, as `evals/bench/bird-mini-dev-mysql` does. Each BIRD database is a database of a MySQL 8
+server, and a user holding any privilege beyond `SELECT` is refused.
+
+- **The server** must run with `lower_case_table_names=1`. The dump names tables in mixed case,
+  and BIRD's setup compared them case-insensitively.
+- **The connection** is `utf8mb4`, as BIRD's pymysql scorer's is.
+- **Values** compare as pymysql compares them: `DECIMAL` is a `Decimal`, `FLOAT` is `float(text)`,
+  dates are not text.
+
+All three Mini-Dev editions — SQLite (`bird-mini-dev`), PostgreSQL and MySQL — now run.
+
 ### Checking and writing SQL for a database (RFC 0242 / 0243)
 
 `ekos sql check q.sql` lints a query against the ledger's tables, columns, keys and foreign keys,

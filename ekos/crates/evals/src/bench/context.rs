@@ -46,6 +46,7 @@ impl Quotes {
         match dialect {
             Dialect::Sqlite => Quotes::Backtick,
             Dialect::Postgres => Quotes::Double,
+            Dialect::Mysql => Quotes::Backtick,
         }
     }
 
@@ -93,10 +94,10 @@ impl SchemaInfo {
     }
 }
 
-/// Cell A/B: the `CREATE TABLE` statements exactly as stored in the database file. PostgreSQL
-/// keeps no DDL text, so there they are written from the catalogue (RFC 0271).
+/// Cell A/B: the `CREATE TABLE` statements exactly as stored in the database file. A server
+/// (RFC 0271/0272) gives them from the catalogue, written the same way for every engine.
 pub fn raw_ddl(db: &Db) -> Result<String> {
-    if db.dialect() == Dialect::Postgres {
+    if db.dialect() != Dialect::Sqlite {
         return synthesised_ddl(db);
     }
     let mut stmt = db.connection()?.prepare(
@@ -115,7 +116,8 @@ pub fn raw_ddl(db: &Db) -> Result<String> {
 /// `CREATE TABLE` from the catalogue: columns with their declared types, the primary key, the
 /// foreign keys.
 fn synthesised_ddl(db: &Db) -> Result<String> {
-    let dq = |n: &str| format!("\"{}\"", n.replace('"', "\"\""));
+    let quotes = Quotes::for_dialect(db.dialect());
+    let dq = |n: &str| quotes.quote(n);
     let mut out = String::new();
     for t in db.tables()? {
         let cols = db.columns(&t)?;
@@ -622,15 +624,15 @@ fn is_textual(ty: &str) -> bool {
     ty.is_empty() || ["CHAR", "TEXT", "CLOB"].iter().any(|k| ty.contains(k))
 }
 
-/// A PostgreSQL declared type that holds numbers.
-fn is_pg_numeric(ty: &str) -> bool {
+/// A PostgreSQL or MySQL declared type that holds numbers.
+fn is_server_numeric(ty: &str) -> bool {
     let ty = ty.to_lowercase();
-    ["int", "numeric", "decimal", "real", "double"]
+    ["int", "numeric", "decimal", "real", "double", "float"]
         .iter()
         .any(|k| ty.contains(k))
 }
 
-/// How the profile and value-index statements are written for one engine (RFC 0271). (In
+/// How the profile and value-index statements are written for one engine (RFC 0271, 0272). (In
 /// PostgreSQL `ORDER BY 1 COLLATE "C"` collates the literal 1, not the first column, and a
 /// `DISTINCT` query may only order by what it selects: the collation is on the selected value.) SQLite's
 /// text is the text profiles were always built with; PostgreSQL has no `typeof`, so the declared
@@ -650,6 +652,7 @@ impl ProfileSql {
         match self.dialect {
             Dialect::Sqlite => quote(name),
             Dialect::Postgres => super::pgexec::quote_ident(name),
+            Dialect::Mysql => super::myexec::quote_ident(name),
         }
     }
 
@@ -663,6 +666,10 @@ impl ProfileSql {
                 "SELECT DISTINCT {qc}::text COLLATE \"C\" AS v FROM {qt} WHERE length({qc}) \
                  BETWEEN 1 AND {MAX_VALUE_CHARS} ORDER BY v"
             ),
+            Dialect::Mysql => format!(
+                "SELECT DISTINCT CAST({qc} AS CHAR) COLLATE utf8mb4_bin AS v FROM {qt} \
+                 WHERE CHAR_LENGTH({qc}) BETWEEN 1 AND {MAX_VALUE_CHARS} ORDER BY v"
+            ),
         }
     }
 
@@ -675,8 +682,18 @@ impl ProfileSql {
                 format!("COALESCE(SUM(CASE WHEN trim({qc}) = '' THEN 1 ELSE 0 END), 0)")
             }
             Dialect::Postgres => "0".to_string(),
+            Dialect::Mysql if is_textual(ty) => format!("COALESCE(SUM(TRIM({qc}) = ''), 0)"),
+            Dialect::Mysql => "0".to_string(),
         };
-        format!("SELECT COUNT(*) - COUNT({qc}), COUNT(DISTINCT {qc}), {empty} FROM {qt}")
+        // MySQL's default collation is case-insensitive: distinct text is counted byte for byte,
+        // as SQLite and PostgreSQL count it.
+        let distinct = match self.dialect {
+            Dialect::Mysql if is_textual(ty) => {
+                format!("COUNT(DISTINCT CAST({qc} AS CHAR) COLLATE utf8mb4_bin)")
+            }
+            _ => format!("COUNT(DISTINCT {qc})"),
+        };
+        format!("SELECT COUNT(*) - COUNT({qc}), {distinct}, {empty} FROM {qt}")
     }
 
     fn sample(&self, qc: &str, qt: &str) -> String {
@@ -686,6 +703,10 @@ impl ProfileSql {
             ),
             Dialect::Postgres => format!(
                 "SELECT DISTINCT CAST({qc} AS TEXT) COLLATE \"C\" AS v FROM {qt} \
+                 WHERE {qc} IS NOT NULL ORDER BY v LIMIT 2000"
+            ),
+            Dialect::Mysql => format!(
+                "SELECT DISTINCT CAST({qc} AS CHAR) COLLATE utf8mb4_bin AS v FROM {qt} \
                  WHERE {qc} IS NOT NULL ORDER BY v LIMIT 2000"
             ),
         }
@@ -700,11 +721,15 @@ impl ProfileSql {
                     "MIN(CASE WHEN typeof({qc}) IN ('integer', 'real') AND {qc} > 0 THEN {qc} END)"
                 ),
             ),
-            Dialect::Postgres if is_pg_numeric(ty) => (
+            Dialect::Postgres if is_server_numeric(ty) => (
                 "TRUE".to_string(),
                 format!("MIN(CASE WHEN {qc} > 0 THEN {qc} END)::float8"),
             ),
-            Dialect::Postgres => return None,
+            Dialect::Mysql if is_server_numeric(ty) => (
+                "TRUE".to_string(),
+                format!("CAST(MIN(CASE WHEN {qc} > 0 THEN {qc} END) AS DOUBLE)"),
+            ),
+            Dialect::Postgres | Dialect::Mysql => return None,
         };
         Some(match self.dialect {
             Dialect::Sqlite => format!(
@@ -713,7 +738,7 @@ impl ProfileSql {
                  COALESCE(SUM({num} AND {qc} < 0 AND {qc} <> -1), 0), \
                  {min} FROM {qt}"
             ),
-            Dialect::Postgres => format!(
+            Dialect::Postgres | Dialect::Mysql => format!(
                 "SELECT COALESCE(SUM(CASE WHEN {qc} = 0 THEN 1 ELSE 0 END), 0), \
                  COALESCE(SUM(CASE WHEN {qc} = -1 THEN 1 ELSE 0 END), 0), \
                  COALESCE(SUM(CASE WHEN {qc} < 0 AND {qc} <> -1 THEN 1 ELSE 0 END), 0), \

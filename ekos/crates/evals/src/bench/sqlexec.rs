@@ -111,6 +111,8 @@ pub enum Dialect {
     Sqlite,
     /// RFC 0271.
     Postgres,
+    /// RFC 0272.
+    Mysql,
 }
 
 impl Dialect {
@@ -119,6 +121,7 @@ impl Dialect {
         match name {
             "sqlite" => Some(Dialect::Sqlite),
             "postgres" | "postgresql" => Some(Dialect::Postgres),
+            "mysql" => Some(Dialect::Mysql),
             _ => None,
         }
     }
@@ -128,6 +131,7 @@ impl Dialect {
         match self {
             Dialect::Sqlite => "SQLite",
             Dialect::Postgres => "PostgreSQL",
+            Dialect::Mysql => "MySQL",
         }
     }
 
@@ -136,6 +140,7 @@ impl Dialect {
         match self {
             Dialect::Sqlite => Box::new(ekos_plugin_sql_dialect_sqlite::SqliteDialectParser),
             Dialect::Postgres => Box::new(ekos_plugin_sql_dialect_postgres::PostgresDialectParser),
+            Dialect::Mysql => Box::new(ekos_plugin_sql_dialect_mysql::MySqlDialectParser),
         }
     }
 }
@@ -148,6 +153,7 @@ pub struct Db {
 enum Engine {
     Sqlite(SqliteDb),
     Postgres(super::pgexec::PgDb),
+    Mysql(super::myexec::MyDb),
 }
 
 struct SqliteDb {
@@ -193,10 +199,18 @@ impl Db {
         })
     }
 
+    /// RFC 0272: one database of a MySQL server, through a user with SELECT only.
+    pub fn mysql(url: &str, database: &str) -> Result<Db> {
+        Ok(Db {
+            engine: Engine::Mysql(super::myexec::MyDb::connect(url, database)?),
+        })
+    }
+
     pub fn dialect(&self) -> Dialect {
         match &self.engine {
             Engine::Sqlite(_) => Dialect::Sqlite,
             Engine::Postgres(_) => Dialect::Postgres,
+            Engine::Mysql(_) => Dialect::Mysql,
         }
     }
 
@@ -204,12 +218,12 @@ impl Db {
     pub fn connection(&self) -> Result<&Connection> {
         match &self.engine {
             Engine::Sqlite(s) => Ok(&s.conn),
-            Engine::Postgres(_) => Err(anyhow!("not a SQLite database")),
+            Engine::Postgres(_) | Engine::Mysql(_) => Err(anyhow!("not a SQLite database")),
         }
     }
 
-    /// Runs `f` with SQLite interrupting any statement still running after `limit`. On
-    /// PostgreSQL every query carries its own `statement_timeout`, so `f` simply runs.
+    /// Runs `f` with SQLite interrupting any statement still running after `limit`. On a server
+    /// every query carries its own time limit, so `f` simply runs.
     pub fn with_deadline<T>(&self, limit: Duration, f: impl FnOnce(Instant) -> T) -> T {
         let deadline = Instant::now() + limit;
         let Engine::Sqlite(s) = &self.engine else {
@@ -228,6 +242,7 @@ impl Db {
                 s.query_inner(sql, limits.max_rows, deadline)
             }),
             Engine::Postgres(pg) => pg.query(sql, limits),
+            Engine::Mysql(my) => my.query(sql, limits),
         }
     }
 
@@ -236,12 +251,12 @@ impl Db {
     pub fn query_until(&self, sql: &str, deadline: Instant) -> Result<Vec<Row>, ExecError> {
         match &self.engine {
             Engine::Sqlite(s) => s.query_inner(sql, usize::MAX, deadline),
-            Engine::Postgres(pg) => {
+            Engine::Postgres(_) | Engine::Mysql(_) => {
                 let left = deadline.saturating_duration_since(Instant::now());
                 if left.is_zero() {
                     return Err(ExecError::Timeout);
                 }
-                pg.query(
+                self.query(
                     sql,
                     Limits {
                         timeout: left,
@@ -271,6 +286,7 @@ impl Db {
                 Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
             }
             Engine::Postgres(pg) => pg.tables(),
+            Engine::Mysql(my) => my.tables(),
         }
     }
 
@@ -293,6 +309,7 @@ impl Db {
                 Ok(cols)
             }
             Engine::Postgres(pg) => pg.columns(table),
+            Engine::Mysql(my) => my.columns(table),
         }
     }
 
@@ -316,6 +333,7 @@ impl Db {
                 Ok(rows)
             }
             Engine::Postgres(pg) => pg.foreign_keys(table),
+            Engine::Mysql(my) => my.foreign_keys(table),
         }
     }
 
@@ -329,6 +347,7 @@ impl Db {
         let s = match &self.engine {
             Engine::Sqlite(s) => s,
             Engine::Postgres(pg) => return pg.preview(sql, max_rows, timeout),
+            Engine::Mysql(my) => return my.preview(sql, max_rows, timeout),
         };
         self.with_deadline(timeout, |deadline| {
             let map = |e: rusqlite::Error| {

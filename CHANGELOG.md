@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `ekos eval bench` runs BIRD on MySQL (RFC 0272):
+  - a suite with `dialect = "mysql"` and `[mysql] url-env`; each BIRD database is a database of a
+    MySQL 8 server, read by a user with SELECT only;
+  - the new suite `bird-mini-dev-mysql`;
+  - values are compared as BIRD's pymysql scorer compares them.
+
+  All three Mini-Dev editions now run.
+
 ## v1.8.1 — 2026-12-02
 
 - `ekos eval bench` runs BIRD on PostgreSQL (RFC 0271):

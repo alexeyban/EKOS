@@ -20,7 +20,8 @@ pub struct Suite {
     pub adapter: String,
     /// The benchmark's own release name, recorded in every report (`Mini-Dev 1024`).
     pub version: String,
-    /// The SQL engine the questions are written for: `sqlite`, or `postgres` (RFC 0271).
+    /// The SQL engine the questions are written for: `sqlite`, `postgres` (RFC 0271) or `mysql`
+    /// (RFC 0272).
     #[serde(default = "default_dialect")]
     pub dialect: String,
     /// Reports from this suite are marked "New Dev" (BIRD's cleaned dev split, Nov 2025).
@@ -33,6 +34,9 @@ pub struct Suite {
     /// RFC 0271: where a `postgres` suite's databases are served — one schema per database.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub postgres: Option<PostgresSpec>,
+    /// RFC 0272: where a `mysql` suite's databases are served — one database per BIRD database.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mysql: Option<ServerSpec>,
     /// Where the suite came from, for the report; free text.
     #[serde(default)]
     pub notes: Option<String>,
@@ -64,17 +68,22 @@ pub struct Source {
     pub inner: Option<String>,
 }
 
-/// RFC 0271: a PostgreSQL server holding the benchmark, one schema per database (named after
-/// the database id), reached through a role that can only read.
+/// A database server holding the benchmark: PostgreSQL with one schema per database (RFC 0271),
+/// or MySQL with one database per database (RFC 0272), named after the database id and reached
+/// through a role that can only read.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub struct PostgresSpec {
+pub struct ServerSpec {
     /// The environment variable holding the connection URL
-    /// (`postgresql://bird_reader:…@host:port/bird`). The URL itself is never written anywhere.
+    /// (`postgresql://bird_reader:…@host:port/bird`, `mysql://bird_reader:…@host:port`). The URL
+    /// itself is never written anywhere.
     pub url_env: String,
 }
 
-impl PostgresSpec {
+/// The RFC 0271 name, kept for callers.
+pub type PostgresSpec = ServerSpec;
+
+impl ServerSpec {
     /// The URL from the environment.
     pub fn url(&self) -> Result<String> {
         match std::env::var(&self.url_env) {
@@ -122,19 +131,23 @@ impl Suite {
                 );
             }
         }
-        match (suite.dialect.as_str(), &suite.postgres) {
-            ("sqlite", None) => {}
-            ("postgres", Some(_)) => {}
-            ("postgres", None) => bail!(
+        let (pg, my) = (suite.postgres.is_some(), suite.mysql.is_some());
+        match (suite.dialect.as_str(), pg, my) {
+            ("sqlite", false, false) | ("postgres", true, false) | ("mysql", false, true) => {}
+            ("postgres", false, _) => bail!(
                 "{}: a postgres suite needs a [postgres] table with url-env",
                 path.display()
             ),
-            ("sqlite", Some(_)) => bail!(
-                "{}: [postgres] is only read by a suite with dialect = \"postgres\"",
+            ("mysql", _, false) => bail!(
+                "{}: a mysql suite needs a [mysql] table with url-env",
                 path.display()
             ),
-            (other, _) => bail!(
-                "{}: dialect {other:?} is not supported (sqlite or postgres)",
+            ("sqlite" | "postgres" | "mysql", _, _) => bail!(
+                "{}: [postgres] is read only by a postgres suite and [mysql] only by a mysql suite",
+                path.display()
+            ),
+            (other, _, _) => bail!(
+                "{}: dialect {other:?} is not supported (sqlite, postgres or mysql)",
                 path.display()
             ),
         }

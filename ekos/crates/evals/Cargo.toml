@@ -18,6 +18,9 @@ ekos-sql-dialect-sdk.workspace = true
 ekos-plugin-sql-dialect-sqlite.workspace = true
 # RFC 0271 — BIRD on PostgreSQL: the dialect facts and a read-only session per database.
 ekos-plugin-sql-dialect-postgres.workspace = true
+# RFC 0272 — BIRD on MySQL: the dialect facts and a read-only session per database.
+ekos-plugin-sql-dialect-mysql.workspace = true
+mysql = { version = "28", default-features = false, features = ["minimal-rust"] }
 postgres.workspace = true
 # RFC 0252 §8 — the data-seeded signals on a benchmark database (overlap rules, inclusion verdict).
 ekos-observation-sdk.workspace = true

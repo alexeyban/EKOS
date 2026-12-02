@@ -412,6 +412,32 @@ pub fn numeric_text(raw: &[u8]) -> Result<String, String> {
     Ok(text)
 }
 
+/// Decimal text as a server prints it (`2.50`, `-0.00`, `007`) → the normal form
+/// [`decimal_cell`] reads: no leading zeros, no trailing fractional zeros, no `-0`.
+pub fn normalise_decimal(text: &str) -> String {
+    let t = text.trim();
+    let (neg, body) = match t.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, t.strip_prefix('+').unwrap_or(t)),
+    };
+    let (int_part, frac_part) = body.split_once('.').unwrap_or((body, ""));
+    let int_part = int_part.trim_start_matches('0');
+    let frac_part = frac_part.trim_end_matches('0');
+    let mut out = if int_part.is_empty() {
+        "0".to_string()
+    } else {
+        int_part.to_string()
+    };
+    if !frac_part.is_empty() {
+        out.push('.');
+        out.push_str(frac_part);
+    }
+    if neg && out != "0" {
+        out.insert(0, '-');
+    }
+    out
+}
+
 /// A `Decimal` as Python compares it: equal to an `int` when integral, to a `float` when it is
 /// exactly a binary fraction a double holds, else only to an equal `Decimal`.
 pub fn decimal_cell(text: &str) -> Cell {
@@ -551,6 +577,14 @@ mod tests {
         assert_eq!(decimal_cell("0.1"), Cell::Decimal("0.1".into()));
         assert_ne!(decimal_cell("0.1"), Cell::real(0.1));
         assert_eq!(decimal_cell("33.333333"), Cell::Decimal("33.333333".into()));
+    }
+
+    #[test]
+    fn decimal_text_is_normalised() {
+        assert_eq!(normalise_decimal("2.50"), "2.5");
+        assert_eq!(normalise_decimal("-0.00"), "0");
+        assert_eq!(normalise_decimal("007"), "7");
+        assert_eq!(normalise_decimal("-0.10"), "-0.1");
     }
 
     #[test]

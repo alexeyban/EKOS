@@ -127,7 +127,7 @@ impl BirdAdapter {
     fn dialect(&self) -> Result<Dialect> {
         Dialect::from_suite(&self.suite.dialect).ok_or_else(|| {
             anyhow!(
-                "suite {:?} is {}; sqlite and postgres suites run",
+                "suite {:?} is {}; sqlite, postgres and mysql suites run",
                 self.suite.name,
                 self.suite.dialect
             )
@@ -138,7 +138,9 @@ impl BirdAdapter {
     fn extracted(&self, db_id: &str, dialect: Dialect) -> bool {
         match dialect {
             Dialect::Sqlite => self.db_dir(db_id).join(format!("{db_id}.sqlite")).is_file(),
-            Dialect::Postgres => self.db_dir(db_id).join("database_description").is_dir(),
+            Dialect::Postgres | Dialect::Mysql => {
+                self.db_dir(db_id).join("database_description").is_dir()
+            }
         }
     }
 
@@ -201,7 +203,7 @@ impl BirdAdapter {
             if !self.extracted(d, dialect) {
                 let wanted = match dialect {
                     Dialect::Sqlite => format!("{d}.sqlite"),
-                    Dialect::Postgres => "database_description/".to_string(),
+                    Dialect::Postgres | Dialect::Mysql => "database_description/".to_string(),
                 };
                 bail!("{} has no {prefix}{d}/{wanted}", archive.display());
             }
@@ -1001,6 +1003,13 @@ impl BenchAdapter for BirdAdapter {
                     anyhow!("suite {:?} has no [postgres] table", self.suite.name)
                 })?;
                 Db::postgres(&spec.url()?, db_id)
+            }
+            Dialect::Mysql => {
+                let spec =
+                    self.suite.mysql.as_ref().ok_or_else(|| {
+                        anyhow!("suite {:?} has no [mysql] table", self.suite.name)
+                    })?;
+                Db::mysql(&spec.url()?, db_id)
             }
         }
     }
