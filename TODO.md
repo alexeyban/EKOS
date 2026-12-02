@@ -7402,5 +7402,6 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
   no empty system cache block
 - [x] Agent + benchmark pass the prefix; cache tokens and cache prices in reports (`report::Price`)
 - [x] Offline end-to-end check against a stand-in Messages API
+- [x] v1.8.3 (2026-12-02): RFC 0273 released
 - [ ] Measure the saving on a real run (Mini-Dev, three models)
 

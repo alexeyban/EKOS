@@ -1,6 +1,6 @@
 [package]
 name = "ekos-desktop"
-version = "1.8.2"
+version = "1.8.3"
 edition = "2024"
 description = "EKOS.DEV desktop shell around the EKOS console (RFC 0261)"
 license = "Apache-2.0"

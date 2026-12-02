@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.8.3 — 2026-12-02
+
 - Prompt caching for text-to-SQL (RFC 0273). With `[llm] prompt-cache = true`, the Anthropic
   provider marks two cache points: the schema part of a benchmark prompt, shared by every question
   on the same database, and the end of the conversation, reused by a question's next turn.

@@ -1,7 +1,7 @@
-# Devlog 368 — Prompt caching for text-to-SQL (RFC 0273); v1.8.2 released
+# Devlog 368 — Prompt caching for text-to-SQL (RFC 0273); v1.8.2 and v1.8.3 released
 
 **Date:** 2026-12-02
-**PRs:** none (pushed to `main`; tag `v1.8.2`)
+**PRs:** none (pushed to `main`; tags `v1.8.2`, `v1.8.3`)
 **Branch:** main
 
 ---
@@ -78,11 +78,22 @@ schema is inside the first user message.
 ## v1.8.2
 
 Tag `v1.8.2` on df0c1fbc (RFC 0272), after CI, the audit and SonarCloud were green.
+- Release published with 17 assets; the musl binary was checked against `SHA256SUMS`.
+- `ekos` 1.8.2 is on PyPI.
+- `ekos-bin` failed again: the project does not exist on PyPI, and trusted publishing cannot
+  create one.
+- In Docker, the image `ekos-bird-minidev` (1.8.2) ran `PREPARE_ONLY=1 … minidev-matrix 20`. It
+  loaded MySQL fresh and prepared all three editions, with no model call.
+
+v1.8.3 carries RFC 0273. Mini-Dev cells with `prompt-cache = true` need it: on 1.8.2 that setting
+sends an empty system cache block, which the API refuses.
 
 ---
 
 ## Knowledge Captured
 
+- **Polling GitHub with `gh run watch` from several scripts at once used up the 5,000-an-hour API
+  limit.** One check after a delay costs one call; a watch costs one a few seconds.
 - **Read the usage log before guessing at a bill.** `work/bench/<suite>/data/llm/llm-usage.jsonl`
   has one line per call, with input, output, cache tokens and cost.
 - **A refused call costs nothing.** The 77 `ok: false` lines in the Sonnet-300 log are HTTP 402
