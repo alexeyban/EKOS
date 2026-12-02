@@ -7385,5 +7385,5 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] ekos-text2sql-bird: `pg/load-minidev.sh`, `pg/fetch-minidev.sh`, `pg/minidev.sh`,
   `docker-compose.pg.yml`, `cells/k2-sonnet-anthropic.toml`, `run.sh` with `PG_URL`
 - [ ] The Sonnet 5.5 run on all 500 questions (needs `ANTHROPIC_API_KEY`; $30 cap approved)
-- [ ] A release with RFC 0271, pinned in the BIRD package's image
+- [x] v1.8.1 (2026-12-02): RFC 0271 released; pinned in the BIRD package's PostgreSQL image
 

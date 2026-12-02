@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.8.1 — 2026-12-02
+
 - `ekos eval bench` runs BIRD on PostgreSQL (RFC 0271):
   - a suite with `dialect = "postgres"` and `[postgres] url-env`; each database is a schema, read
     through a role that cannot write;
