@@ -429,6 +429,7 @@ mod tests {
     #[test]
     fn build_messages_with_no_history_is_system_then_current_user_turn() {
         let req = LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "current question",
             prompt_version: "v1",
@@ -456,6 +457,7 @@ mod tests {
             },
         ];
         let req = LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "second question",
             prompt_version: "v1",
@@ -476,6 +478,7 @@ mod tests {
     #[test]
     fn request_body_sets_temperature_zero_until_the_model_refuses_it() {
         let req = LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "usr",
             prompt_version: "v1",

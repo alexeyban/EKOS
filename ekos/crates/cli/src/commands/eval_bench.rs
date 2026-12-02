@@ -417,9 +417,18 @@ pub async fn run(base: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<()>
         .clone()
         .unwrap_or_else(|| llm.model_name().to_string());
     let price = if provider == "ollama" {
-        Some((0.0, 0.0))
+        Some(ekos_evals::bench::report::Price::from((0.0, 0.0)))
     } else {
-        ekos_recovery::pricing::price(&model, &run_config.llm.prices).map(|p| (p.input, p.output))
+        // RFC 0273: cache reads and writes at their own price; a table without one bills them
+        // at the input price, as `pricing::cost` does.
+        ekos_recovery::pricing::price(&model, &run_config.llm.prices).map(|p| {
+            ekos_evals::bench::report::Price {
+                input: p.input,
+                output: p.output,
+                cache_read: p.cache_read.unwrap_or(p.input),
+                cache_write: p.cache_write.unwrap_or(p.input),
+            }
+        })
     };
 
     let mut planned = adapter.scenarios(opts.split)?;

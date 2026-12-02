@@ -943,6 +943,7 @@ async fn reconstruct_one(
     };
     let answer = llm
         .complete(&ekos_recovery::LlmRequest {
+            cache_prefix: None,
             system: reconstruct::SYSTEM,
             user: &user,
             prompt_version: reconstruct::PROMPT_VERSION,

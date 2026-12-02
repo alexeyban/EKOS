@@ -103,6 +103,7 @@ async fn draft_once(
     user_prompt: &str,
 ) -> Result<TweetDraft, MarketingError> {
     let req = LlmRequest {
+        cache_prefix: None,
         system: SYSTEM_PROMPT,
         user: user_prompt,
         prompt_version: PROMPT_VERSION,

@@ -114,6 +114,7 @@ pub async fn ask_clickhouse(
 
     let user = format!("ClickHouse schema:\n{schema_prompt}\nQuestion: {question}");
     let req = LlmRequest {
+        cache_prefix: None,
         system: SYSTEM_PROMPT,
         user: &user,
         prompt_version: PROMPT_VERSION,

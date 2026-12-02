@@ -313,7 +313,7 @@ pub struct RunCtx<'a> {
     pub llm: &'a dyn LlmProvider,
     pub dbs: &'a BTreeMap<String, DbHandle>,
     /// USD per million (input, output) tokens, when the model has a known price.
-    pub price: Option<(f64, f64)>,
+    pub price: Option<report::Price>,
 }
 
 /// A model's answer to one question.
@@ -339,6 +339,12 @@ pub struct Prediction {
     /// RFC 0241: tokens of the calls that reached the provider.
     pub billed_input_tokens: u64,
     pub billed_output_tokens: u64,
+    /// RFC 0273: input tokens of billed calls the host read from / wrote to its prompt cache.
+    /// They are in `input_tokens` (what the model processed), not in `billed_input_tokens`.
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub billed_cache_read_tokens: u64,
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub billed_cache_write_tokens: u64,
     /// RFC 0241: no SQL, and the last answer used the whole output allowance.
     pub truncated: bool,
     /// RFC 0242: model replies (`loop` / `agent`).
@@ -353,6 +359,10 @@ pub struct Prediction {
     /// RFC 0242: finding codes still open on the final SQL.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open_findings: Vec<String>,
+}
+
+fn is_zero_u64(v: &u64) -> bool {
+    *v == 0
 }
 
 fn is_zero(v: &usize) -> bool {

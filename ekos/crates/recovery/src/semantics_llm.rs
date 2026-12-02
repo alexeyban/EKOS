@@ -156,6 +156,7 @@ pub async fn describe_concepts(
         stats.asked += 1;
         let resp = match provider
             .complete(&LlmRequest {
+                cache_prefix: None,
                 system: SYSTEM,
                 user: &user,
                 prompt_version: PROMPT_VERSION,

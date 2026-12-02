@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Prompt caching for text-to-SQL (RFC 0273). With `[llm] prompt-cache = true`, the Anthropic
+  provider marks two cache points: the schema part of a benchmark prompt, shared by every question
+  on the same database, and the end of the conversation, reused by a question's next turn.
+  - The model reads the same text.
+  - Reports count cached input and price it at the cache rates.
+  - An empty system prompt is no longer sent as a (refused) empty cache block.
+
 ## v1.8.2 — 2026-12-02
 
 - `ekos eval bench` runs BIRD on MySQL (RFC 0272):

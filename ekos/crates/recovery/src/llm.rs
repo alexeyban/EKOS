@@ -32,6 +32,12 @@ pub struct LlmRequest<'a> {
     /// `marketing`, the NL-to-SQL bridge, …) — only `ekos ask --session`
     /// populates this.
     pub history: &'a [Message<'a>],
+    /// RFC 0273: the length in bytes of a stable prefix of the conversation's first user turn
+    /// (`history[0]` when there is history, else `user`), the part the next requests repeat
+    /// word for word: a benchmark prompt up to the end of its schema. A provider with prompt
+    /// caching on marks it cacheable; `None` (every other caller) marks nothing beyond what the
+    /// provider caches anyway. Never part of the response-cache key: it changes no text.
+    pub cache_prefix: Option<usize>,
 }
 
 /// Successful LLM completion result.

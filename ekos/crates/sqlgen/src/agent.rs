@@ -194,6 +194,9 @@ pub struct AgentConfig {
     /// Send the first clean submission back once with its result, asking whether it answers
     /// exactly what was asked (RFC 0242 cell K2); with tools, also ask for literals to be checked.
     pub verify: bool,
+    /// RFC 0273: the length of the prompt's stable prefix (the schema), passed on every call so a
+    /// provider with prompt caching shares it between questions. `None` marks nothing.
+    pub cache_prefix: Option<usize>,
 }
 
 /// One model call.
@@ -204,6 +207,16 @@ pub struct CallStat {
     pub output_tokens: u64,
     /// The LLM cache answered it (nothing billed).
     pub cached: bool,
+    /// RFC 0273: input tokens the host read from / wrote to its prompt cache (not in
+    /// `input_tokens`, which the host bills at the full price).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_read_tokens: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_write_tokens: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -345,6 +358,7 @@ impl Session<'_, '_> {
             })
             .collect();
         let req = LlmRequest {
+            cache_prefix: self.cfg.cache_prefix,
             system: "",
             user,
             prompt_version: self.cfg.prompt_version,
@@ -360,6 +374,8 @@ impl Session<'_, '_> {
             input_tokens: resp.input_tokens as u64,
             output_tokens: resp.output_tokens as u64,
             cached: matches!((hits_before, hits_after), (Some(b), Some(a)) if a > b),
+            cache_read_tokens: resp.cache_read_tokens as u64,
+            cache_write_tokens: resp.cache_write_tokens as u64,
         });
         Ok(resp)
     }
@@ -571,6 +587,7 @@ mod tests {
             prompt_version: "test",
             tools,
             verify: false,
+            cache_prefix: None,
         }
     }
 

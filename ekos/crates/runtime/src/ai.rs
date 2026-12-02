@@ -303,6 +303,7 @@ impl<'a> AiRuntime<'a> {
         let history_messages = history_messages(history);
 
         let req = LlmRequest {
+            cache_prefix: None,
             system: &self.config.system_prompt,
             user: &user,
             prompt_version: PROMPT_VERSION,
@@ -417,6 +418,7 @@ impl<'a> AiRuntime<'a> {
         let user = format!("Question: {question}\n\nStructured evidence:\n{context}");
         let history_messages = history_messages(history);
         let req = LlmRequest {
+            cache_prefix: None,
             system: &self.config.reason_system_prompt,
             user: &user,
             prompt_version: REASON_PROMPT_VERSION,
@@ -463,6 +465,7 @@ impl<'a> AiRuntime<'a> {
             .join("\n");
         let user = format!("Question: {question}\n\nCandidate evidence items:\n{numbered}");
         let req = LlmRequest {
+            cache_prefix: None,
             system: RERANK_SYSTEM_PROMPT,
             user: &user,
             prompt_version: RERANK_PROMPT_VERSION,
@@ -517,6 +520,7 @@ impl<'a> AiRuntime<'a> {
         let history_messages = history_messages(history);
 
         let req = LlmRequest {
+            cache_prefix: None,
             system: &self.config.system_prompt,
             user: &user,
             prompt_version: PROMPT_VERSION,

@@ -7396,3 +7396,11 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] ekos-text2sql-bird: `fetch-minidev.sh <edition>`, `mysql/`, `sqlite/minidev.sh`, `MYSQL_URL`
 - [x] v1.8.2 (2026-12-02): RFC 0272 released; pinned in the BIRD package's Mini-Dev images
 
+## RFC 0273 — Prompt caching for text-to-SQL (2026-12-02)
+
+- [x] `LlmRequest::cache_prefix`; Anthropic provider breakpoints (schema prefix + conversation end),
+  no empty system cache block
+- [x] Agent + benchmark pass the prefix; cache tokens and cache prices in reports (`report::Price`)
+- [x] Offline end-to-end check against a stand-in Messages API
+- [ ] Measure the saving on a real run (Mini-Dev, three models)
+

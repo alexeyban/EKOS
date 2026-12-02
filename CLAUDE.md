@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 EKOS has an implemented Rust (2024 edition) Cargo workspace — this is not a design-phase repo.
 Read `devlogs/devlog_*.md` (numbered chronologically — the highest-numbered file is the latest,
-`devlog_367.md` as of this writing) before starting non-trivial work: they are the project's
+`devlog_368.md` as of this writing) before starting non-trivial work: they are the project's
 long-term memory and record what shipped, why, and what was learned. `TODO.md` tracks the
 phase-by-phase roadmap; RFCs are split across two locations for historical reasons, not a
 meaningful distinction — `docs/rfcs/` (repo root) has `0001`–`0024`,
-`ekos/docs/rfcs/` has `0025`+ (highest: `0272`; 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten). **Check both directories for the highest existing number before
+`ekos/docs/rfcs/` has `0025`+ (highest: `0273`; 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten). **Check both directories for the highest existing number before
 picking one for a new RFC** — two RFCs have already collided on the same number once (0027) from
 sessions that only checked one location.
 
@@ -335,7 +335,9 @@ history before that date).
 `recovery`'s analyzer passes that call an LLM (document semantics, some SQL/Git recovery) go
 through the `LlmProvider` trait (`recovery/src/llm.rs`), with `anthropic.rs` and `ollama.rs`
 implementations selected via `[llm]` in `ekos.toml`. Treat this as a Claude-relevant provider
-boundary — check `recovery/src/llm.rs` before assuming request/response shapes.
+boundary — check `recovery/src/llm.rs` before assuming request/response shapes. RFC 0273: `LlmRequest::cache_prefix` (bytes of a stable prefix of the first user turn) — with
+`[llm] prompt-cache = true` the Anthropic provider caches it and the conversation end; every caller
+that has no stable prefix passes `None`, and it must never enter the response-cache key.
 
 ## Mandatory Development Workflow
 

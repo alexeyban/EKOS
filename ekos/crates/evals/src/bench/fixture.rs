@@ -398,6 +398,8 @@ pub fn empty_report() -> BenchReport {
             cached_calls: 0,
             billed_input_tokens: 0,
             billed_output_tokens: 0,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
             turns: 0,
             open_findings: Default::default(),
         },

@@ -211,6 +211,7 @@ mod tests {
         let p = OpenAiResponsesProvider::new("gpt-6-luna", "k", "https://opencode.ai/zen/v1/")
             .with_reasoning_effort(Some("low".into()));
         let req = LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "hi",
             prompt_version: "v",

@@ -408,6 +408,7 @@ pub fn extract(config: &EkosConfig, cwd: &Path, session: &str) -> Result<()> {
     let (mut unsupported, mut invalid) = (0, 0);
     let mut complete = |system: &str, user: &str| -> std::result::Result<String, String> {
         let req = ekos_recovery::llm::LlmRequest {
+            cache_prefix: None,
             system,
             user,
             prompt_version: ekos_session::capture::EXTRACT_PROMPT_VERSION,

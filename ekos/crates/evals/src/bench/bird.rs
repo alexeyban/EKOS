@@ -525,6 +525,16 @@ pub fn fill_prompt_with(
     out
 }
 
+/// RFC 0273: the length of `prompt`'s part that every question about the same database repeats:
+/// the template up to `{schema}` and the schema text itself, before the question's value lookup.
+/// `None` when the prompt does not start with it (it then caches nothing beyond the conversation).
+pub fn cache_prefix(template: &str, engine: &str, schema: &str, prompt: &str) -> Option<usize> {
+    let head = &template[..template.find("{schema}")?];
+    let mut prefix = fill_prompt_with(head, engine, "", "");
+    prefix.push_str(schema);
+    prompt.starts_with(&prefix).then_some(prefix.len())
+}
+
 /// The baseline's question block: the evidence line first, when there is one and it is on.
 pub fn question_block(s: &BenchScenario, evidence: bool) -> String {
     if evidence && !s.evidence.trim().is_empty() {
@@ -550,13 +560,17 @@ async fn call(rt: &RunCtx<'_>, p: &mut Prediction, req: &LlmRequest<'_>) -> Resu
     let hits_after = rt.llm.cache_stats().map(|(hits, _)| hits);
     p.calls += 1;
     p.model = resp.model.clone();
-    p.input_tokens += resp.input_tokens as u64;
+    // RFC 0273: what the model processed, cached or not, so the figure compares across runs.
+    p.input_tokens +=
+        resp.input_tokens as u64 + resp.cache_read_tokens as u64 + resp.cache_write_tokens as u64;
     p.output_tokens += resp.output_tokens as u64;
     if matches!((hits_before, hits_after), (Some(b), Some(a)) if a > b) {
         p.cached_calls += 1;
     } else {
         p.billed_input_tokens += resp.input_tokens as u64;
         p.billed_output_tokens += resp.output_tokens as u64;
+        p.billed_cache_read_tokens += resp.cache_read_tokens as u64;
+        p.billed_cache_write_tokens += resp.cache_write_tokens as u64;
     }
     Ok(resp)
 }
@@ -707,9 +721,11 @@ async fn answer_candidate(
     cfg: &ExperimentConfig,
     h: &super::DbHandle,
     prompt: &str,
+    cache_prefix: Option<usize>,
     p: &mut Prediction,
 ) -> Result<Option<Candidate>> {
     let req = LlmRequest {
+        cache_prefix,
         system: "",
         user: prompt,
         prompt_version: PROMPT_VERSION,
@@ -744,6 +760,7 @@ async fn answer_candidate(
             },
         ];
         let req = LlmRequest {
+            cache_prefix,
             system: "",
             user: &feedback,
             prompt_version: PROMPT_VERSION,
@@ -787,7 +804,7 @@ async fn answer_with_checks(
     cfg: &ExperimentConfig,
     h: &super::DbHandle,
     db_id: &str,
-    prompt: &str,
+    (prompt, cache_prefix): (&str, Option<usize>),
     p: &mut Prediction,
 ) -> Result<()> {
     let schema = required(h.sql_schema.as_ref(), "checks schema", db_id)?;
@@ -811,18 +828,21 @@ async fn answer_with_checks(
         prompt_version: PROMPT_VERSION,
         tools: cfg.strategy == Strategy::Agent,
         verify: cfg.verify,
+        cache_prefix,
     };
     let o = ekos_sqlgen::agent::run(rt.llm, prompt, &tb, &agent_cfg).await?;
     for c in &o.calls {
         p.calls += 1;
         p.model = c.model.clone();
-        p.input_tokens += c.input_tokens;
+        p.input_tokens += c.input_tokens + c.cache_read_tokens + c.cache_write_tokens;
         p.output_tokens += c.output_tokens;
         if c.cached {
             p.cached_calls += 1;
         } else {
             p.billed_input_tokens += c.input_tokens;
             p.billed_output_tokens += c.output_tokens;
+            p.billed_cache_read_tokens += c.cache_read_tokens;
+            p.billed_cache_write_tokens += c.cache_write_tokens;
         }
     }
     p.turns = o.turns;
@@ -1053,15 +1073,17 @@ impl BenchAdapter for BirdAdapter {
                 profile,
                 cfg.profile_version >= 2,
             )?;
+            let engine = h.db.dialect().engine_name();
+            let schema_len = schema_text.len();
             schema_text.push_str(&values_text);
-            let prompt =
-                fill_prompt_with(template, h.db.dialect().engine_name(), &schema_text, &block);
+            let prompt = fill_prompt_with(template, engine, &schema_text, &block);
+            let prefix = cache_prefix(template, engine, &schema_text[..schema_len], &prompt);
             if cfg.strategy == Strategy::Agent {
                 let protocol = ekos_sqlgen::agent::protocol(cfg.max_turns, cfg.verify);
                 p.prompt_hash = suite::sha256_hex(format!("{template}{protocol}").as_bytes());
             }
             let started = Instant::now();
-            answer_with_checks(rt, cfg, h, &s.db_id, &prompt, &mut p).await?;
+            answer_with_checks(rt, cfg, h, &s.db_id, (&prompt, prefix), &mut p).await?;
             p.latency_ms = started.elapsed().as_millis() as u64;
             return Ok(p);
         }
@@ -1077,10 +1099,12 @@ impl BenchAdapter for BirdAdapter {
                 profile,
                 cfg.profile_version >= 2,
             )?;
+            let engine = h.db.dialect().engine_name();
+            let schema_len = schema_text.len();
             schema_text.push_str(&values_text);
-            let prompt =
-                fill_prompt_with(template, h.db.dialect().engine_name(), &schema_text, &block);
-            if let Some(c) = answer_candidate(rt, cfg, h, &prompt, &mut p).await? {
+            let prompt = fill_prompt_with(template, engine, &schema_text, &block);
+            let prefix = cache_prefix(template, engine, &schema_text[..schema_len], &prompt);
+            if let Some(c) = answer_candidate(rt, cfg, h, &prompt, prefix, &mut p).await? {
                 candidates.push(c);
             }
         }
@@ -1377,6 +1401,33 @@ mod tests {
         assert!(p.contains("Question:\ncount rows\nHow many {schema}?\n"));
         let off = question_block(&s, false);
         assert_eq!(off, "How many {schema}?");
+    }
+
+    #[test]
+    fn rfc0273_the_cache_prefix_ends_with_the_schema_before_the_question() {
+        let schema = "CREATE TABLE t (a);\n";
+        let values = "-- Values in the database that the question mentions:\n";
+        let prompt = fill_prompt_with(
+            EKOS_V1_TEMPLATE,
+            "PostgreSQL",
+            &format!("{schema}{values}"),
+            "How many?",
+        );
+        let n = cache_prefix(EKOS_V1_TEMPLATE, "PostgreSQL", schema, &prompt).unwrap();
+        assert!(prompt[..n].ends_with(schema));
+        assert!(prompt[..n].contains("Database Engine:\nPostgreSQL\n"));
+        assert!(
+            prompt[n..].starts_with(values),
+            "the question's values are not shared"
+        );
+        // Two questions on one database share the prefix byte for byte.
+        let other = fill_prompt_with(EKOS_V1_TEMPLATE, "PostgreSQL", schema, "Which one?");
+        assert_eq!(
+            cache_prefix(EKOS_V1_TEMPLATE, "PostgreSQL", schema, &other),
+            Some(n)
+        );
+        assert_eq!(prompt[..n], other[..n]);
+        assert_eq!(cache_prefix("no placeholder", "x", schema, &prompt), None);
     }
 
     #[test]

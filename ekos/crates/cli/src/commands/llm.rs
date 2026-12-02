@@ -236,6 +236,7 @@ pub async fn probe(
         let res = match r.provider_for_models(task, Some(std::slice::from_ref(m))) {
             Ok(p) => p
                 .complete(&LlmRequest {
+                    cache_prefix: None,
                     system: "Reply with the single word OK.",
                     user: "OK?",
                     prompt_version: "llm-probe-v1",

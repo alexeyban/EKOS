@@ -677,6 +677,7 @@ async fn enrich_findings_memo(
          Never invent a finding that isn't in the list you were shown, and never invent numbers \
          not present in it.";
     let req = ekos_recovery::LlmRequest {
+        cache_prefix: None,
         system: system_prompt,
         user: &user_message,
         prompt_version: "solution-architect-findings-v1",

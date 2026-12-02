@@ -357,6 +357,7 @@ async fn call_and_apply(
     store: &dyn KnowledgeStore,
 ) -> Result<(), String> {
     let req = LlmRequest {
+        cache_prefix: None,
         system: SYSTEM_PROMPT,
         user: user_message,
         prompt_version: PROMPT_VERSION,
@@ -732,6 +733,7 @@ pub async fn describe_project(
     let system_prompt = "You are summarizing a real, already-compiled software workspace for an architecture knowledge base. You will be shown the real workspace's own name, a real README excerpt (if any), the largest real compiled subsystems, and real compiled technology dependencies — all real facts about that one specific workspace, not about the tool producing this summary.\n\nRespond with a single JSON object, no markdown fences, matching exactly:\n{\"purpose\": \"1-2 sentences on what this real project (named in workspace_name) is for, grounded only in what you were shown, or null if you cannot tell\", \"architecture_style\": \"a short real architectural style label (e.g. \\\"modular monolith\\\", \\\"microservices\\\", \\\"layered\\\", \\\"event-driven\\\"), grounded only in what you were shown, or null if you cannot tell\"}\n\nNever invent facts not present in what you were shown. Describe the real project named in workspace_name only — never describe EKOS, a knowledge ledger, an architecture knowledge base, or any analysis/compiler tool; that is not the project being analyzed.";
 
     let req = LlmRequest {
+        cache_prefix: None,
         system: system_prompt,
         user: &user_message,
         prompt_version: PROMPT_VERSION,

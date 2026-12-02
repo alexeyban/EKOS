@@ -195,6 +195,7 @@ mod tests {
     #[test]
     fn namespace_only_changes_the_key_when_present() {
         let req = LlmRequest {
+            cache_prefix: None,
             system: "s",
             user: "u",
             prompt_version: "v1",
@@ -263,6 +264,7 @@ mod tests {
         let calls = Arc::new(AtomicU32::new(0));
         let provider = CachedLlmProvider::new(Capped(calls.clone()), dir.path());
         let req = |max_tokens| LlmRequest {
+            cache_prefix: None,
             system: "s",
             user: "u",
             prompt_version: "v1",
@@ -294,6 +296,7 @@ mod tests {
         );
 
         let req = LlmRequest {
+            cache_prefix: None,
             system: "you are helpful",
             user: "analyse this",
             prompt_version: "test-v1",
@@ -325,6 +328,7 @@ mod tests {
         );
 
         let req_v1 = LlmRequest {
+            cache_prefix: None,
             system: "s",
             user: "u",
             prompt_version: "v1",
@@ -332,6 +336,7 @@ mod tests {
             history: &[],
         };
         let req_v2 = LlmRequest {
+            cache_prefix: None,
             system: "s",
             user: "u",
             prompt_version: "v2",
@@ -365,6 +370,7 @@ mod tests {
         );
 
         let no_history = LlmRequest {
+            cache_prefix: None,
             system: "s",
             user: "u",
             prompt_version: "v1",
@@ -372,6 +378,7 @@ mod tests {
             history: &[],
         };
         let with_history = LlmRequest {
+            cache_prefix: None,
             system: "s",
             user: "u",
             prompt_version: "v1",
@@ -409,6 +416,7 @@ mod tests {
             content: "an earlier turn",
         }];
         let req = LlmRequest {
+            cache_prefix: None,
             system: "s",
             user: "u",
             prompt_version: "v1",

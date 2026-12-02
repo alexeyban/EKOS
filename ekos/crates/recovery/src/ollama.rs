@@ -332,6 +332,7 @@ mod tests {
         ];
         let provider = OllamaProvider::new("m", "http://x");
         let req = LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "second question",
             prompt_version: "v1",
@@ -391,6 +392,7 @@ mod tests {
     fn request_always_sets_temperature_zero() {
         let provider = OllamaProvider::new("m", "http://x");
         let req = LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "user",
             prompt_version: "v1",

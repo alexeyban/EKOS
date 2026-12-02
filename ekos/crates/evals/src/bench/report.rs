@@ -56,6 +56,12 @@ pub struct Metrics {
     pub billed_input_tokens: u64,
     #[serde(default)]
     pub billed_output_tokens: u64,
+    /// RFC 0273: input tokens the host read from / wrote to its prompt cache, in billed calls.
+    /// `input_tokens` counts them too; `billed_input_tokens` does not.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub cache_read_tokens: u64,
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub cache_write_tokens: u64,
     /// RFC 0242: model replies per question (`loop` / `agent` cells), in total.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub turns: usize,
@@ -109,7 +115,33 @@ fn mean(xs: impl Iterator<Item = f64>) -> Option<f64> {
 }
 
 /// The run-level numbers of `results`.
-pub fn metrics(results: &[QuestionResult], price: Option<(f64, f64)>) -> Metrics {
+/// US dollars per million tokens: full-price input, output, and (RFC 0273) the host's prompt-cache
+/// reads and writes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Price {
+    pub input: f64,
+    pub output: f64,
+    pub cache_read: f64,
+    pub cache_write: f64,
+}
+
+/// `(input, output)`: cached tokens, if any, at the input price.
+impl From<(f64, f64)> for Price {
+    fn from((input, output): (f64, f64)) -> Price {
+        Price {
+            input,
+            output,
+            cache_read: input,
+            cache_write: input,
+        }
+    }
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
+}
+
+pub fn metrics(results: &[QuestionResult], price: Option<Price>) -> Metrics {
     let pct = |xs: Vec<f64>| {
         let i = stats::bootstrap_mean(&xs);
         Interval {
@@ -165,9 +197,24 @@ pub fn metrics(results: &[QuestionResult], price: Option<(f64, f64)>) -> Metrics
         .iter()
         .map(|r| r.prediction.billed_output_tokens)
         .sum();
-    // Cost is what reached the provider; a cache-served call is free.
+    let cache_read_tokens: u64 = results
+        .iter()
+        .map(|r| r.prediction.billed_cache_read_tokens)
+        .sum();
+    let cache_write_tokens: u64 = results
+        .iter()
+        .map(|r| r.prediction.billed_cache_write_tokens)
+        .sum();
+    // Cost is what reached the provider; a call the LLM cache answered is free, and tokens the
+    // host read from or wrote to its prompt cache are billed at their own price (RFC 0273).
     let cost_usd = price
-        .map(|(i, o)| (billed_input_tokens as f64 * i + billed_output_tokens as f64 * o) / 1e6)
+        .map(|p| {
+            (billed_input_tokens as f64 * p.input
+                + billed_output_tokens as f64 * p.output
+                + cache_read_tokens as f64 * p.cache_read
+                + cache_write_tokens as f64 * p.cache_write)
+                / 1e6
+        })
         .unwrap_or(0.0);
     let mut categories: BTreeMap<String, usize> = BTreeMap::new();
     for r in results {
@@ -206,6 +253,8 @@ pub fn metrics(results: &[QuestionResult], price: Option<(f64, f64)>) -> Metrics
         cached_calls: results.iter().map(|r| r.prediction.cached_calls).sum(),
         billed_input_tokens,
         billed_output_tokens,
+        cache_read_tokens,
+        cache_write_tokens,
         turns: results.iter().map(|r| r.prediction.turns).sum(),
         open_findings: finding_counts(
             results
@@ -260,7 +309,7 @@ pub struct RunMeta<'a> {
     pub ledger_fingerprints: BTreeMap<String, String>,
     pub started_at: String,
     pub finished_at: String,
-    pub price: Option<(f64, f64)>,
+    pub price: Option<Price>,
     /// Reports already saved for this suite.
     pub earlier: &'a [(PathBuf, BenchReport)],
 }
@@ -438,6 +487,12 @@ impl BenchReport {
             "Calls {} ({} from the LLM cache) · billed tokens {} in / {} out\n",
             m.calls, m.cached_calls, m.billed_input_tokens, m.billed_output_tokens
         ));
+        if m.cache_read_tokens + m.cache_write_tokens > 0 {
+            out.push_str(&format!(
+                "Prompt cache: {} input tokens read, {} written\n",
+                m.cache_read_tokens, m.cache_write_tokens
+            ));
+        }
         out.push_str(&format!(
             "Tokens {} in / {} out · cost {} · latency mean {:.0} ms, P95 {} ms\n",
             m.input_tokens,

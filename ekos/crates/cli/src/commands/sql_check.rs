@@ -643,6 +643,7 @@ pub async fn generate(config: &EkosConfig, cwd: &Path, o: GenerateOpts<'_>) -> R
         prompt_version: "ekos-sql-generate-v1",
         tools: true,
         verify: true,
+        cache_prefix: None,
     };
     let job = Job {
         schema: &schema,
@@ -850,6 +851,7 @@ fn generate_core(
         prompt_version: "ekos-sql-generate-v1",
         tools: true,
         verify: true,
+        cache_prefix: None,
     };
     let job = Job {
         schema: &schema,

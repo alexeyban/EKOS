@@ -201,6 +201,7 @@ impl CompilerPass for SqlAnalyzerPass {
             .unwrap_or_else(|| enrichment_token_budget(table_count, graph.relationships.len()));
 
         let req = LlmRequest {
+            cache_prefix: None,
             system: SYSTEM_PROMPT,
             user: &self.sql,
             prompt_version: PROMPT_VERSION,

@@ -26,6 +26,10 @@ checks = ["E000", "P001", "P002", "P003", "P004", "P005", "L001", "L003", "L004"
 provider = "anthropic"
 model = "claude-sonnet-5-5"
 api-key-env = "ANTHROPIC_API_KEY"
+# EKOS RFC 0273 (1.8.3): the schema part of the prompt is cached by Anthropic's API and shared
+# by every question on the same database; later turns of a question reuse the conversation. The
+# model reads the same text, and cached input is billed at the cache price below.
+prompt-cache = true
 # The person approved $30 for this run (2026-12-02); the run stops by itself at the cap.
 budget-usd = 30.0
 

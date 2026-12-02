@@ -127,7 +127,7 @@ async fn run_config(
     let rt = RunCtx {
         llm,
         dbs: &dbs,
-        price: Some((1.0, 2.0)),
+        price: Some((1.0, 2.0).into()),
     };
     let planned = adapter.scenarios(split).unwrap();
     let hold = adapter.scenarios(Split::Hold).unwrap();
@@ -147,7 +147,7 @@ async fn run_config(
                 .collect(),
             started_at: "2026-11-03T10:00:00Z".into(),
             finished_at: "2026-11-03T10:00:01Z".into(),
-            price: Some((1.0, 2.0)),
+            price: Some((1.0, 2.0).into()),
             earlier,
         },
         outcome,

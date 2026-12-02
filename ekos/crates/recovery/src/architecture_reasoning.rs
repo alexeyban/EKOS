@@ -306,6 +306,7 @@ impl CompilerPass for ArchitectureReasoningPass {
         for chunk in crates.chunks(MAX_CRATES_PER_CALL) {
             let user_message = build_prompt(chunk);
             let req = LlmRequest {
+                cache_prefix: None,
                 system: SYSTEM_PROMPT,
                 user: &user_message,
                 prompt_version: PROMPT_VERSION,

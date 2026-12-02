@@ -1264,6 +1264,18 @@ server, and a user holding any privilege beyond `SELECT` is refused.
 
 All three Mini-Dev editions — SQLite (`bird-mini-dev`), PostgreSQL and MySQL — now run.
 
+**Prompt caching (RFC 0273).** Input tokens are most of a text-to-SQL bill: every call carries the
+whole schema. With `prompt-cache = true` in a cell's (or `ekos.toml`'s) `[llm]` table, the
+Anthropic provider caches two things:
+
+- the part of the prompt up to the end of the schema, shared by every question on the same
+  database;
+- the conversation, reused by the next turn of a question.
+
+The model reads exactly the same text. The report counts cached input and prices it with
+`[llm.prices]` `cache-read` / `cache-write`, and prints "Prompt cache: N input tokens read,
+M written".
+
 ### Checking and writing SQL for a database (RFC 0242 / 0243)
 
 `ekos sql check q.sql` lints a query against the ledger's tables, columns, keys and foreign keys,

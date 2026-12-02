@@ -89,13 +89,24 @@ impl AnthropicProvider {
             model: &self.model,
             max_tokens: req.max_tokens,
             temperature: (!no_temp).then_some(0.0),
-            system: if self.prompt_cache {
+            // An empty text block is refused, so an empty system prompt is never a cache block.
+            system: if self.prompt_cache && !req.system.is_empty() {
                 serde_json::json!([{"type": "text", "text": req.system,
                                     "cache_control": {"type": "ephemeral"}}])
             } else {
                 serde_json::Value::String(req.system.to_string())
             },
-            messages: build_messages(req),
+            messages: if self.prompt_cache {
+                build_cached_messages(req)
+            } else {
+                build_messages(req)
+                    .into_iter()
+                    .map(|m| ApiMessage {
+                        role: m.role,
+                        content: serde_json::Value::String(m.content.to_string()),
+                    })
+                    .collect()
+            },
             stream,
         }
     }
@@ -159,6 +170,13 @@ struct ApiRequest<'a> {
 #[derive(Serialize)]
 struct ApiMessage<'a> {
     role: &'a str,
+    /// A string, or text blocks some of which are cache breakpoints (RFC 0273).
+    content: serde_json::Value,
+}
+
+/// One message as the history gives it.
+struct PlainMessage<'a> {
+    role: &'a str,
     content: &'a str,
 }
 
@@ -166,20 +184,71 @@ struct ApiMessage<'a> {
 /// current turn's `user` message, in order — the Messages API takes prior
 /// turns as ordinary `user`/`assistant` messages in the same array, with
 /// `system` staying the one top-level field it already was.
-fn build_messages<'a>(req: &LlmRequest<'a>) -> Vec<ApiMessage<'a>> {
-    let mut messages: Vec<ApiMessage<'a>> = req
+fn build_messages<'a>(req: &LlmRequest<'a>) -> Vec<PlainMessage<'a>> {
+    let mut messages: Vec<PlainMessage<'a>> = req
         .history
         .iter()
-        .map(|m| ApiMessage {
+        .map(|m| PlainMessage {
             role: m.role,
             content: m.content,
         })
         .collect();
-    messages.push(ApiMessage {
+    messages.push(PlainMessage {
         role: "user",
         content: req.user,
     });
     messages
+}
+
+fn text_block(text: &str, breakpoint: bool) -> serde_json::Value {
+    if breakpoint {
+        serde_json::json!({"type": "text", "text": text, "cache_control": {"type": "ephemeral"}})
+    } else {
+        serde_json::json!({"type": "text", "text": text})
+    }
+}
+
+/// RFC 0273: the messages with at most two cache breakpoints, the text unchanged.
+///
+/// - The end of `cache_prefix` in the first user turn: the part every request about the same
+///   database repeats (a benchmark prompt up to the end of its schema), so the next question
+///   reads it from the cache.
+/// - The end of the last message: the whole conversation so far, so the next turn of the same
+///   question reads it from the cache.
+///
+/// A prefix that is empty, the whole message, or not on a character boundary is ignored. With
+/// the system block that is at most three of the four breakpoints the API allows. A prefix
+/// shorter than the model's minimum cacheable length is simply not cached by the host.
+fn build_cached_messages<'a>(req: &LlmRequest<'a>) -> Vec<ApiMessage<'a>> {
+    let plain = build_messages(req);
+    let last = plain.len().saturating_sub(1);
+    plain
+        .into_iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let split = req
+                .cache_prefix
+                .filter(|_| i == 0 && m.role == "user")
+                .filter(|&p| p > 0 && p < m.content.len() && m.content.is_char_boundary(p));
+            let blocks = match split {
+                Some(p) => vec![
+                    text_block(&m.content[..p], true),
+                    text_block(&m.content[p..], i == last),
+                ],
+                None if m.content.is_empty() => {
+                    return ApiMessage {
+                        role: m.role,
+                        content: serde_json::Value::String(String::new()),
+                    };
+                }
+                None => vec![text_block(m.content, i == last)],
+            };
+            ApiMessage {
+                role: m.role,
+                content: serde_json::Value::Array(blocks),
+            }
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -348,6 +417,7 @@ mod tests {
 
     fn req() -> LlmRequest<'static> {
         LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "usr",
             prompt_version: "v1",
@@ -422,6 +492,7 @@ mod tests {
     #[test]
     fn build_messages_with_no_history_is_just_the_current_user_turn() {
         let req = LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "current question",
             prompt_version: "v1",
@@ -448,6 +519,7 @@ mod tests {
             },
         ];
         let req = LlmRequest {
+            cache_prefix: None,
             system: "sys",
             user: "second question",
             prompt_version: "v1",
@@ -462,6 +534,112 @@ mod tests {
         assert_eq!(messages[1].content, "first answer");
         assert_eq!(messages[2].role, "user");
         assert_eq!(messages[2].content, "second question");
+    }
+
+    // ── RFC 0273: cache breakpoints in the messages ─────────────────────
+
+    /// The texts of a body's messages joined back, block by block.
+    fn joined(v: &serde_json::Value) -> Vec<String> {
+        v["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| match &m["content"] {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Array(blocks) => blocks
+                    .iter()
+                    .map(|b| b["text"].as_str().unwrap().to_string())
+                    .collect(),
+                other => panic!("{other}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rfc0273_without_prompt_cache_the_body_is_unchanged() {
+        let r = LlmRequest {
+            cache_prefix: Some(4),
+            ..req()
+        };
+        let v = serde_json::to_value(AnthropicProvider::new("m", "k").body(&r, false)).unwrap();
+        assert_eq!(v["messages"][0]["content"], "usr");
+        assert_eq!(v["system"], "sys");
+    }
+
+    #[test]
+    fn rfc0273_the_schema_prefix_and_the_conversation_end_are_breakpoints() {
+        use crate::llm::Message;
+        let first = "SCHEMA PART|question one";
+        let history = [
+            Message {
+                role: "user",
+                content: first,
+            },
+            Message {
+                role: "assistant",
+                content: "SELECT 1",
+            },
+        ];
+        let r = LlmRequest {
+            cache_prefix: Some("SCHEMA PART|".len()),
+            system: "",
+            user: "verify it",
+            prompt_version: "v1",
+            max_tokens: 10,
+            history: &history,
+        };
+        let p = AnthropicProvider::new("m", "k").with_prompt_cache(true);
+        let v = serde_json::to_value(p.body(&r, false)).unwrap();
+        // An empty system prompt is not sent as a (refused) empty cache block.
+        assert_eq!(v["system"], "");
+        let m = &v["messages"];
+        assert_eq!(m[0]["content"][0]["text"], "SCHEMA PART|");
+        assert_eq!(m[0]["content"][0]["cache_control"]["type"], "ephemeral");
+        assert!(m[0]["content"][1].get("cache_control").is_none());
+        assert!(m[1]["content"][0].get("cache_control").is_none());
+        assert_eq!(m[2]["content"][0]["cache_control"]["type"], "ephemeral");
+        // The model reads exactly the same text.
+        assert_eq!(joined(&v), vec![first, "SELECT 1", "verify it"]);
+        let breakpoints = v.to_string().matches("cache_control").count();
+        assert!(breakpoints <= 4, "{breakpoints}");
+    }
+
+    #[test]
+    fn rfc0273_a_first_turn_prefix_and_its_end_in_one_message() {
+        let r = LlmRequest {
+            cache_prefix: Some(2),
+            system: "",
+            user: "abcd",
+            prompt_version: "v1",
+            max_tokens: 10,
+            history: &[],
+        };
+        let p = AnthropicProvider::new("m", "k").with_prompt_cache(true);
+        let v = serde_json::to_value(p.body(&r, false)).unwrap();
+        let blocks = &v["messages"][0]["content"];
+        assert_eq!(blocks[0]["text"], "ab");
+        assert_eq!(blocks[1]["text"], "cd");
+        assert_eq!(blocks[0]["cache_control"]["type"], "ephemeral");
+        assert_eq!(blocks[1]["cache_control"]["type"], "ephemeral");
+    }
+
+    #[test]
+    fn rfc0273_a_prefix_that_does_not_fit_is_ignored() {
+        let p = AnthropicProvider::new("m", "k").with_prompt_cache(true);
+        for bad in [Some(0), Some(4), Some(99), Some(1)] {
+            let r = LlmRequest {
+                cache_prefix: bad,
+                system: "",
+                user: "é12",
+                prompt_version: "v1",
+                max_tokens: 10,
+                history: &[],
+            };
+            let v = serde_json::to_value(p.body(&r, false)).unwrap();
+            let blocks = v["messages"][0]["content"].as_array().unwrap();
+            assert_eq!(blocks.len(), 1, "{bad:?}");
+            assert_eq!(blocks[0]["text"], "é12");
+        }
     }
 
     // ── RFC 0098: streaming SSE line parsing ────────────────────────────

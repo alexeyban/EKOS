@@ -388,6 +388,7 @@ mod tests {
 
     fn req(max_tokens: u32) -> LlmRequest<'static> {
         LlmRequest {
+            cache_prefix: None,
             system: "s",
             user: "u",
             prompt_version: "test-v1",

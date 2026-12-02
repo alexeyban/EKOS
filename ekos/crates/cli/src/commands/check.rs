@@ -455,6 +455,7 @@ pub async fn explain(
             let user = xref_triage::prompt(d, &context);
             match llm
                 .complete(&ekos_recovery::LlmRequest {
+                    cache_prefix: None,
                     system: xref_triage::SYSTEM,
                     user: &user,
                     prompt_version: xref_triage::PROMPT_VERSION,

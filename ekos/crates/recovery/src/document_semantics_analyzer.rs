@@ -303,6 +303,7 @@ impl CompilerPass for DocumentSemanticsAnalyzerPass {
             }
 
             let req = LlmRequest {
+                cache_prefix: None,
                 system: SYSTEM_PROMPT,
                 user: &section.excerpt,
                 prompt_version: PROMPT_VERSION,
