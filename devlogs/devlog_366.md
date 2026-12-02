@@ -1,7 +1,7 @@
 # Devlog 366 — BIRD on PostgreSQL (RFC 0271)
 
 **Date:** 2026-12-02
-**PRs:** none (pushed to `main`); ekos-text2sql-bird pushed to `main`
+**PRs:** none (pushed to `main`; tag `v1.8.1`); ekos-text2sql-bird pushed to `main`
 **Branch:** main
 
 ---
@@ -109,6 +109,18 @@ The PostgreSQL session:
 
 ---
 
+## The release: v1.8.1
+
+The tag `v1.8.1` is on 0909030b, pushed after CI, the audit and SonarCloud were green on it.
+
+| | Outcome |
+|---|---|
+| `release.yml` | Published 17 assets on the first run. The Linux musl binary was downloaded, checked against `SHA256SUMS` and run: `ekos 1.8.1`, and `prepare` of all 11 Mini-Dev databases from scratch against the loaded server |
+| `wheels.yml` | **`ekos` 1.8.1 is on PyPI.** "Publish ekos-bin to PyPI" failed with `400 Non-user identities cannot create new projects`: `ekos-bin` has never existed on PyPI, and trusted publishing cannot create a project. Its owner has to register it (a pending publisher) first |
+| ekos-text2sql-bird | `docker-compose.pg.yml` builds `ekos-bird-pg` with EKOS 1.8.1 (SHA-256 pinned). The default image stays on 1.3.0, the submission's release. `PREPARE_ONLY=1 docker compose -f docker-compose.pg.yml run --rm bird minidev-pg all` loaded the dump into the compose server and prepared all 11 databases |
+
+---
+
 ## Knowledge Captured
 
 - **PostgreSQL `ORDER BY 1 COLLATE "C"` collates the literal `1`**, not the first column
@@ -126,6 +138,9 @@ The PostgreSQL session:
   not the dev set's mix. Do not compare the result with the dev figures.
 - **EKOS's built-in price table is OpenCode Zen's.** Anthropic's own price for Sonnet 5.5 differs
   on cache reads ($0.10 against $0.20), so a direct-API cell states `[llm.prices]`.
+- The first push failed the audit: `tests/integration/Cargo.lock` lacked the new `postgres`
+  dependency. A new dependency of a workspace crate needs `cargo update --workspace` in
+  `tests/integration` and `benchmark` as well; `scripts/audit.sh` catches it locally.
 - The dump restores in about 21 s on this machine; the loader with `ANALYZE` takes 31 s.
 
 ---
