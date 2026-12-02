@@ -7394,5 +7394,5 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] Suite `dialect = "mysql"` + `[mysql] url-env` (`ServerSpec`); `evals/bench/bird-mini-dev-mysql`
 - [x] Live suite `crates/evals/tests/bird_mysql_live.rs` (`EKOS_BIRD_MYSQL_ADMIN_URL`)
 - [x] ekos-text2sql-bird: `fetch-minidev.sh <edition>`, `mysql/`, `sqlite/minidev.sh`, `MYSQL_URL`
-- [ ] A release with RFC 0272, pinned in `docker-compose.mysql.yml`
+- [x] v1.8.2 (2026-12-02): RFC 0272 released; pinned in the BIRD package's Mini-Dev images
 

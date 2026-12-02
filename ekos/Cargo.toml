@@ -83,7 +83,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.8.1"
+version = "1.8.2"
 edition = "2024"
 authors = ["alexeyban"]
 license = "MIT"

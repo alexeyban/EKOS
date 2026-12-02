@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.8.2 — 2026-12-02
+
 - `ekos eval bench` runs BIRD on MySQL (RFC 0272):
   - a suite with `dialect = "mysql"` and `[mysql] url-env`; each BIRD database is a database of a
     MySQL 8 server, read by a user with SELECT only;
