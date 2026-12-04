@@ -1,0 +1,5 @@
+# RFC 0274: what BIRD-CRITIC's PostgreSQL evaluator and the flash test cases import beyond the
+# standard library, at BIRD's pinned versions (evaluation/env/requirements.txt @ 2dd89b62).
+# psycopg2-binary is BIRD's psycopg2 2.9.9 with libpq bundled, so it installs as a wheel.
+psycopg2-binary==2.9.9
+tqdm==4.67.0

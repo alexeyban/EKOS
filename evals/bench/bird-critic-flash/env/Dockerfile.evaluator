@@ -1,10 +1,12 @@
-# RFC 0274 — BIRD-CRITIC's evaluator environment, as its evaluation/env/Dockerfile.so_eval
-# (python:3.10, its requirements.txt, the PostgreSQL client for dropdb/createdb), without the
-# SQL Server and MySQL tooling a PostgreSQL run does not use. The evaluator's code is mounted from
-# the pinned checkout at run time, not built in.
+# RFC 0274 — BIRD-CRITIC's PostgreSQL evaluator environment: python:3.10 as BIRD's
+# evaluation/env/Dockerfile.so_eval, with only what its PostgreSQL path and the test cases import
+# (requirements.in, hash-locked in requirements.lock, wheels only) and the PostgreSQL client for
+# dropdb/createdb. The evaluator's code is mounted from the pinned checkout at run time.
 FROM python:3.10
-COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir -r /tmp/requirements.txt
-RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client \
-    && rm -rf /var/lib/apt/lists/*
+COPY requirements.lock /tmp/requirements.lock
+RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r /tmp/requirements.lock \
+    && apt-get update && apt-get install -y --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home --uid 1000 evaluator
+USER evaluator
 WORKDIR /app

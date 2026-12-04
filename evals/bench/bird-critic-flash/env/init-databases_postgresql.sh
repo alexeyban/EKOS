@@ -1,4 +1,6 @@
 #!/bin/bash
+# Vendored from bird-bench/BIRD-CRITIC-1 @ 2dd89b62 (MIT), evaluation/env/init-databases_postgresql.sh;
+# the only change: error messages go to stderr.
 set -e
 
 # Wait for PostgreSQL to be ready
@@ -84,11 +86,11 @@ import_db_files() {
         if [[ -f "${schema_file}" && -f "${inputs_file}" ]]; then
             echo "Importing global_atlas schema file to ${db_template}..."
             psql -U root -d "${db_template}" -f "${schema_file}" 2>>/tmp/error.log \
-                || echo "Error importing schema file for ${db_template}. Check /tmp/error.log for details."
+                || echo "Error importing schema file for ${db_template}. Check /tmp/error.log for details." >&2
             
             echo "Importing global_atlas data file to ${db_template}..."
             psql -U root -d "${db_template}" -f "${inputs_file}" 2>>/tmp/error.log \
-                || echo "Error importing data file for ${db_template}. Check /tmp/error.log for details."
+                || echo "Error importing data file for ${db_template}. Check /tmp/error.log for details." >&2
         else
             # If the special files don't exist, fall back to importing individual table files
             echo "Special global_atlas files not found, falling back to individual table imports."
@@ -111,7 +113,7 @@ import_table_files() {
         if [[ -f "$sql_file" ]]; then
             echo "Importing ${sql_file} into database ${db_template}"
             if ! psql -U root -d "${db_template}" -f "${sql_file}" 2>>/tmp/error.log; then
-                echo "Error importing ${sql_file} into database ${db_template}. Check /tmp/error.log for details."
+                echo "Error importing ${sql_file} into database ${db_template}. Check /tmp/error.log for details." >&2
             fi
         else
             echo "Warning: SQL file ${sql_file} not found for table ${table}"

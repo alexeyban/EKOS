@@ -19,6 +19,7 @@ use ekos_evals::bench::suite;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use tokio::io::AsyncWriteExt;
 
 pub const DEFAULT_SUITE: &str = "bird-critic-flash";
 
@@ -207,7 +208,7 @@ pub async fn run(base: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<()>
     suite::verify(&s.schemas, &dirs.data.join(&s.schemas.file))?;
     let mut tasks = critic::load_tasks(&dirs.data.join(&s.tasks.file))?;
     let schemas = critic::parse_schemas(
-        &std::fs::read_to_string(dirs.data.join(&s.schemas.file))?,
+        &tokio::fs::read_to_string(dirs.data.join(&s.schemas.file)).await?,
         &cfg.schema_field,
     )?;
     if !opts.ids.is_empty() {
@@ -232,7 +233,7 @@ pub async fn run(base: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<()>
     let mut run_config = base.clone();
     run_config.llm = llm_config;
     let llm_dir = dirs.data.join("llm").join("artifacts");
-    std::fs::create_dir_all(&llm_dir)?;
+    tokio::fs::create_dir_all(&llm_dir).await?;
     if let Some(cap) = &s.spend {
         // Every run of the suite logs to the same usage file (beside the artifact directory).
         let spent: f64 =
@@ -291,26 +292,24 @@ pub async fn run(base: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<()>
             chrono::Utc::now().format("%Y%m%dT%H%M%S")
         )),
     };
-    std::fs::create_dir_all(&run_dir)?;
+    tokio::fs::create_dir_all(&run_dir).await?;
     let trace_path = run_dir.join("trace.jsonl");
     let done = read_trace(&trace_path, &cfg)?;
-    let mut trace = std::fs::OpenOptions::new()
+    let mut trace = tokio::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&trace_path)?;
+        .open(&trace_path)
+        .await?;
     if done.is_empty() {
-        writeln!(
-            trace,
-            "{}",
-            serde_json::to_string(&TraceHeader {
-                trace_version: 1,
-                suite: s.name.clone(),
-                cell: cfg.name.clone(),
-                cell_hash: cfg.hash(),
-                model: model.clone(),
-                price: price.map(|p| [p.input, p.output, p.cache_read, p.cache_write]),
-            })?
-        )?;
+        let header = serde_json::to_string(&TraceHeader {
+            trace_version: 1,
+            suite: s.name.clone(),
+            cell: cfg.name.clone(),
+            cell_hash: cfg.hash(),
+            model: model.clone(),
+            price: price.map(|p| [p.input, p.output, p.cache_read, p.cache_write]),
+        })?;
+        trace.write_all(format!("{header}\n").as_bytes()).await?;
     } else {
         eprintln!(
             "Resuming {}: {} tasks already done.",
@@ -368,8 +367,9 @@ pub async fn run(base: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<()>
                 .map(|e| format!(", ERROR {e}"))
                 .unwrap_or_default(),
         );
-        writeln!(trace, "{}", serde_json::to_string(&o)?)?;
-        trace.flush()?;
+        let line = serde_json::to_string(&o)?;
+        trace.write_all(format!("{line}\n").as_bytes()).await?;
+        trace.flush().await?;
         if let Some(e) = &o.error
             && e.contains("budget")
         {
