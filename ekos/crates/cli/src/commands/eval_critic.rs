@@ -530,3 +530,287 @@ pub fn report(opts: ReportOpts<'_>) -> Result<()> {
     println!("Report: {}", opts.run.join("report.json").display());
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ekos_evals::bench::critic::{CriticConfig, TaskOutcome};
+    use ekos_sqlgen::agent::CallStat;
+
+    const TASKS: &str = "{\"instance_id\": 0, \"db_id\": \"financial\", \"query\": \"q0\", \"issue_sql\": [\"SELECT 1\"], \"category\": \"Query\", \"efficiency\": false}\n{\"instance_id\": 1, \"db_id\": \"card_games\", \"query\": \"q1\", \"issue_sql\": [\"SELECT 2\"], \"category\": \"Management\", \"efficiency\": false}\n";
+    const SCHEMAS: &str = "{\"instance_id\": 0, \"preprocess_schema\": \"S0\"}\n{\"instance_id\": 1, \"preprocess_schema\": \"S1\"}\n";
+
+    fn zip_bytes() -> Vec<u8> {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        {
+            let mut z = zip::ZipWriter::new(&mut buf);
+            let o = zip::write::SimpleFileOptions::default();
+            z.add_directory("postgre_table_dumps/financial_template/", o)
+                .unwrap();
+            z.start_file("postgre_table_dumps/financial_template/loan.sql", o)
+                .unwrap();
+            z.write_all(b"-- dump").unwrap();
+            z.start_file("__MACOSX/._loan.sql", o).unwrap();
+            z.write_all(b"junk").unwrap();
+            z.finish().unwrap();
+        }
+        buf.into_inner()
+    }
+
+    /// A suite directory with the three files and their checksums.
+    fn suite_dir() -> tempfile::TempDir {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("t");
+        let data = dir.join("data");
+        std::fs::create_dir_all(dir.join("configs")).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("tasks.jsonl"), TASKS).unwrap();
+        std::fs::write(data.join("schemas.jsonl"), SCHEMAS).unwrap();
+        std::fs::write(data.join("dumps.zip"), zip_bytes()).unwrap();
+        let sha = |f: &str| suite::sha256_file(&data.join(f)).unwrap();
+        std::fs::write(
+            dir.join("suite.toml"),
+            format!(
+                "name = \"t\"\nversion = \"test\"\n[tasks]\nfile = \"tasks.jsonl\"\nsha256 = \"{}\"\n\
+                 [schemas]\nfile = \"schemas.jsonl\"\nsha256 = \"{}\"\n[dumps]\nfile = \"dumps.zip\"\n\
+                 sha256 = \"{}\"\nprefix = \"postgre_table_dumps/\"\n[sandbox]\nurl-env = \"EKOS_TEST_NO_SUCH_VAR\"\n\
+                 [spend]\ncap-usd = 1.0\n",
+                sha("tasks.jsonl"),
+                sha("schemas.jsonl"),
+                sha("dumps.zip")
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("configs").join("c.toml"),
+            "name = \"c\"\nstrategy = \"baseline\"\n[llm]\nprovider = \"anthropic\"\nmodel = \"claude-haiku-5-5\"\n",
+        )
+        .unwrap();
+        root
+    }
+
+    fn outcome(id: i64, cat: &str) -> TaskOutcome {
+        TaskOutcome {
+            instance_id: serde_json::json!(id),
+            db_id: "financial".into(),
+            category: cat.into(),
+            pred_sqls: vec![format!("SELECT {id}")],
+            turns: 1,
+            calls: vec![CallStat {
+                model: "claude-haiku-5-5".into(),
+                input_tokens: 1000,
+                output_tokens: 100,
+                ..Default::default()
+            }],
+            ..TaskOutcome::default()
+        }
+    }
+
+    fn cfg() -> CriticConfig {
+        serde_json::from_value(serde_json::json!({ "name": "c" })).unwrap()
+    }
+
+    #[tokio::test]
+    async fn prepare_checks_the_files_and_unpacks_the_dumps_without_macos_metadata() {
+        let root = suite_dir();
+        prepare(
+            Path::new("/unused"),
+            PrepareOpts {
+                suite: "t",
+                bench_dir: Some(root.path()),
+                offline: true,
+                server: false,
+            },
+        )
+        .await
+        .unwrap();
+        let dumps = root.path().join("t/data/dumps");
+        assert!(
+            dumps
+                .join("postgre_table_dumps/financial_template/loan.sql")
+                .is_file()
+        );
+        assert!(!dumps.join("__MACOSX").exists());
+        // A second prepare finds them unpacked; --server needs the URL variable.
+        let err = prepare(
+            Path::new("/unused"),
+            PrepareOpts {
+                suite: "t",
+                bench_dir: Some(root.path()),
+                offline: true,
+                server: true,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("EKOS_TEST_NO_SUCH_VAR"), "{err}");
+        // A changed file fails its checksum.
+        std::fs::write(root.path().join("t/data/tasks.jsonl"), "{}").unwrap();
+        let err = prepare(
+            Path::new("/unused"),
+            PrepareOpts {
+                suite: "t",
+                bench_dir: Some(root.path()),
+                offline: true,
+                server: false,
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("sha256"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn run_refuses_a_metered_route_without_the_flag_and_a_used_cap() {
+        let root = suite_dir();
+        let opts = |allow| RunOpts {
+            suite: "t",
+            cell: "c",
+            bench_dir: Some(root.path()),
+            limit: None,
+            ids: &[],
+            resume: None,
+            model: None,
+            allow_metered: allow,
+        };
+        let base = EkosConfig::default();
+        let err = run(&base, Path::new("/unused"), opts(false))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("--allow-metered"), "{err}");
+        let usage = root.path().join("t/data/llm");
+        std::fs::create_dir_all(&usage).unwrap();
+        std::fs::write(
+            usage.join("llm-usage.jsonl"),
+            "{\"at\":\"x\",\"task\":\"nl-sql\",\"provider\":\"anthropic\",\"model\":\"m\",\"prompt_version\":\"v\",\"ok\":true,\"input_tokens\":1,\"output_tokens\":1,\"cost_usd\":1.5,\"latency_ms\":1}\n",
+        )
+        .unwrap();
+        let err = run(&base, Path::new("/unused"), opts(true))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("spend cap"), "{err}");
+    }
+
+    #[test]
+    fn a_trace_resumes_the_same_cell_only_and_predictions_follow_task_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = cfg();
+        let header = TraceHeader {
+            trace_version: 1,
+            suite: "t".into(),
+            cell: c.name.clone(),
+            cell_hash: c.hash(),
+            model: "claude-haiku-5-5".into(),
+            price: Some([0.1, 0.5, 0.01, 0.125]),
+        };
+        let mut errored = outcome(1, "Management");
+        errored.error = Some("llm budget: spent".into());
+        let lines = [
+            serde_json::to_string(&header).unwrap(),
+            serde_json::to_string(&outcome(1, "Management")).unwrap(),
+            serde_json::to_string(&outcome(0, "Query")).unwrap(),
+            serde_json::to_string(&errored).unwrap(),
+        ];
+        let trace = dir.path().join("trace.jsonl");
+        std::fs::write(&trace, lines.join("\n")).unwrap();
+        // The later, errored line for task 1 wins, and an errored task is asked again.
+        let done = read_trace(&trace, &c).unwrap();
+        assert_eq!(done.len(), 1);
+        let mut other = c.clone();
+        other.max_turns = 99;
+        assert!(read_trace(&trace, &other).is_err());
+        assert!(
+            read_trace(&dir.path().join("none.jsonl"), &c)
+                .unwrap()
+                .is_empty()
+        );
+
+        let tasks = critic::parse_tasks(TASKS).unwrap();
+        let preds = write_predictions(
+            dir.path(),
+            &tasks,
+            &[outcome(1, "Management"), outcome(0, "Query")],
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(preds).unwrap();
+        let ids: Vec<i64> = text
+            .lines()
+            .map(|l| {
+                serde_json::from_str::<serde_json::Value>(l).unwrap()["instance_id"]
+                    .as_i64()
+                    .unwrap()
+            })
+            .collect();
+        assert_eq!(ids, vec![0, 1]);
+        assert!(text.contains("\"pred_sqls\":[\"SELECT 0\"]"));
+        assert!(!text.contains("sol_sql"));
+    }
+
+    #[test]
+    fn report_joins_the_evaluator_output_and_compares_two_runs() {
+        let c = cfg();
+        let write_run = |passed: &[i64]| {
+            let dir = tempfile::tempdir().unwrap();
+            let header = TraceHeader {
+                trace_version: 1,
+                suite: "t".into(),
+                cell: c.name.clone(),
+                cell_hash: c.hash(),
+                model: "claude-haiku-5-5".into(),
+                price: Some([0.1, 0.5, 0.01, 0.125]),
+            };
+            let mut lines = vec![serde_json::to_string(&header).unwrap()];
+            let mut status = String::new();
+            for (i, cat) in [(0, "Query"), (1, "Management"), (2, "Efficiency")] {
+                lines.push(serde_json::to_string(&outcome(i, cat)).unwrap());
+                let s = if passed.contains(&i) {
+                    "success"
+                } else {
+                    "failed"
+                };
+                status.push_str(&format!("{{\"instance_id\": {i}, \"status\": \"{s}\"}}\n"));
+            }
+            std::fs::write(dir.path().join("trace.jsonl"), lines.join("\n")).unwrap();
+            std::fs::create_dir_all(dir.path().join("eval")).unwrap();
+            std::fs::write(
+                dir.path().join("eval/scored_output_with_status.jsonl"),
+                status,
+            )
+            .unwrap();
+            dir
+        };
+        let a = write_run(&[0, 1]);
+        let b = write_run(&[1]);
+        let r = load_run(a.path(), None).unwrap();
+        assert_eq!((r.overall.passed, r.overall.total), (2, 3));
+        assert!(r.cost_usd.unwrap() > 0.0);
+        report(ReportOpts {
+            run: a.path(),
+            status: None,
+            against: Some(b.path()),
+            json: false,
+        })
+        .unwrap();
+        assert!(a.path().join("report.json").is_file());
+        report(ReportOpts {
+            run: b.path(),
+            status: Some(&b.path().join("eval/scored_output_with_status.jsonl")),
+            against: None,
+            json: true,
+        })
+        .unwrap();
+        let empty = tempfile::tempdir().unwrap();
+        assert!(load_run(empty.path(), None).is_err());
+    }
+
+    #[test]
+    fn a_cell_is_a_name_under_configs_or_a_path() {
+        let root = suite_dir();
+        let (_, dirs) = open_suite(Path::new("/unused"), Some(root.path()), "t").unwrap();
+        assert!(resolve_cell(&dirs, "c").ends_with("configs/c.toml"));
+        assert!(resolve_cell(&dirs, "c.toml").ends_with("configs/c.toml"));
+        let direct = dirs.suite.join("configs/c.toml");
+        assert_eq!(resolve_cell(&dirs, direct.to_str().unwrap()), direct);
+        assert!(price_of("ollama", "x", &LlmConfig::default()).is_some());
+    }
+}

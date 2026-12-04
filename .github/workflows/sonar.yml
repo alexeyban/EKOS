@@ -36,6 +36,18 @@ jobs:
     name: SonarCloud analysis
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # RFC 0274: the BIRD-CRITIC sandbox test builds its own template database here (a superuser
+    # on a throw-away server); nothing else reads EKOS_BIRD_CRITIC_ADMIN_URL.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       # Before an hour of coverage runs: without the secret the scan cannot upload.
       - name: SONAR_TOKEN is set
@@ -74,6 +86,8 @@ jobs:
 
       - name: Rust coverage (ekos workspace)
         working-directory: ekos
+        env:
+          EKOS_BIRD_CRITIC_ADMIN_URL: postgresql://postgres:ci@127.0.0.1:5432/postgres
         run: cargo llvm-cov --workspace --locked --lcov --output-path lcov.info
 
       - name: Setup Node

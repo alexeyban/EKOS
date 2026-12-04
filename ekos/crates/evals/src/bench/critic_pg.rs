@@ -401,6 +401,150 @@ mod tests {
         }
     }
 
+    /// A database of its own made into a template, as BIRD's server has them, so the sandbox
+    /// runs end to end without BIRD's data. Needs a superuser URL in
+    /// `EKOS_BIRD_CRITIC_ADMIN_URL` (CI's coverage job has a PostgreSQL service for it).
+    #[test]
+    fn fixture_sandbox_runs_rolls_back_refuses_and_prices() {
+        let Ok(url) = std::env::var("EKOS_BIRD_CRITIC_ADMIN_URL") else {
+            return;
+        };
+        let db = "ekosfx";
+        let admin: postgres::Config = url.parse().unwrap();
+        let mut a = admin.clone();
+        a.dbname("postgres");
+        on_thread(a.clone(), move |c| {
+            for d in ["ekosfx_ekos_sandbox", "ekosfx_template"] {
+                c.batch_execute(&format!(
+                    "UPDATE pg_database SET datistemplate = false WHERE datname = '{d}'"
+                ))?;
+                c.batch_execute(&format!("DROP DATABASE IF EXISTS {d}"))?;
+            }
+            c.batch_execute("CREATE DATABASE ekosfx_template")?;
+            Ok(())
+        })
+        .unwrap();
+        let mut t = admin.clone();
+        t.dbname("ekosfx_template");
+        on_thread(t, |c| {
+            c.batch_execute(
+                "CREATE TABLE loan (id int PRIMARY KEY, amount int, note text);
+                 INSERT INTO loan SELECT g, g * 10, NULL FROM generate_series(1, 50) g;",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        on_thread(a.clone(), |c| {
+            c.batch_execute(
+                "UPDATE pg_database SET datistemplate = true WHERE datname = 'ekosfx_template'",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        let sb = PgSandbox::new(&url).unwrap();
+        // Before the copy exists, the sandbox refuses to connect.
+        assert!(sb.run(db, &[], &["SELECT 1".into()]).setup_error.is_some());
+        let sb = PgSandbox::new(&url).unwrap();
+        assert_eq!(
+            sb.create_copies(&[db.to_string()]).unwrap(),
+            vec!["ekosfx_ekos_sandbox".to_string()]
+        );
+        assert!(sb.create_copies(&[db.to_string()]).unwrap().is_empty());
+        assert!(sb.create_copies(&["nosuchdb".to_string()]).is_err());
+
+        let run = sb.run(
+            db,
+            &["CREATE TABLE extra (a int)".into()],
+            &[
+                "SELECT id, note FROM loan ORDER BY id".into(),
+                "DELETE FROM loan WHERE id > 10".into(),
+                "INSERT INTO extra VALUES (1); SELECT count(*) FROM loan".into(),
+                "VACUUM loan".into(),
+                "SELECT no_such_column FROM loan".into(),
+                "SELECT 1".into(),
+            ],
+        );
+        assert_eq!(run.setup_error, None);
+        match &run.statements[0] {
+            StmtOutcome::Rows {
+                columns,
+                rows,
+                total,
+            } => {
+                assert_eq!(columns, &["id", "note"]);
+                assert_eq!(rows.len(), KEEP_ROWS);
+                assert_eq!(rows[0], vec![Some("1".to_string()), None]);
+                assert_eq!(*total, 50);
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(run.statements[1], StmtOutcome::Done { affected: 40 });
+        assert!(
+            matches!(&run.statements[2], StmtOutcome::Rows { rows, .. } if rows[0][0].as_deref() == Some("10"))
+        );
+        assert!(matches!(run.statements[3], StmtOutcome::Refused { .. }));
+        assert!(run.statements[4].is_error());
+        assert_eq!(run.statements[5], StmtOutcome::Skipped);
+        assert_eq!(run.first_error().map(|e| e.0), Some(4));
+
+        // Everything was rolled back.
+        let after = sb.run(
+            db,
+            &[],
+            &[
+                "SELECT count(*) FROM loan".into(),
+                "SELECT * FROM extra".into(),
+            ],
+        );
+        assert!(
+            matches!(&after.statements[0], StmtOutcome::Rows { rows, .. } if rows[0][0].as_deref() == Some("50"))
+        );
+        assert!(after.statements[1].is_error());
+
+        // A failing or refused setup stops the run.
+        let bad = sb.run(db, &["SELECT nope".into()], &["SELECT 1".into()]);
+        assert!(bad.setup_error.is_some());
+        assert_eq!(bad.statements, vec![StmtOutcome::Skipped]);
+        let refused_setup = sb.run(db, &["COMMIT".into()], &["SELECT 1".into()]);
+        assert!(refused_setup.setup_error.unwrap().contains("not run"));
+
+        let cost = sb
+            .plan_cost(
+                db,
+                &[],
+                &[
+                    "CREATE INDEX i ON loan (amount)".into(),
+                    "SELECT * FROM loan WHERE amount = 30".into(),
+                ],
+            )
+            .unwrap();
+        assert!(cost > 0.0);
+        assert!(sb.plan_cost(db, &[], &["COMMIT".into()]).is_err());
+        assert!(sb.plan_cost(db, &[], &["SELECT nope".into()]).is_err());
+        assert!(sb.plan_cost(db, &[], &["CREATE TABLE x (".into()]).is_err());
+        assert!(
+            sb.plan_cost(db, &["SELECT nope".into()], &["SELECT 1".into()])
+                .is_err()
+        );
+
+        drop(sb);
+        on_thread(a, |c| {
+            // One statement per call: DROP DATABASE refuses an implicit transaction block.
+            for sql in [
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN \
+                 ('ekosfx_ekos_sandbox', 'ekosfx_template') AND pid <> pg_backend_pid()",
+                "UPDATE pg_database SET datistemplate = false WHERE datname = 'ekosfx_template'",
+                "DROP DATABASE IF EXISTS ekosfx_ekos_sandbox",
+                "DROP DATABASE IF EXISTS ekosfx_template",
+            ] {
+                c.batch_execute(sql)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+
     /// RFC §4, live: `EKOS_BIRD_CRITIC_LIVE=1` with `EKOS_BIRD_CRITIC_URL` naming the compose
     /// server, after `ekos eval critic prepare --server` made the copies.
     #[test]
