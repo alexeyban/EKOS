@@ -117,6 +117,32 @@ with a vote. Each model also runs with `dialect-reference = true`. Cells are in
 **Gate:** if the best model's pass@3 is below about 40%, its drafts are not shown to the cloud
 model.
 
+**What was run.** One candidate per question, not three: on the 4 GB GPU a 7B model takes about
+130 s per question at n = 1, so n = 3 on three models would have taken about a day. The context is
+10,240 tokens. The cells run without BIRD's evidence hints, as K2 does.
+
+**Result (2026-12-04), 60 questions:**
+
+| Model | EX | Execution errors | Mean latency |
+|---|---|---|---|
+| XiYanSQL-QwenCoder-3B-2504 | 8.3% | 17 | 24 s |
+| OmniSQL-7B | 25.0% | 7 | 132 s |
+| Arctic-Text2SQL-R1-7B | 21.7% | 5 | 138 s |
+| any of the three (oracle) | 33.3% | | |
+| K2, Haiku 5.5 (2026-11-05 run) | 78.3% | | |
+
+- **The gate fails.** Even an oracle that picks the right one of the three models reaches 33%.
+- **The ceiling for a preparer is 3 questions of 60.** Those are the only questions some local model
+  answers correctly and K2 does not. On the other 17 the local drafts only repeat what K2 already
+  finds. On the 40 where they are wrong they can only mislead.
+- **Dialect errors are rare here too.** Of 29 execution errors, 1 is a missing function
+  (`STR_TO_DATE`, XiYan). The rest are columns put on the wrong table, quoting and one truncated
+  output. The `-ref` cells were therefore not run: they could change at most one answer.
+
+**Decision.** The preparer (§4.2) and the paid measurement (§5) are not built or run. Nothing was
+spent. A local model can still help where accuracy is not the goal, such as a free first answer.
+Those cells are kept for that use and for a later, larger GPU.
+
 ### 4.2 The preparer
 
 The preparer turns the local drafts into:
@@ -128,9 +154,11 @@ The preparer turns the local drafts into:
 The full pack is always kept, because pruning would cap accuracy at the linking recall. Linking
 recall is measured offline against gold columns, which are used in the report only.
 
-It is built only if §4.1 passes its gate.
+It is built only if §4.1 passes its gate. **It did not (§4.1), so it is not built.**
 
 ## 5. Measurement
+
+**Not run:** §4.1 failed its gate. The plan was:
 
 - **Claim set:** tune questions outside the dev slice.
 - **Paid arms:** `k2` and `k2-prep`, on `provider = "anthropic"` with `prompt-cache = true`. K2

@@ -7424,6 +7424,8 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
   function lists read from the engines, 18 + 17 sourced entries, tests (live PostgreSQL)
 - [x] `L015` (a function the engine lacks) in `ekos sql check` / `ekos_sql_check`; repair hints from engine
   errors; cell flags `dialect-reference` (bench, BIRD-CRITIC)
-- [ ] Local screen on 60 tune questions: XiYanSQL-QwenCoder-3B, OmniSQL-7B, Arctic-Text2SQL-R1-7B
-- [ ] The preparer (`sqlgen::prepare`), only if the screen passes its gate; paid `k2` vs `k2-prep` (≤ $2)
+- [x] Local screen on 60 tune questions ($0): XiYanSQL-3B 8.3%, OmniSQL-7B 25.0%, Arctic-R1-7B 21.7%
+  (K2 Haiku 78.3% on the same slice); 1 of 29 execution errors is a dialect error (`STR_TO_DATE`)
+- [x] Gate failed (best 25% < 40%; all three together 33%): the preparer is not built, no paid run, $0 spent.
+  Local models are right where K2 is wrong on 3 of 60 questions, the ceiling for any preparer
 - [ ] MySQL 8.0 reference (own words, URL citations); `ekos_sql_check` `topics` argument
