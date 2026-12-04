@@ -188,6 +188,11 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("eval bench checks", Class::Read, false),
     ("eval bench context", Class::Read, false),
     ("eval bench export", Class::Local, false),
+    // RFC 0274: prepare downloads public data and writes to an evaluation server; run calls the
+    // cell's model; both stay off the web console like eval bench.
+    ("eval critic prepare", Class::Local, false),
+    ("eval critic run", Class::Local, true),
+    ("eval critic report", Class::Read, false),
     ("migrate init", Class::Write, false),
     ("migrate discover", Class::External, false),
     ("migrate profile", Class::External, false),

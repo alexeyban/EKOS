@@ -1,0 +1,38 @@
+# RFC 0274 — the BIRD-CRITIC evaluation server on 127.0.0.1:55460, and BIRD's evaluator.
+#
+#   docker compose -f evals/bench/bird-critic-flash/docker-compose.yml up -d --build
+#
+# The dumps are BIRD's postgre_table_dumps.zip, unpacked by `ekos eval critic prepare` into
+# data/dumps/. The first start loads them (several minutes); the volume keeps them afterwards.
+# User root / password 123123 and the host name bird_critic_postgresql are what BIRD's evaluator
+# expects: this server holds benchmark data only and listens on the loopback interface only.
+# The evaluator service (profile "score") is started by score.sh, never by `up`.
+services:
+  postgresql:
+    build: ./env
+    container_name: ekos_bird_critic_pg
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: "123123"
+      TZ: "Asia/Hong_Kong"
+    volumes:
+      - critic_pg:/var/lib/postgresql/data
+      # EKOS_CRITIC_DUMPS: another copy of the unpacked dumps (e.g. on a larger disk).
+      - ${EKOS_CRITIC_DUMPS:-./data/dumps/postgre_table_dumps}:/docker-entrypoint-initdb.d/postgre_table_dumps:ro
+    command: ["-c", "max_connections=300", "-c", "shared_buffers=256MB"]
+    ports:
+      - "127.0.0.1:55460:5432"
+    networks:
+      default:
+        aliases: [bird_critic_postgresql]
+  evaluator:
+    profiles: ["score"]
+    build:
+      context: ./env
+      dockerfile: Dockerfile.evaluator
+    depends_on: [postgresql]
+    volumes:
+      - ./data/BIRD-CRITIC-1/evaluation/src:/app/src:ro
+      - ${EKOS_CRITIC_EVAL_DIR:-./data/eval}:/app/data
+volumes:
+  critic_pg:

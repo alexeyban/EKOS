@@ -1,0 +1,33 @@
+# RFC 0274 — BIRD-CRITIC 1.0 flash-exp: 200 PostgreSQL 14.12 user issues with the SQL that fails
+# them (bird-critic.github.io, CC BY-SA 4.0). The gold (sol_sql, test_cases) is withheld: BIRD
+# mails it on request (bird.bench25@gmail.com, subject "[bird-critic-1 GT&Test Cases]"); it goes to
+# score.sh only, never to `ekos eval critic run`, which refuses a file that holds it.
+name = "bird-critic-flash"
+version = "bird-critic-1.0-flash-exp"
+notes = "tasks: birdsql/bird-critic-1.0-flash-exp @ c6742732; schemas + evaluator: bird-bench/BIRD-CRITIC-1 @ 2dd89b62"
+
+[tasks]
+file = "flash.jsonl"
+url = "https://huggingface.co/datasets/birdsql/bird-critic-1.0-flash-exp/resolve/c6742732ed65ef02ce786f630899fb8cb2d024dc/data/flash-00000-of-00001.jsonl"
+sha256 = "c59042ce75379c080f8bc04cb4c831e5ced3e6b41972b22107194deaef2eadfa"
+
+[schemas]
+file = "flash_schema.jsonl"
+url = "https://raw.githubusercontent.com/bird-bench/BIRD-CRITIC-1/2dd89b629c3849fb1eb549dabebca127445a208a/baseline/data/flash_schema.jsonl"
+sha256 = "4830125ed43066c4c4cbc318df05b1f3395afc657eab977b56a40175f0516999"
+
+# BIRD's Google Drive folder (README "Quick Eval"), file postgre_table_dumps.zip.
+[dumps]
+file = "postgre_table_dumps.zip"
+url = "https://drive.usercontent.google.com/download?id=1JhD4-gedB7GSGo7m1u3Dz0sHQMfIW_NE&export=download&confirm=t"
+sha256 = "946f57066b6d34020db43cc72bcdafc7be4e09e4a112181e18b269d841ae3551"
+prefix = "postgre_table_dumps/"
+
+[sandbox]
+# postgresql://root:123123@127.0.0.1:55460/postgres for docker-compose.yml's server.
+url-env = "EKOS_BIRD_CRITIC_URL"
+
+[spend]
+# The person approved $5 for BIRD-CRITIC flash with Claude Haiku 5.5 (2026-12-04), every run
+# together; `run` refuses to start once the usage log shows it spent.
+cap-usd = 5.0

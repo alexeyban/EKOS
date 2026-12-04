@@ -1276,6 +1276,57 @@ The model reads exactly the same text. The report counts cached input and prices
 `[llm.prices]` `cache-read` / `cache-write`, and prints "Prompt cache: N input tokens read,
 M written".
 
+### Fixing broken SQL: BIRD-CRITIC (RFC 0274)
+
+BIRD-CRITIC ([bird-critic.github.io](https://bird-critic.github.io/)) is a different task from
+BIRD. Each task is a user's issue plus the SQL that fails them, and the answer is the fix. Fixes
+include `SELECT`s, DDL, DML, functions, triggers and slow queries. A fix passes when BIRD's
+hand-written test cases pass on a fresh copy of the database.
+
+`ekos eval critic` runs it:
+
+```bash
+docker compose -f evals/bench/bird-critic-flash/docker-compose.yml up -d --build  # BIRD's PG 14.12
+export EKOS_BIRD_CRITIC_URL=postgresql://root:123123@127.0.0.1:55460/postgres
+ekos eval critic prepare --server          # pinned files, dumps, <db>_ekos_sandbox copies
+ekos eval critic run --cell ekos-haiku --allow-metered
+evals/bench/bird-critic-flash/score.sh <run-dir> flash_sol.jsonl   # BIRD's own evaluator
+ekos eval critic report <run-dir> [--against <other-run-dir>]
+```
+
+- **The cells.**
+  - `baseline-haiku` is BIRD's published baseline: its `baseline_v1` prompt word for word, one
+    call.
+  - `ekos-haiku` adds a sandbox. The prompt shows what the problematic SQL does now. The model
+    can call `run_sql` and `explain`. Every submitted fix runs on a copy of the database, and
+    errors go back to the model. The first clean fix is shown back once for a check against the
+    issue.
+- **The sandbox** runs each test in one transaction that is always rolled back. It connects only
+  to `<db>_ekos_sandbox` on a server that has BIRD's templates. Statements that would end or
+  leave the transaction are not run: `COMMIT`, `VACUUM`, `CREATE DATABASE`,
+  `CREATE INDEX CONCURRENTLY` and the like.
+- **The gold.** `sol_sql` and `test_cases` are withheld; BIRD mails them on request. `run`
+  refuses a task file that holds them. Only `score.sh` reads the gold, which merges it into the
+  run's predictions and runs BIRD's evaluator at a pinned commit.
+- **Spend.** `[spend] cap-usd` in `suite.toml` caps every run of the suite together, read from
+  the usage log.
+
+**Results on flash (200 PostgreSQL tasks), Claude Haiku 5.5:**
+
+| Setup | Success rate |
+|---|---|
+| BIRD's own gold SQL on our server | 199/200 |
+| BIRD's baseline prompt | **47.5%** ($0.22) |
+| EKOS agent + sandbox | **54.0%** ($0.36) |
+
+The EKOS agent's gain is +6.5 points. McNemar p = 0.06: 27 tasks only the agent passed, 14 only
+the baseline. Most of the gain is in two categories:
+
+- Efficiency: 27% → 55%;
+- Management: 58% → 68%.
+
+Execution errors at scoring fell from 14 to 1.
+
 ### Checking and writing SQL for a database (RFC 0242 / 0243)
 
 `ekos sql check q.sql` lints a query against the ledger's tables, columns, keys and foreign keys,

@@ -7405,3 +7405,12 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] v1.8.3 (2026-12-02): RFC 0273 released
 - [ ] Measure the saving on a real run (Mini-Dev, three models)
 
+## RFC 0274 — BIRD-CRITIC: fixing SQL a user reports as broken (2026-12-04)
+
+- [x] RFC 0274 written and accepted
+- [x] `ekos eval critic prepare | run | report`; suite `bird-critic-flash` (pinned tasks, schemas, dumps)
+- [x] Sandbox on BIRD's PostgreSQL 14.12 server: rolled-back transactions, escape statements refused, live test
+- [x] `score.sh`: BIRD's own evaluator at a pinned commit; gold mode 199/200
+- [x] Flash, Claude Haiku 5.5: baseline 47.5%, EKOS agent 54.0% ($0.59 of the $5 cap, smoke tests included)
+- [ ] The 530-task PostgreSQL set and the open set (MySQL, SQL Server, Oracle)
+- [ ] A ledger-built context pack for the critic databases, measured against `ekos-haiku`

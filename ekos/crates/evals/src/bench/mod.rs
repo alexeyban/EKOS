@@ -23,6 +23,8 @@
 
 pub mod bird;
 pub mod context;
+pub mod critic;
+pub mod critic_pg;
 pub mod data_signals;
 pub mod fixture;
 pub mod leakage;

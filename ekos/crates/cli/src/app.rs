@@ -877,6 +877,11 @@ enum EvalCommands {
         #[command(subcommand)]
         subcommand: BenchCommands,
     },
+    /// BIRD-CRITIC: fix the SQL a user reports as broken (RFC 0274)
+    Critic {
+        #[command(subcommand)]
+        subcommand: CriticCommands,
+    },
     /// List saved eval runs (evals/reports/*.json) as a trend table
     History {
         /// Default: <cwd>/evals/reports
@@ -885,6 +890,63 @@ enum EvalCommands {
         /// Show only the last N runs
         #[arg(long)]
         limit: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum CriticCommands {
+    /// Check (and download) the suite's pinned files and unpack the dumps; with --server, make
+    /// the sandbox copies on the evaluation server
+    Prepare {
+        #[arg(long, default_value = crate::commands::eval_critic::DEFAULT_SUITE)]
+        suite: String,
+        /// Default: <cwd>/evals/bench
+        #[arg(long, value_name = "DIR")]
+        bench_dir: Option<PathBuf>,
+        /// Never download; fail on a missing file
+        #[arg(long)]
+        offline: bool,
+        /// Create <db>_ekos_sandbox copies on the server named by the suite's URL variable
+        #[arg(long)]
+        server: bool,
+    },
+    /// Ask the cell's model for each task's fix; writes predictions.jsonl in BIRD's format
+    Run {
+        #[arg(long, default_value = crate::commands::eval_critic::DEFAULT_SUITE)]
+        suite: String,
+        /// A cell: a file stem under the suite's configs/ or a TOML path
+        #[arg(long)]
+        cell: String,
+        /// Only the first N tasks
+        #[arg(long)]
+        limit: Option<usize>,
+        /// Only these instance ids, comma-separated
+        #[arg(long, value_delimiter = ',')]
+        ids: Vec<String>,
+        /// Continue a run directory: tasks already answered are not asked again
+        #[arg(long, value_name = "DIR")]
+        resume: Option<PathBuf>,
+        /// Replace the cell's [llm] model for this run
+        #[arg(long)]
+        model: Option<String>,
+        /// Allow a route that is not a local Ollama model (it costs money)
+        #[arg(long)]
+        allow_metered: bool,
+        #[arg(long, value_name = "DIR")]
+        bench_dir: Option<PathBuf>,
+    },
+    /// Join BIRD's evaluator output with a run's trace: success rate per category, cost
+    Report {
+        /// The run directory
+        run: PathBuf,
+        /// BIRD's *_output_with_status.jsonl (default: the one score.sh writes in the run)
+        #[arg(long, value_name = "FILE")]
+        status: Option<PathBuf>,
+        /// Another scored run to compare with (paired, McNemar)
+        #[arg(long, value_name = "DIR")]
+        against: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -2976,6 +3038,10 @@ fn emits_machine_output(command: &Commands) -> bool {
                 | BenchCommands::Checks { json, .. } => *json,
                 BenchCommands::Export { .. } | BenchCommands::Context { .. } => false,
             },
+            EvalCommands::Critic { subcommand } => match subcommand {
+                CriticCommands::Report { json, .. } => *json,
+                _ => false,
+            },
         },
         _ => false,
     }
@@ -4786,6 +4852,7 @@ async fn dispatch_eval(
             },
         ),
         EvalCommands::Bench { subcommand } => dispatch_bench(subcommand, config, cwd).await,
+        EvalCommands::Critic { subcommand } => dispatch_critic(subcommand, config, cwd).await,
         EvalCommands::History {
             reports_dir,
             limit,
@@ -4802,6 +4869,70 @@ async fn dispatch_eval(
 }
 
 /// `ekos eval bench …` (RFC 0240)
+async fn dispatch_critic(
+    subcommand: CriticCommands,
+    config: &ekos_compiler_core::EkosConfig,
+    cwd: &std::path::Path,
+) -> Result<()> {
+    use crate::commands::eval_critic as critic;
+    match subcommand {
+        CriticCommands::Prepare {
+            suite,
+            bench_dir,
+            offline,
+            server,
+        } => {
+            critic::prepare(
+                cwd,
+                critic::PrepareOpts {
+                    suite: &suite,
+                    bench_dir: bench_dir.as_deref(),
+                    offline,
+                    server,
+                },
+            )
+            .await
+        }
+        CriticCommands::Run {
+            suite,
+            cell,
+            limit,
+            ids,
+            resume,
+            model,
+            allow_metered,
+            bench_dir,
+        } => {
+            critic::run(
+                config,
+                cwd,
+                critic::RunOpts {
+                    suite: &suite,
+                    cell: &cell,
+                    bench_dir: bench_dir.as_deref(),
+                    limit,
+                    ids: &ids,
+                    resume,
+                    model: model.as_deref(),
+                    allow_metered,
+                },
+            )
+            .await
+        }
+        CriticCommands::Report {
+            run,
+            status,
+            against,
+            json,
+        } => critic::report(critic::ReportOpts {
+            run: &run,
+            status: status.as_deref(),
+            against: against.as_deref(),
+            json,
+        }),
+    }
+}
+
 async fn dispatch_bench(
     subcommand: BenchCommands,
     config: &ekos_compiler_core::EkosConfig,

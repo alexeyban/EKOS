@@ -25,6 +25,7 @@ pub mod doctor;
 pub mod ekl;
 pub mod eval;
 pub mod eval_bench;
+pub mod eval_critic;
 pub mod export;
 pub mod export_rdf;
 pub mod extension_pages;

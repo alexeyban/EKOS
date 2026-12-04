@@ -264,7 +264,7 @@ pub async fn prepare(cwd: &Path, opts: PrepareOpts<'_>) -> Result<()> {
     Ok(())
 }
 
-async fn download(url: &str, path: &Path) -> Result<()> {
+pub(super) async fn download(url: &str, path: &Path) -> Result<()> {
     eprintln!("Downloading {url}…");
     use tokio::io::AsyncWriteExt;
     if let Some(parent) = path.parent() {

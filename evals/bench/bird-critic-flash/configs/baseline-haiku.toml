@@ -1,0 +1,23 @@
+# RFC 0274: BIRD's published baseline — the baseline_v1 prompt word for word, the
+# preprocess_schema text, one call — with Claude Haiku 5.5 through Anthropic's API.
+# BIRD's script sends max_tokens 512; Haiku 5.5 thinks by default and its thinking counts against
+# the cap, so the cap is raised (the only change).
+name = "baseline-haiku"
+description = "BIRD baseline_v1, one call, Claude Haiku 5.5"
+strategy = "baseline"
+max-tokens = 8192
+
+[llm]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+api-key-env = "ANTHROPIC_API_KEY"
+# The person approved $5 for BIRD-CRITIC flash with Haiku 5.5 (2026-12-04), all cells together.
+budget-usd = 5.0
+
+# Anthropic's list price for prompts up to 100K tokens: $0.10 / $0.50 per million; cache reads
+# 0.1 × input, cache writes (5 minutes) 1.25 × input.
+[llm.prices."claude-haiku-5-5"]
+input = 0.10
+output = 0.50
+cache-read = 0.01
+cache-write = 0.125
