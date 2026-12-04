@@ -115,7 +115,12 @@ pub fn check(schema: &Schema, sql: &str, dialect: &str) -> Result<Value> {
     let sqlparser_dialect = parser.sqlparser_dialect();
     let (parse_error, findings): (Option<String>, Vec<Finding>) =
         match lint(&sql, sqlparser_dialect.as_ref(), &parser.facts(), schema) {
-            Ok((_, f)) => (None, f),
+            Ok((a, mut f)) => {
+                if let Some(r) = parser.reference() {
+                    f.extend(ekos_sqlgen::lint::unknown_functions(&a, r));
+                }
+                (None, f)
+            }
             Err((e, f)) => (Some(e), f),
         };
     Ok(report(schema, dialect, parse_error, findings, None, None))
@@ -398,6 +403,7 @@ pub fn check_on(
         facts: parser.facts(),
         probe: worker.as_ref().map(|w| w as &dyn Probe),
         checks: None,
+        reference: parser.reference(),
     };
     let (preview, findings) = tb.check(&sql);
     Ok(report(
@@ -1028,6 +1034,7 @@ impl Job<'_> {
             facts: parser.facts(),
             probe: worker.as_ref().map(|w| w as &dyn Probe),
             checks: None,
+            reference: parser.reference(),
         };
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -1185,6 +1192,15 @@ mod tests {
         let v = check(&schema(), sql, "generic").unwrap();
         assert_eq!(codes(&v), vec!["L001"], "generic claims no division rule");
         assert!(check(&schema(), sql, "nope").is_err());
+    }
+
+    #[test]
+    fn sqlite_reports_a_borrowed_function_with_its_source() {
+        let v = check(&schema(), "SELECT YEAR(o.placed) FROM orders o", "sqlite").unwrap();
+        assert!(codes(&v).contains(&"L015"), "{v}");
+        assert!(v.to_string().contains("strftime"), "{v}");
+        let v = check(&schema(), "SELECT city FROM customers", "sqlite").unwrap();
+        assert!(!codes(&v).contains(&"L015"));
     }
 
     #[test]

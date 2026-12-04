@@ -708,10 +708,18 @@ fn judge(
             },
             None => Step::Accept(q.clone(), rows),
         },
-        Err(e) => Step::Retry {
-            feedback: REPAIR_PROMPT.replace("{error}", &e.to_string()),
-            error: e.to_string(),
-        },
+        Err(e) => {
+            let error = e.to_string();
+            let mut feedback = REPAIR_PROMPT.replace("{error}", &error);
+            if cfg.dialect_reference
+                && let Some(r) = h.db.dialect().parser().reference()
+                && let Some(hint) = ekos_sqlgen::dialect_ref::repair_hint(&error, r)
+            {
+                feedback.push_str("\n\n");
+                feedback.push_str(&hint);
+            }
+            Step::Retry { feedback, error }
+        }
     }
 }
 
@@ -793,6 +801,7 @@ pub fn check_sql(
         facts: parser.facts(),
         probe: Some(&probe),
         checks: None,
+        reference: parser.reference(),
     };
     Ok(tb.check(sql).1)
 }
@@ -821,6 +830,11 @@ async fn answer_with_checks(
         facts: parser.facts(),
         probe: Some(&probe),
         checks: (!checks.is_empty()).then_some(&checks),
+        reference: if cfg.dialect_reference {
+            parser.reference()
+        } else {
+            None
+        },
     };
     let agent_cfg = ekos_sqlgen::agent::AgentConfig {
         max_turns: cfg.max_turns,

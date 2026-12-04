@@ -171,6 +171,10 @@ pub struct ExperimentConfig {
     /// RFC 0242: the finding codes in use (`L001`…, `P001`…, `E000`); empty means all.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<String>,
+    /// RFC 0275: the dialect's reference — `L015` in `loop` / `agent` cells, and in repair
+    /// rounds the sourced replacement for a function the engine lacks.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub dialect_reference: bool,
     /// The model route: the same keys as `ekos.toml`'s `[llm]`, read by the CLI.
     #[serde(default)]
     pub llm: serde_json::Value,

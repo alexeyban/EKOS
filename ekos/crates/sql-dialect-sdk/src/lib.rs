@@ -11,6 +11,9 @@
 pub mod guard;
 pub mod lex;
 pub mod probe;
+pub mod reference;
+
+pub use reference::{DialectReference, RefEntry};
 
 use sqlparser::dialect::Dialect;
 
@@ -50,6 +53,12 @@ pub trait SqlDialectParser: Send + Sync {
     /// writes SQL — a model before it drafts, a person running `ekos sql check`.
     fn generation_notes(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    /// RFC 0275: the engine's function list and sourced replacements for forms borrowed from
+    /// other engines. `None` (the default) turns the checks that need it (`L015`) off.
+    fn reference(&self) -> Option<&'static DialectReference> {
+        None
     }
 }
 

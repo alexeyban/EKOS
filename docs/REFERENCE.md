@@ -1345,9 +1345,27 @@ and against the dialect's rules:
 | A join that multiplies rows (L002) | also through a function: `DATE_TRUNC('month', a.m) = DATE_TRUNC('month', b.m)` |
 | A constant under a column's name (L013) | `'Unknown' AS customer`: a made-up value where the data is expected |
 | Text where a date is needed (L014) | `DATE_TRUNC('year', '2026-01-01')` — write `DATE '…'` or `CURRENT_DATE` |
+| A function the engine does not have (L015) | `YEAR(d)` on SQLite — write `strftime('%Y', col)`, with the sqlite.org page |
 
 Every SQL dialect plugin (sqlite, postgres, mysql, mssql, snowflake, databricks, clickhouse,
 trino, oracle) states these rules and its own notes for writing SQL.
+
+**The dialect reference (RFC 0275).** SQLite and PostgreSQL also carry a sourced reference:
+
+- **The function list** is read from the engine itself: the bundled SQLite 3.54's
+  `pragma_function_list`, and `pg_proc` of a PostgreSQL 14 server.
+- **About 17 entries per engine** name a form people borrow from another engine (`DATEDIFF`,
+  `IFNULL`, `GROUP_CONCAT`, `UPDATE … JOIN`, …), what to write instead, and the official page.
+  The entries are in EKOS's own words.
+- Tests check that every replaced form is really missing from the engine, and that every
+  example runs on it.
+
+`L015` reports a function the engine lacks. It is an error naming the replacement when one is
+known, and a warning otherwise, since a database can define its own functions. A query the
+database has already run never carries it.
+
+Benchmark and BIRD-CRITIC cells with `dialect-reference = true` also add the matching entry to
+the repair message, when the engine's error names a missing function.
 
 With `--database <name>` (a `[[databases]]` entry) or `--sqlite <file>`, it also runs read-only
 probes on the database: the result, value spellings (`'Germany'` vs `'Berlin, Germany'`), rows

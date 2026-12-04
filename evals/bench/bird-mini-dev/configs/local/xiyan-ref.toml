@@ -1,0 +1,23 @@
+# RFC 0275 phase B0 — a SQL-specialised local model (XiYanSQL-QwenCoder-3B-2504, Apache-2.0, Q4_K_M), in BIRD's
+# baseline prompt (the format these models were trained on) over the EKOS pack. One candidate
+# — the screen is time-bound on a 4 GB GPU — and one repair round. No metered call.
+name = "L-xiyan-ref"
+description = "local XiYanSQL-QwenCoder-3B-2504 over the EKOS pack, n=1, plus the SQLite reference in repair rounds"
+context = "ekos-pack"
+evidence = false
+value-lookup = true
+few-shot = 0
+n = 1
+r = 1
+max-tokens = 2048
+ves-iterations = 1
+timeout-seconds = 30
+profiles = true
+profile-version = 2
+value-lookup-version = 2
+dialect-reference = true
+
+[llm]
+provider = "ollama"
+model = "hf.co/mradermacher/XiYanSQL-QwenCoder-3B-2504-GGUF:Q4_K_M"
+context-window = 10240

@@ -9,11 +9,11 @@
 //! only checks and their context after each answer.
 
 use crate::extract_sql;
-use crate::lint::{Fetch, Finding, Severity, lint};
+use crate::lint::{Fetch, Finding, Severity, lint, unknown_functions};
 use crate::probe::{PREVIEW_ROWS, Preview, Probe, probe};
 use crate::schema::Schema;
 use ekos_recovery::llm::{LlmError, LlmProvider, LlmRequest, LlmResponse, Message};
-use ekos_sql_dialect_sdk::DialectFacts;
+use ekos_sql_dialect_sdk::{DialectFacts, DialectReference};
 use serde::{Deserialize, Serialize};
 use sqlparser::dialect::Dialect;
 use std::collections::BTreeSet;
@@ -32,6 +32,8 @@ pub struct Toolbox<'a> {
     pub probe: Option<&'a dyn Probe>,
     /// Finding codes in use; `None` means all.
     pub checks: Option<&'a BTreeSet<String>>,
+    /// RFC 0275: the dialect's reference; `None` turns `L015` off.
+    pub reference: Option<&'static DialectReference>,
 }
 
 impl Toolbox<'_> {
@@ -41,12 +43,16 @@ impl Toolbox<'_> {
             Ok((a, f)) => (Some(a), f),
             Err((_, f)) => (None, f),
         };
+        if let (Some(a), Some(r)) = (analysis.as_ref(), self.reference) {
+            findings.extend(unknown_functions(a, r));
+        }
         let mut preview = None;
         if let Some(db) = self.probe {
             let (p, f) = probe(sql, analysis.as_ref(), self.schema, db);
-            // The engine ran it: a parse failure was the parser's gap, not the query's.
+            // The engine ran it: a parse failure was the parser's gap, and every function it
+            // called exists there.
             if p.is_some() {
-                findings.retain(|f| f.code != "E001");
+                findings.retain(|f| f.code != "E001" && f.code != "L015");
             }
             preview = p;
             findings.extend(f);
@@ -601,6 +607,7 @@ mod tests {
             facts: DialectFacts::default(),
             probe: Some(&db),
             checks: None,
+            reference: None,
         };
         let llm = Script::new(&[
             "```tool\n{\"tool\":\"describe_table\",\"args\":{\"name\":\"cards\"}}\n```\n\
@@ -629,6 +636,7 @@ mod tests {
             facts: DialectFacts::default(),
             probe: Some(&db),
             checks: None,
+            reference: None,
         };
         let wrong = "```sql\nSELECT id FROM cards WHERE colour = 'germany'\n```";
         let llm = Script::new(&[wrong, wrong]);
@@ -655,6 +663,7 @@ mod tests {
             facts: DialectFacts::default(),
             probe: Some(&db),
             checks: Some(&only),
+            reference: None,
         };
         let bad = "```sql\nSELECT nope FROM cards\n```";
         let llm = Script::new(&[bad, bad, bad]);
@@ -673,6 +682,7 @@ mod tests {
             facts: DialectFacts::default(),
             probe: None,
             checks: None,
+            reference: None,
         };
         let llm = Script::new(&["I am not sure.", "```sql\nSELECT 1\n```"]);
         let o = run(&llm, "Q", &tb, &cfg(true, 4)).await.unwrap();
@@ -690,6 +700,7 @@ mod tests {
             facts: DialectFacts::default(),
             probe: Some(&db),
             checks: None,
+            reference: None,
         };
         let ok = "```sql\nSELECT name FROM cards WHERE colour = 'Germany'\n```";
         let llm = Script::new(&[ok, ok]);

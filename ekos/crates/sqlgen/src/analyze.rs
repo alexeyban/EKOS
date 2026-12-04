@@ -113,6 +113,10 @@ pub struct Analysis {
     pub written: std::collections::BTreeMap<String, String>,
     /// The parsed statement, for probes that rewrite it.
     pub query: Option<Box<Query>>,
+    /// RFC 0275: every function called, lower case and unqualified, plus `extract` and
+    /// `keyword:interval` for those forms, which the parser does not read as calls. A bare
+    /// keyword such as `CURRENT_DATE` (no parentheses) is not a call.
+    pub functions: BTreeSet<String>,
 }
 
 /// Parses `sql` (one statement) and walks it. `Err` holds the parser's message.
@@ -539,6 +543,14 @@ impl Walker<'_> {
             }
             Expr::Exists { subquery, .. } | Expr::Subquery(subquery) => self.query(subquery),
             Expr::Function(f) => self.function(f),
+            Expr::Extract { expr: inner, .. } => {
+                self.out.functions.insert("extract".into());
+                self.expr(inner);
+            }
+            Expr::Interval(iv) => {
+                self.out.functions.insert("keyword:interval".into());
+                self.expr(&iv.value);
+            }
             Expr::Nested(inner)
             | Expr::UnaryOp { expr: inner, .. }
             | Expr::IsNull(inner)
@@ -612,6 +624,11 @@ impl Walker<'_> {
         let name = f.name.to_string().to_lowercase();
         let args = function_args(&f.args);
         let unqualified = name.rsplit('.').next().unwrap_or(&name);
+        if !matches!(f.args, FunctionArguments::None) {
+            self.out
+                .functions
+                .insert(unqualified.trim_matches('"').to_string());
+        }
         if matches!(unqualified, "date_trunc" | "date_part")
             && args.len() == 2
             && string_literal(args[1]).is_some()

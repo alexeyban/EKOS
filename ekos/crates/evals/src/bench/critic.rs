@@ -463,6 +463,10 @@ pub enum CriticStrategy {
     Agent,
 }
 
+/// RFC 0275: BIRD-CRITIC runs PostgreSQL 14.
+const PG_REFERENCE: ekos_sql_dialect_sdk::DialectReference =
+    ekos_plugin_sql_dialect_postgres::reference::REFERENCE;
+
 /// One cell: `configs/<cell>.toml`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
@@ -486,6 +490,10 @@ pub struct CriticConfig {
     /// Agent: run the problematic SQL in the sandbox and show what it does in the first prompt.
     #[serde(default)]
     pub show_issue_result: bool,
+    /// RFC 0275: a failed fix's error is followed by PostgreSQL 14's sourced replacement when it
+    /// names a function the engine lacks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dialect_reference: bool,
     /// The model route: `ekos.toml`'s `[llm]` keys, read by the CLI.
     #[serde(default)]
     pub llm: serde_json::Value,
@@ -847,10 +855,20 @@ impl Session<'_> {
             return None;
         }
         if failed {
+            let hint = self
+                .cfg
+                .dialect_reference
+                .then(|| run.first_error())
+                .flatten()
+                .and_then(|(_, message)| {
+                    ekos_sqlgen::dialect_ref::repair_hint(message, &PG_REFERENCE)
+                })
+                .map(|h| format!("{h}\n"))
+                .unwrap_or_default();
             return Some(format!(
-                "Testing that fix on the scratch copy:\n{}\nCorrect it, and answer with the \
-                 corrected SQL only, one statement per ```sql block. You may use tools first. \
-                 You have {left} replies left.",
+                "Testing that fix on the scratch copy:\n{}\n{hint}Correct it, and answer with \
+                 the corrected SQL only, one statement per ```sql block. You may use tools \
+                 first. You have {left} replies left.",
                 render_run(&blocks, &run)
             ));
         }
@@ -1288,7 +1306,11 @@ mod tests {
                 statements: stmts
                     .iter()
                     .map(|s| {
-                        if s.contains("bad") {
+                        if s.contains("year(") {
+                            StmtOutcome::Error {
+                                message: "function year(date) does not exist".into(),
+                            }
+                        } else if s.contains("bad") {
                             StmtOutcome::Error {
                                 message: "syntax error".into(),
                             }
@@ -1339,6 +1361,7 @@ mod tests {
             max_tokens: 1000,
             verify: true,
             show_issue_result: true,
+            dialect_reference: false,
             llm: serde_json::Value::Null,
         }
     }
@@ -1358,6 +1381,27 @@ mod tests {
         assert_eq!(o.failed_submissions, 1);
         assert!(!o.final_failed);
         assert_eq!(o.pred_sqls, vec!["SELECT 1"]);
+    }
+
+    #[tokio::test]
+    async fn a_missing_function_is_answered_with_the_sourced_replacement_only_when_asked() {
+        let script = || {
+            Scripted(std::sync::Mutex::new(vec![
+                "```sql\nSELECT year(d) FROM t\n```",
+                "```sql\nSELECT 1\n```",
+                "```sql\nSELECT 1\n```",
+            ]))
+        };
+        let mut cfg = agent_cfg();
+        cfg.verify = false;
+        let plain = solve(&script(), &task(), "S", Some(&FakeSandbox), &cfg).await;
+        assert!(!plain.transcript.join("\n").contains("extract(year FROM ts)"));
+        cfg.dialect_reference = true;
+        let o = solve(&script(), &task(), "S", Some(&FakeSandbox), &cfg).await;
+        let all = o.transcript.join("\n");
+        assert!(all.contains("extract(year FROM ts)"), "{all}");
+        assert!(all.contains("postgresql.org/docs/14"), "{all}");
+        assert_eq!(o.failed_submissions, 1);
     }
 
     #[tokio::test]

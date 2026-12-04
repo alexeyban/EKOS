@@ -50,8 +50,10 @@
 //!   statement is from its first characters misses every statement carrying a `--` banner, which in
 //!   a hand-written schema is most of them. See [`leading_keyword`].
 
+pub mod reference;
+
 use ekos_sql_dialect_sdk::lex::{self, skip_non_code};
-use ekos_sql_dialect_sdk::{DialectFacts, RowLimit, SqlDialectParser};
+use ekos_sql_dialect_sdk::{DialectFacts, DialectReference, RowLimit, SqlDialectParser};
 use sqlparser::dialect::{Dialect, PostgreSqlDialect};
 
 pub struct PostgresDialectParser;
@@ -93,6 +95,11 @@ impl SqlDialectParser for PostgresDialectParser {
             "NULL sorts last in ascending order and first in descending order: add NULLS LAST to ORDER BY … DESC.",
             "COUNT(*) FILTER (WHERE …) counts conditionally; DISTINCT ON (col) keeps the first row of each group.",
         ]
+    }
+
+    /// RFC 0275: PostgreSQL 14's functions and sourced replacements.
+    fn reference(&self) -> Option<&'static DialectReference> {
+        Some(&reference::REFERENCE)
     }
 }
 

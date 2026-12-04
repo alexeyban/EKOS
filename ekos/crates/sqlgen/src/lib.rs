@@ -14,6 +14,7 @@
 
 pub mod agent;
 pub mod analyze;
+pub mod dialect_ref;
 pub mod lint;
 pub mod ossie;
 pub mod probe;

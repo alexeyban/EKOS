@@ -2329,6 +2329,7 @@ name = "ekos-plugin-sql-dialect-postgres"
 version = "1.8.3"
 dependencies = [
  "ekos-sql-dialect-sdk",
+ "postgres",
  "sqlparser",
 ]
 
@@ -2345,6 +2346,7 @@ name = "ekos-plugin-sql-dialect-sqlite"
 version = "1.8.3"
 dependencies = [
  "ekos-sql-dialect-sdk",
+ "rusqlite",
  "sqlparser",
 ]
 

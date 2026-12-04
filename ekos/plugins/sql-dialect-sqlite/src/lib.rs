@@ -5,7 +5,9 @@
 //! behaviour generated SQL most often gets wrong on SQLite (integer division, NULL ordering,
 //! dates stored as text), which the text-to-SQL checks in `ekos-sqlgen` consult.
 
-use ekos_sql_dialect_sdk::{DialectFacts, RowLimit, SqlDialectParser};
+pub mod reference;
+
+use ekos_sql_dialect_sdk::{DialectFacts, DialectReference, RowLimit, SqlDialectParser};
 use sqlparser::dialect::{Dialect, SQLiteDialect};
 
 /// SQLite's documented behaviour: `/` on two integers truncates, NULL is smaller than every
@@ -50,6 +52,11 @@ impl SqlDialectParser for SqliteDialectParser {
             "NULL sorts first in ascending order: filter col IS NOT NULL before ORDER BY col LIMIT n.",
             "There is no boolean type: conditions give 1 or 0, so SUM(cond) counts rows where cond holds.",
         ]
+    }
+
+    /// RFC 0275: the bundled engine's functions and sourced replacements.
+    fn reference(&self) -> Option<&'static DialectReference> {
+        Some(&reference::REFERENCE)
     }
 }
 

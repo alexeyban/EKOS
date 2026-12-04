@@ -3,7 +3,7 @@
 
 use crate::analyze::{Analysis, CmpOp, NumKind, analyze};
 use crate::schema::Schema;
-use ekos_sql_dialect_sdk::DialectFacts;
+use ekos_sql_dialect_sdk::{DialectFacts, DialectReference};
 use serde::{Deserialize, Serialize};
 use sqlparser::dialect::Dialect;
 
@@ -56,7 +56,7 @@ impl Finding {
 /// Every lint code, in order.
 pub const LINT_CODES: &[&str] = &[
     "L001", "L002", "L003", "L004", "L005", "L006", "L007", "L008", "L009", "L010", "L011", "L012",
-    "L013", "L014", "E001",
+    "L013", "L014", "L015", "E001",
 ];
 
 /// Parses and lints `sql`. A statement the dialect's parser cannot read gives `E001` (a warning:
@@ -227,6 +227,43 @@ fn stand_ins(a: &Analysis, schema: &Schema, out: &mut Vec<Finding>) {
                 }),
         ));
     }
+}
+
+/// RFC 0275 L015: a function the engine does not have. With a sourced replacement it is an
+/// error that names the form to write; otherwise a warning (a function a database defines
+/// itself is not in the engine's list).
+pub fn unknown_functions(a: &Analysis, r: &DialectReference) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for name in &a.functions {
+        let is_keyword = name.starts_with("keyword:");
+        if !is_keyword && r.has_function(name) {
+            continue;
+        }
+        let shown = name.trim_start_matches("keyword:").to_uppercase();
+        match r.replacement(name) {
+            Some(e) => out.push(Finding::new(
+                "L015",
+                Severity::Error,
+                format!(
+                    "{} {} has no {shown}: write {} — {} ({})",
+                    r.engine, r.version, e.write, e.meaning, e.url
+                ),
+                None,
+            )),
+            None if !is_keyword && name != "extract" => out.push(Finding::new(
+                "L015",
+                Severity::Warn,
+                format!(
+                    "{shown}() is not a built-in function of {} {}: check that the database \
+                     defines it",
+                    r.engine, r.version
+                ),
+                None,
+            )),
+            None => {}
+        }
+    }
+    out
 }
 
 /// L014: a date function given quoted text where it needs a date; the engines do not convert it
@@ -970,6 +1007,62 @@ mod tests {
             codes("SELECT id FROM cards WHERE released = '2017-01-21'"),
             vec!["L008"],
             "= needs the full stored format"
+        );
+    }
+
+    const REF: DialectReference = DialectReference {
+        engine: "SQLite",
+        version: "3.54",
+        functions: "count\nstrftime\nlower\n",
+        entries: &[ekos_sql_dialect_sdk::RefEntry {
+            id: "sqlite.date.part",
+            topic: "date",
+            write: "strftime('%Y', col)",
+            meaning: "a part of a date",
+            instead_of: &["year", "extract"],
+            example: "SELECT 1",
+            url: "https://www.sqlite.org/lang_datefunc.html",
+        }],
+    };
+
+    fn l015(sql: &str) -> Vec<Finding> {
+        let (a, _) = lint(sql, &SQLiteDialect {}, &SQLITE, &fixture()).unwrap();
+        unknown_functions(&a, &REF)
+    }
+
+    #[test]
+    fn l015_a_borrowed_function_names_the_sourced_replacement() {
+        let f = l015("SELECT COUNT(*) FROM cards WHERE YEAR(released) = 2017");
+        assert_eq!(f.len(), 1);
+        assert_eq!(
+            (f[0].code.as_str(), f[0].severity),
+            ("L015", Severity::Error)
+        );
+        assert!(
+            f[0].message.contains("strftime('%Y', col)"),
+            "{}",
+            f[0].message
+        );
+        assert!(f[0].message.contains("sqlite.org"));
+        let f = l015("SELECT EXTRACT(YEAR FROM released) FROM cards");
+        assert_eq!(
+            f.len(),
+            1,
+            "EXTRACT is not a call to the parser but is checked"
+        );
+    }
+
+    #[test]
+    fn l015_unknown_without_an_entry_warns_and_known_calls_pass() {
+        let f = l015("SELECT soundex_x(name) FROM cards");
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].severity, Severity::Warn);
+        assert!(
+            l015("SELECT strftime('%Y', released), lower(name), COUNT(*) FROM cards").is_empty()
+        );
+        assert!(
+            l015("SELECT CURRENT_TIMESTAMP FROM cards").is_empty(),
+            "a keyword, not a call"
         );
     }
 }

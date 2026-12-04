@@ -7414,3 +7414,16 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] Flash, Claude Haiku 5.5: baseline 47.5%, EKOS agent 54.0% ($0.59 of the $5 cap, smoke tests included)
 - [ ] The 530-task PostgreSQL set and the open set (MySQL, SQL Server, Oracle)
 - [ ] A ledger-built context pack for the critic databases, measured against `ekos-haiku`
+
+## RFC 0275 — The dialect reference, and a local model that prepares (2026-12-04)
+
+- [x] RFC 0275 written and accepted
+- [x] Failure analysis first ($0): K2 tune 0 of 46 failures from SQLite's dialect; BIRD-CRITIC baseline
+  4 of 14 execution errors are PostgreSQL syntax, and the agent's sandbox already fixes nearly all
+- [x] `SqlDialectParser::reference()` (`DialectReference`, `RefEntry`); SQLite 3.54 and PostgreSQL 14
+  function lists read from the engines, 18 + 17 sourced entries, tests (live PostgreSQL)
+- [x] `L015` (a function the engine lacks) in `ekos sql check` / `ekos_sql_check`; repair hints from engine
+  errors; cell flags `dialect-reference` (bench, BIRD-CRITIC)
+- [ ] Local screen on 60 tune questions: XiYanSQL-QwenCoder-3B, OmniSQL-7B, Arctic-Text2SQL-R1-7B
+- [ ] The preparer (`sqlgen::prepare`), only if the screen passes its gate; paid `k2` vs `k2-prep` (≤ $2)
+- [ ] MySQL 8.0 reference (own words, URL citations); `ekos_sql_check` `topics` argument
