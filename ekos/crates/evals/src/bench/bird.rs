@@ -614,6 +614,10 @@ fn render_schema(
         empties: profile_version >= 2,
         quotes: Quotes::for_dialect(h.db.dialect()),
         conventions: profile_version >= 3,
+        integer_cast: match h.db.dialect() {
+            Dialect::Mysql => ekos_sqlgen::conventions::MYSQL_INTEGER_CAST,
+            _ => ekos_sqlgen::conventions::INTEGER_CAST,
+        },
     };
     let raw = || -> Result<String> {
         let mut text = raw_ddl(&h.db)?;

@@ -98,8 +98,10 @@ impl Conventions {
         self == &Conventions::default()
     }
 
-    /// The notes a prompt shows, one per fact. `quote` quotes an identifier for the engine.
-    pub fn notes(&self, quote: &dyn Fn(&str) -> String) -> Vec<String> {
+    /// The notes a prompt shows, one per fact. `quote` quotes an identifier for the engine, and
+    /// `integer` names its integer cast type ([`INTEGER_CAST`]; MySQL refuses `CAST(x AS INTEGER)`
+    /// and needs [`MYSQL_INTEGER_CAST`]).
+    pub fn notes(&self, quote: &dyn Fn(&str) -> String, integer: &str) -> Vec<String> {
         let mut out = Vec::new();
         if self.blank_spaces > 0 {
             out.push(format!(
@@ -116,7 +118,7 @@ impl Conventions {
             out.push(format!("{} mean missing", shown.join(", ")));
         }
         if let Some(f) = &self.format {
-            out.push(f.note());
+            out.push(f.note(integer));
         }
         if !self.grain.is_empty() {
             out.push(grain_note(&self.grain));
@@ -136,8 +138,13 @@ impl Conventions {
     }
 }
 
+/// The integer cast type of SQLite, PostgreSQL, Oracle, ClickHouse, DuckDB and SQL Server.
+pub const INTEGER_CAST: &str = "INTEGER";
+/// MySQL's: `CAST(x AS INTEGER)` is a syntax error there (RFC 0277 §6).
+pub const MYSQL_INTEGER_CAST: &str = "SIGNED";
+
 impl TextFormat {
-    fn note(&self) -> String {
+    fn note(&self, integer: &str) -> String {
         let also = if self.exceptions.is_empty() {
             String::new()
         } else {
@@ -146,7 +153,7 @@ impl TextFormat {
         };
         match self.kind {
             FormatKind::Integer | FormatKind::Year => format!(
-                "text holding whole numbers{also}: compare and order as numbers, CAST(x AS INTEGER)"
+                "text holding whole numbers{also}: compare and order as numbers, CAST(x AS {integer})"
             ),
             FormatKind::Decimal => {
                 format!("text holding numbers{also}: compare and order as numbers, CAST(x AS REAL)")
@@ -550,6 +557,21 @@ mod tests {
     }
 
     #[test]
+    fn the_integer_cast_is_the_engines_own() {
+        let c = Conventions {
+            format: Some(TextFormat {
+                kind: FormatKind::Integer,
+                exceptions: vec![],
+            }),
+            ..Default::default()
+        };
+        let q = |x: &str| x.to_string();
+        assert!(c.notes(&q, INTEGER_CAST)[0].ends_with("CAST(x AS INTEGER)"));
+        // MySQL refuses `CAST(x AS INTEGER)`.
+        assert!(c.notes(&q, MYSQL_INTEGER_CAST)[0].ends_with("CAST(x AS SIGNED)"));
+    }
+
+    #[test]
     fn identifiers_dates_and_words_have_no_format() {
         // Codes with leading zeros are identifiers.
         assert!(
@@ -586,7 +608,7 @@ mod tests {
             grain: g,
             ..Default::default()
         }
-        .notes(&|x: &str| x.to_string())
+        .notes(&|x: &str| x.to_string(), INTEGER_CAST)
         .join("");
         assert!(note.contains("'D' (520 rows) never fill sname"), "{note}");
         // No column differs: no grain.
@@ -675,7 +697,7 @@ mod tests {
             rows_per_value_tenths: Some(31),
             ..Default::default()
         };
-        let notes = c.notes(&|x| format!("`{x}`"));
+        let notes = c.notes(&|x| format!("`{x}`"), INTEGER_CAST);
         assert_eq!(
             notes[0],
             "53433 values of only spaces (a blank test needs TRIM(x) = '')"

@@ -1411,6 +1411,10 @@ question's words suggest (ties, the strictly second highest, a share over a whol
 percentage, a key absent from another period, numbered columns as rows), after the question. They
 are taken from the dialect reference, so each example runs on the engine.
 
+Measured with Haiku 5.5 on the 198 tune questions (K2 against K2 with conventions): SQLite
+74.7% → 79.3%, PostgreSQL 70.2% → 75.8% (the interval excludes zero), MySQL 72.2% → 73.7% (no
+difference shown). A note's cast is the engine's own: MySQL gets `CAST(x AS SIGNED)` (RFC 0277).
+
 **The data's conventions on a live database (RFC 0277).** `ekos profile run` reads the same
 conventions from a `[[databases]]` entry (signal `conventions`, by default for `profile = "p2"`;
 `--signals conventions` at `p1`) into `<state>/profile/conventions.json`. `ekos sql generate`,
@@ -1422,7 +1426,9 @@ conventions, and every table with numbered columns gets a note.
   A column whose name marks personal data is never read for values.
 - Formats and placeholders need regular expressions: PostgreSQL, Oracle, ClickHouse and DuckDB.
   SQL Server and Informix get counts, rows per value and kinds of rows.
-- Columns holding the same values in two tables are left to `ekos relationships discover`.
+- Columns of two tables in one schema holding the same values (`School Type` and `SOCType`) are
+  found by salted signatures computed in the database, then an exact count of shared distinct
+  values; no value leaves the database.
 
 With `--database <name>` (a `[[databases]]` entry) or `--sqlite <file>`, it also runs read-only
 probes on the database: the result, value spellings (`'Germany'` vs `'Berlin, Germany'`), rows

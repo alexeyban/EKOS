@@ -755,7 +755,10 @@ pub fn describe_stats(s: &ColumnStats) -> String {
     for (v, n) in &s.sentinels {
         parts.push(format!("{n} rows hold {v} (likely 'unknown')"));
     }
-    parts.extend(s.conventions.notes(&|x: &str| crate::quote_ident(x)));
+    parts.extend(s.conventions.notes(
+        &|x: &str| crate::quote_ident(x),
+        crate::conventions::INTEGER_CAST,
+    ));
     if !s.examples.is_empty() {
         let ex: Vec<String> = s
             .examples

@@ -28,6 +28,7 @@ use ekos_kir::{
 };
 use ekos_ledger::KnowledgeStore;
 use ekos_observation_sdk::conventions as conv_sql;
+use ekos_observation_sdk::overlap;
 use ekos_observation_sdk::profile::Flavor;
 use ekos_observation_sdk::signals::{self, Coverage};
 use ekos_observation_sdk::usage::{self, TableName};
@@ -184,8 +185,28 @@ struct Measure<'a> {
     redaction: &'a RedactionConfig,
     tier: &'static str,
     min_cell: i64,
+    /// The project's salt, for twin signatures (RFC 0277); `None`: twins are not read.
+    salt: Option<&'a str>,
+    /// Text columns that may hold another table's values, gathered while measuring.
+    twin_candidates: Vec<TwinCandidate>,
     errors: Vec<Value>,
 }
+
+/// A text column worth comparing with other tables' columns (RFC 0277).
+#[derive(Debug, Clone)]
+struct TwinCandidate {
+    owner: String,
+    table: String,
+    column: String,
+    distinct: u64,
+}
+
+/// Most distinct values a twin candidate may have (as at bench prepare).
+const TWIN_MAX_VALUES: u64 = 2000;
+/// Estimated containment from the signatures at which a pair is checked exactly.
+const TWIN_PROPOSE: f64 = 0.5;
+/// Exact checks per database.
+const TWIN_MAX_CHECKS: usize = 40;
 
 impl Measure<'_> {
     fn fail(&mut self, owner: &str, table: &str, what: &str, e: &str) {
@@ -590,8 +611,22 @@ impl Measure<'_> {
                         year_month,
                         time,
                         leading_zero,
+                        date_like,
                     ],
                 )) => {
+                    // A twin is a set of codes or labels: not an identifier, not mostly dates.
+                    if !unique
+                        && c.distinct <= TWIN_MAX_VALUES
+                        && !conv::is_key_name(name)
+                        && date_like * 2 <= values
+                    {
+                        self.twin_candidates.push(TwinCandidate {
+                            owner: owner.to_string(),
+                            table: table.to_string(),
+                            column: name.to_string(),
+                            distinct: c.distinct,
+                        });
+                    }
                     let f = conv::FormatCounts {
                         values,
                         integer,
@@ -644,6 +679,115 @@ impl Measure<'_> {
             conventions: k,
             ..Default::default()
         }
+    }
+}
+
+impl Measure<'_> {
+    /// RFC 0277: columns of different tables holding the same values. Each candidate's salted
+    /// MinHash signature is computed by the database; a pair whose signatures suggest it is checked
+    /// exactly on distinct values. Only digests and counts leave the database.
+    fn twins(&mut self, measured: &mut [MeasuredTable]) {
+        let (Some(salt), true) = (self.salt, self.twin_candidates.len() >= 2) else {
+            return;
+        };
+        let candidates = std::mem::take(&mut self.twin_candidates);
+        let mut signed = Vec::new();
+        for c in candidates {
+            let sig =
+                overlap::signature_sql(self.flavor, &c.owner, &c.table, &c.column, salt, false)
+                    .and_then(|q| self.probe.preview(&q, 1))
+                    .and_then(|p| {
+                        p.rows
+                            .first()
+                            .and_then(|r| overlap::parse_signature(r))
+                            .ok_or_else(|| "the signature query returned no row".to_string())
+                    });
+            match sig {
+                Ok(sig) => signed.push((c, sig)),
+                Err(e) => self.fail(&c.owner, &c.table, "conventions", &e),
+            }
+        }
+        let mut proposals: Vec<(f64, usize, usize)> = Vec::new();
+        for i in 0..signed.len() {
+            for j in i + 1..signed.len() {
+                let ((a, sa), (b, sb)) = (&signed[i], &signed[j]);
+                // Same schema, different tables: a note names the other table without its
+                // schema, and two schemas of small codes match by chance.
+                if a.owner != b.owner
+                    || a.table == b.table
+                    || !conv::twin_names(&a.column, &b.column)
+                {
+                    continue;
+                }
+                let (small, large) = if a.distinct <= b.distinct {
+                    (sa, sb)
+                } else {
+                    (sb, sa)
+                };
+                let est = overlap::containment(small, large);
+                if est >= TWIN_PROPOSE {
+                    proposals.push((est, i, j));
+                }
+            }
+        }
+        proposals.sort_by(|x, y| y.0.total_cmp(&x.0));
+        for (_, i, j) in proposals.into_iter().take(TWIN_MAX_CHECKS) {
+            let (a, b) = (signed[i].0.clone(), signed[j].0.clone());
+            let (small, large) = if a.distinct <= b.distinct {
+                (&a, &b)
+            } else {
+                (&b, &a)
+            };
+            if self.shared_share(small, large) >= conv::TWIN_SHARE {
+                mark_twin(measured, &a, &b);
+                mark_twin(measured, &b, &a);
+            }
+        }
+    }
+
+    /// The share of `small`'s distinct non-blank values found in `large` (0 when it has fewer
+    /// than the minimum, or the check failed).
+    fn shared_share(&mut self, small: &TwinCandidate, large: &TwinCandidate) -> f64 {
+        let flavor = self.flavor;
+        let quoted = |c: &TwinCandidate| ekos_observation_sdk::profile::ident(flavor, &c.column);
+        let r = quoted(small)
+            .and_then(|sc| quoted(large).map(|lc| (sc, lc)))
+            .and_then(|(sc, lc)| {
+                conv_sql::shared_values_sql(
+                    flavor,
+                    (&small.owner, &small.table, &sc),
+                    (&large.owner, &large.table, &lc),
+                )
+            })
+            .and_then(|q| self.probe.preview(&q, 1))
+            .map(|p| p.single_number().unwrap_or_default());
+        match r {
+            Ok(n) if n.len() == 2 && n[0] >= conv::TWIN_MIN_VALUES as i64 => {
+                n[1] as f64 / n[0] as f64
+            }
+            Ok(_) => 0.0,
+            Err(e) => {
+                self.fail(&small.owner, &small.table, "conventions", &e);
+                0.0
+            }
+        }
+    }
+}
+
+/// Notes on `of`'s column that `other` holds the same values (at most three per column).
+fn mark_twin(measured: &mut [MeasuredTable], of: &TwinCandidate, other: &TwinCandidate) {
+    let Some(stats) = measured
+        .iter_mut()
+        .find(|t| t.owner == of.owner && t.table == of.table)
+        .and_then(|t| t.columns.iter_mut().find(|(c, _)| *c == of.column))
+        .map(|(_, s)| s)
+    else {
+        return;
+    };
+    let twins = &mut stats.conventions.twins;
+    let entry = (other.table.clone(), other.column.clone());
+    if twins.len() < 3 && !twins.contains(&entry) {
+        twins.push(entry);
     }
 }
 
@@ -718,6 +862,7 @@ fn measure_database(
     literals: &BTreeMap<(String, String), BTreeSet<String>>,
     opts: &RunOpts<'_>,
     redaction: &RedactionConfig,
+    salt: Option<&str>,
     report: &mut Vec<Value>,
 ) -> Measured {
     let Some(tier) = tier_name(db.profile) else {
@@ -741,6 +886,8 @@ fn measure_database(
         redaction,
         tier,
         min_cell: opts.min_cell,
+        salt,
+        twin_candidates: Vec::new(),
         errors: Vec::new(),
     };
     let mut out = Measured::default();
@@ -786,6 +933,7 @@ fn measure_database(
             out.conventions.extend(m.conventions(t));
         }
     }
+    m.twins(&mut out.conventions);
     let not_measurable = if wants(opts, "cast") {
         measure_conversions(
             &mut m,
@@ -893,12 +1041,26 @@ pub async fn run(config: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<(
     let literals = code_literals(&items);
     let redaction = config.redaction_config();
     let measured_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    // RFC 0277: twin signatures use the project's salt, as `ekos relationships discover` does.
+    let salt = if dbs.iter().any(|d| wants_conventions(&opts, d)) {
+        Some(super::relationships::salt(config, cwd)?)
+    } else {
+        None
+    };
     // Probes are synchronous and may block: one database at a time, off the async runtime.
     let mut all = Measured::default();
     let mut report: Vec<Value> = Vec::new();
     for db in dbs {
         let m = tokio::task::block_in_place(|| {
-            measure_database(db, &objects, &literals, &opts, &redaction, &mut report)
+            measure_database(
+                db,
+                &objects,
+                &literals,
+                &opts,
+                &redaction,
+                salt.as_deref(),
+                &mut report,
+            )
         });
         all.columns.extend(m.columns);
         all.grain.extend(m.grain);
@@ -1720,9 +1882,9 @@ mod tests {
                     Vec::new()
                 }
             } else if sql.contains("SELECT DISTINCT TRIM(\"q1\"::text)") {
-                vec![row(&["40", "0", "0", "0", "0", "38", "0"])]
+                vec![row(&["40", "0", "0", "0", "0", "38", "0", "0"])]
             } else if sql.contains("SELECT DISTINCT") {
-                vec![row(&["300", "2", "3", "0", "0", "0", "0"])]
+                vec![row(&["300", "2", "3", "0", "0", "0", "0", "0"])]
             } else if sql.starts_with("SELECT COUNT(*), COUNT(\"rtype\")") {
                 // rows; per column: non-null, distinct, empty, spaces, longest.
                 vec![row(&[
@@ -1773,6 +1935,8 @@ mod tests {
             redaction: &redaction,
             tier: "p2",
             min_cell: 5,
+            salt: None,
+            twin_candidates: Vec::new(),
             errors: Vec::new(),
         };
         let measured = m.conventions(&t).expect("a measured table");
@@ -1802,5 +1966,92 @@ mod tests {
         let text = schema.describe("satscores").unwrap();
         assert!(text.contains("'D' (520 rows) never fill sname"), "{text}");
         assert!(text.contains("'-' on 125 rows mean missing"), "{text}");
+    }
+
+    /// Two tables whose label columns hold the same values: equal signatures, then an exact check
+    /// finding 9 of 10 values shared.
+    struct Twins;
+
+    impl Probe for Twins {
+        fn preview(&self, sql: &str, _: usize) -> Result<ekos_sqlgen::probe::Preview, String> {
+            let row = |cells: &[&str]| -> Vec<Option<String>> {
+                cells.iter().map(|c| Some(c.to_string())).collect()
+            };
+            let rows = if sql.contains("md5(") {
+                let mut r = vec![Some("10".to_string()), None];
+                r.extend((0..overlap::K).map(|i| Some(format!("{i:08x}"))));
+                vec![r]
+            } else if sql.contains("LEFT JOIN") {
+                vec![row(&["10", "9"])]
+            } else if sql.contains("SELECT DISTINCT") {
+                // Formats: ten labels, none a number or a date.
+                vec![row(&["10", "0", "0", "0", "0", "0", "0", "0"])]
+            } else if sql.starts_with("SELECT COUNT(*), COUNT(") {
+                vec![row(&["100", "100", "10", "0", "0", "12"])]
+            } else {
+                Vec::new()
+            };
+            Ok(ekos_sqlgen::probe::Preview {
+                columns: Vec::new(),
+                rows,
+                truncated: false,
+            })
+        }
+    }
+
+    #[test]
+    fn twins_are_proposed_by_signature_and_checked_exactly() {
+        let db = DatabaseConfig {
+            name: "bird".into(),
+            kind: DatabaseKind::Postgres,
+            connect: String::new(),
+            user: String::new(),
+            password_env: String::new(),
+            path: None,
+            owners: vec!["public".into()],
+            profile: DatabaseProfile::P2,
+            dictionary: None,
+        };
+        let table = |name: &str, column: &str| {
+            let mut t = KirObject::new(name, ObjectKind::Table);
+            t.properties.insert("owner".into(), json!("public"));
+            t.properties.insert(
+                "columns".into(),
+                json!([{"name": column, "data_type": "text"}]),
+            );
+            t
+        };
+        let redaction = RedactionConfig::default();
+        let mut m = Measure {
+            db: &db,
+            flavor: Flavor::Postgres,
+            probe: &Twins,
+            redaction: &redaction,
+            tier: "p2",
+            min_cell: 5,
+            salt: Some("abc123"),
+            twin_candidates: Vec::new(),
+            errors: Vec::new(),
+        };
+        let mut measured: Vec<MeasuredTable> = [
+            table("frpm", "School Type"),
+            table("schools", "SOCType"),
+            table("other", "sname_code"),
+        ]
+        .iter()
+        .filter_map(|t| m.conventions(t))
+        .collect();
+        assert_eq!(m.twin_candidates.len(), 2, "a code column is no candidate");
+        m.twins(&mut measured);
+        assert!(m.errors.is_empty(), "{:?}", m.errors);
+        assert_eq!(
+            measured[0].columns[0].1.conventions.twins,
+            vec![("schools".to_string(), "SOCType".to_string())]
+        );
+        assert_eq!(
+            measured[1].columns[0].1.conventions.twins,
+            vec![("frpm".to_string(), "School Type".to_string())]
+        );
+        assert!(measured[2].columns[0].1.conventions.twins.is_empty());
     }
 }

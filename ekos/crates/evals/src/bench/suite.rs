@@ -89,8 +89,9 @@ impl ServerSpec {
         match std::env::var(&self.url_env) {
             Ok(v) if !v.trim().is_empty() => Ok(v),
             _ => bail!(
-                "{} is not set: give it the read-only connection URL of the PostgreSQL server \
-                 that holds this suite (postgresql://<reader>:<password>@<host>:<port>/<db>)",
+                "{} is not set: give it the read-only connection URL of the server that holds \
+                 this suite (postgresql://<reader>:<password>@<host>:<port>/<db> or \
+                 mysql://<reader>:<password>@<host>:<port>)",
                 self.url_env
             ),
         }

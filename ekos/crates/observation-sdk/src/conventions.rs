@@ -11,6 +11,9 @@
 //!   column such as `rtype` `'D'` / `'S'`), only to read its kinds of rows; never for a column whose
 //!   name classifies it as personal data.
 //!
+//! Twins (two tables holding the same values) are proposed by `overlap`'s salted signatures and
+//! checked by [`shared_values_sql`], which returns counts only.
+//!
 //! Text formats and placeholders need a regular-expression match, which PostgreSQL, Oracle,
 //! ClickHouse and DuckDB have; SQL Server and Informix get counts, rows per value and kinds of rows.
 //! Blank-of-spaces counts are left out for SQL Server and Informix, whose comparisons pad with
@@ -35,6 +38,8 @@ const YEAR: &str = "^(18[0-9][0-9]|19[0-9][0-9]|20[0-9][0-9]|2100)$";
 const YEAR_MONTH: &str = "^(18|19|20)[0-9][0-9](0[1-9]|1[0-2])$";
 const TIME: &str = "^[0-9]+:(.*:)?[0-9][0-9]([.][0-9]+)?$";
 const LEADING_ZERO: &str = "^0[^.]";
+/// Starts with four digits: a date or a year (`2010-02-22`, `1993`), never a twin's evidence.
+const DATE_LIKE: &str = "^[0-9][0-9][0-9][0-9]";
 const PRINTABLE: &str = "^[ -~]+$";
 const LETTER_DIGIT_OR_SIGN: &str = "[[:alnum:]+]";
 /// Words for nothing, as `ekos_sqlgen::conventions::is_placeholder` lists them.
@@ -193,16 +198,24 @@ pub fn parse_counts(n_columns: usize, row: &[Option<String>]) -> Option<(u64, Ve
 }
 
 /// The distinct non-blank trimmed values of one column, counted per format: `values, integer,
-/// decimal, year, year_month, time, leading_zero`. `None` where the engine has no pattern match.
+/// decimal, year, year_month, time, leading_zero, date_like`. `None` where the engine has no pattern match.
 pub fn formats_sql(flavor: Flavor, owner: &str, table: &str, col: &str) -> Option<String> {
     if !reads_patterns(flavor) {
         return None;
     }
     let v = "v";
-    let sums: Vec<String> = [INTEGER, DECIMAL, YEAR, YEAR_MONTH, TIME, LEADING_ZERO]
-        .iter()
-        .map(|p| format!("SUM(CASE WHEN {} THEN 1 ELSE 0 END)", regex(flavor, v, p)))
-        .collect();
+    let sums: Vec<String> = [
+        INTEGER,
+        DECIMAL,
+        YEAR,
+        YEAR_MONTH,
+        TIME,
+        LEADING_ZERO,
+        DATE_LIKE,
+    ]
+    .iter()
+    .map(|p| format!("SUM(CASE WHEN {} THEN 1 ELSE 0 END)", regex(flavor, v, p)))
+    .collect();
     let non_blank = match flavor {
         Flavor::Oracle => "v IS NOT NULL",
         _ => "v <> ''",
@@ -216,12 +229,13 @@ pub fn formats_sql(flavor: Flavor, owner: &str, table: &str, col: &str) -> Optio
     ))
 }
 
-/// `[values, integer, decimal, year, year_month, time, leading_zero]` from [`formats_sql`].
-pub fn parse_formats(row: &[Option<String>]) -> Option<[u64; 7]> {
-    if row.len() != 7 {
+/// `[values, integer, decimal, year, year_month, time, leading_zero, date_like]` from
+/// [`formats_sql`].
+pub fn parse_formats(row: &[Option<String>]) -> Option<[u64; 8]> {
+    if row.len() != 8 {
         return None;
     }
-    let mut out = [0u64; 7];
+    let mut out = [0u64; 8];
     for (i, slot) in out.iter_mut().enumerate() {
         *slot = int(row.get(i)).unwrap_or(0).max(0) as u64;
     }
@@ -298,10 +312,7 @@ pub fn grain_sql(
 pub type GrainCounts = (String, u64, Vec<(String, u64)>);
 
 /// `(value, rows, [(other column, filled rows)])` from [`grain_sql`].
-pub fn parse_grain(
-    others: &[(String, String)],
-    rows: &[Vec<Option<String>>],
-) -> Vec<GrainCounts> {
+pub fn parse_grain(others: &[(String, String)], rows: &[Vec<Option<String>>]) -> Vec<GrainCounts> {
     let others: Vec<&String> = others.iter().take(MAX_GRAIN_OTHERS).map(|o| &o.0).collect();
     rows.iter()
         .filter(|r| r.len() == 2 + others.len())
@@ -321,6 +332,38 @@ pub fn parse_grain(
             Some((v, n, filled))
         })
         .collect()
+}
+
+/// The exact check of two columns proposed as twins by their signatures: `small`'s distinct
+/// non-blank values, and how many of them are among `large`'s. `(owner, table, quoted column)`.
+pub fn shared_values_sql(
+    flavor: Flavor,
+    small: (&str, &str, &str),
+    large: (&str, &str, &str),
+) -> Result<String, String> {
+    let side = |(owner, table, col): (&str, &str, &str)| -> Result<String, String> {
+        let v = trim(flavor, &as_text(flavor, col));
+        let non_blank = match flavor {
+            Flavor::Oracle => format!("{v} IS NOT NULL"),
+            _ => format!("{v} <> ''"),
+        };
+        Ok(format!(
+            "SELECT DISTINCT {v} AS k FROM {} WHERE {col} IS NOT NULL AND {non_blank}",
+            table_ref(flavor, owner, table)?
+        ))
+    };
+    // A LEFT JOIN fills a missing row with the type's default in ClickHouse unless told not to.
+    let settings = match flavor {
+        Flavor::ClickHouse => " SETTINGS join_use_nulls = 1",
+        _ => "",
+    };
+    Ok(format!(
+        "SELECT {}, SUM(CASE WHEN p.k IS NULL THEN 0 ELSE 1 END) FROM ({}) c LEFT JOIN ({}) p \
+         ON c.k = p.k{settings}",
+        count(flavor, "*"),
+        side(small)?,
+        side(large)?,
+    ))
 }
 
 #[cfg(test)]
@@ -407,11 +450,21 @@ mod tests {
                 .unwrap()
                 .contains("match(v, '^-?[0-9]+$')")
         );
-        let row: Vec<Option<String>> = ["12", "10", "11", "0", "0", "1", "2"]
+        let row: Vec<Option<String>> = ["12", "10", "11", "0", "0", "1", "2", "0"]
             .iter()
             .map(|s| Some(s.to_string()))
             .collect();
-        assert_eq!(parse_formats(&row), Some([12, 10, 11, 0, 0, 1, 2]));
+        assert_eq!(parse_formats(&row), Some([12, 10, 11, 0, 0, 1, 2, 0]));
+        let shared = shared_values_sql(
+            Flavor::ClickHouse,
+            ("s", "frpm", "`School Type`"),
+            ("s", "schools", "`SOCType`"),
+        )
+        .unwrap();
+        assert!(
+            shared.contains("LEFT JOIN") && shared.ends_with("SETTINGS join_use_nulls = 1"),
+            "{shared}"
+        );
         assert_eq!(
             parse_value_counts(&[
                 vec![Some("-".into()), Some("125".into())],

@@ -7455,5 +7455,9 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
   PostgreSQL end to end (16 tables, 3 s)
 - [x] MySQL 8.4 reference: 399 functions from `mysql.help_topic`, 18 entries + 6 query shapes, live test
 - [x] `ekos_sql_check` `topics`
-- [ ] Twin columns on live databases (needs value sets from two tables; today `ekos relationships discover`)
-- [ ] Measure the live conventions on the BIRD PostgreSQL / MySQL suites (metered; needs approval)
+- [x] Twin columns on live databases: salted signatures in the database, exact shared-value check, same
+  schema only; `california_schools` on PostgreSQL finds the bench's 17 twin columns
+- [x] Measure the conventions on the BIRD PostgreSQL / MySQL suites (Haiku, tune, $1.15 of $2):
+  PostgreSQL +5.6 (70.2 → 75.8, CI excludes 0); MySQL +1.5 (72.2 → 73.7, not shown) after the integer
+  cast became the engine's own (`SIGNED`; MySQL refuses `CAST(x AS INTEGER)`)
+- [ ] Read why MySQL gains less, question by question (15 flip right, 12 wrong)

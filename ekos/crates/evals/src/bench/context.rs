@@ -480,6 +480,8 @@ pub struct Shown {
     /// RFC 0276 (cell `profile-version = 3`): the data's conventions — placeholders, text
     /// formats, grain, twins, rows per value, sentinels, numbered column groups.
     pub conventions: bool,
+    /// RFC 0277: the engine's integer cast type in convention notes (`SIGNED` on MySQL).
+    pub integer_cast: &'static str,
 }
 
 impl Default for Shown {
@@ -489,6 +491,7 @@ impl Default for Shown {
             empties: false,
             quotes: Quotes::Backtick,
             conventions: false,
+            integer_cast: conv::INTEGER_CAST,
         }
     }
 }
@@ -550,7 +553,10 @@ impl ColumnProfile {
             for (v, n) in &self.sentinels {
                 parts.push(format!("{n} rows hold {v} (likely 'unknown')"));
             }
-            parts.extend(self.conventions.notes(&|x: &str| shown.quotes.quote(x)));
+            parts.extend(
+                self.conventions
+                    .notes(&|x: &str| shown.quotes.quote(x), shown.integer_cast),
+            );
         }
         if shown.examples && !self.examples.is_empty() {
             let ex: Vec<String> = self

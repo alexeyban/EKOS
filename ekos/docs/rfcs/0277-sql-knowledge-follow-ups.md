@@ -40,8 +40,27 @@ Then, only where the counts call for it:
   lists no exceptions.
 - `placeholders`, `grain` and `rows_per_value` are unchanged.
 
-**Twins are not read live.** They need value sets from two tables. Joins between tables are
-`ekos relationships discover`'s work (RFC 0252), which compares salted signatures, never values.
+**Twins (amendment, 2026-12-05).** Columns of two tables holding the same values are found
+without moving a value out of the database:
+1. **Candidates.** Text columns with 3–2000 distinct values that are not unique, not named as an
+   identifier or code, and not mostly date-like. The format query counts distinct values starting
+   with four digits.
+2. **Signatures.** Each candidate gets RFC 0252's salted MinHash signature
+   (`overlap::signature_sql`, with the project's salt).
+3. **Proposals.** Pairs come from different tables of the **same schema**, with names
+   `twin_names` accepts, and an estimated containment ≥ 0.5.
+4. **Exact check.** At most 40 per database, by `conventions::shared_values_sql`: the smaller
+   column's distinct non-blank values, and how many of them are in the larger's.
+5. **Result.** At least 80% shared (`TWIN_SHARE`) makes both columns twins. Only digests and counts
+   leave the database.
+
+Same schema only, because a note names the other table without its schema. On BIRD in
+PostgreSQL the first version paired `frpm."Low Grade"` with `formula_1.driverstandings.positiontext`
+(small integers in two unrelated databases).
+
+The first version left twins to `ekos relationships discover`. On
+`california_schools` the live run now finds exactly the 17 twin columns the bench's SQLite
+profile finds (`School Type` / `SOCType`, `Charter Funding Type` / `FundingType`, …).
 
 ### 2.2 What leaves the database
 
@@ -124,3 +143,38 @@ The BIRD bench is unchanged. It builds its own schema, so no cell's prompt or ha
   `california_schools` and `formula_1` in PostgreSQL, through a read-only role. It took 3 s for 16
   tables. It found the `rtype` grain (`'D'` rows never fill `sname`), lap and qualifying times
   stored as text, and positions stored as text: the facts the bench finds on SQLite.
+
+## 6. Measurement on BIRD in PostgreSQL and MySQL (2026-12-05)
+
+**What was measured.** The bench's own conventions, built at `eval bench prepare` from each engine
+(`context.rs::ProfileSql`, profile v6), shown to the `profile-version = 3` cell. They come from the
+same `sqlgen::conventions` rules as the live notes, but not through `ekos profile run`. The RFC
+0276 SQLite result was +4.6 points on tune (K2 74.7% → 79.3%).
+
+**Cells.** `configs/anthropic-haiku/{k2,k2-know}` in `bird-mini-dev-pg` and `bird-mini-dev-mysql`:
+the RFC 0276 SQLite cells, Haiku 5.5 on `ANTHROPIC_API_KEY`, prompt cache on. Tune split, 198
+questions, paired.
+
+| Suite | K2 | K2 + conventions | Difference | 95% CI | McNemar p |
+|---|---|---|---|---|---|
+| PostgreSQL 16 | 70.2% | 75.8% | +5.6 | [+0.5, +11.1] | 0.061 |
+| MySQL 8.4, first run | 72.2% | 70.7% | −1.5 | [−7.1, +4.0] | 0.74 |
+| MySQL 8.4, `SIGNED` cast | 72.2% | 73.7% | +1.5 | [−3.5, +6.6] | 0.70 |
+
+**PostgreSQL** gains as SQLite did. Questions 211 and 226 (`k_symbol` of spaces) and 30 (ties)
+flip to right on both engines.
+
+**MySQL's first run showed the model SQL MySQL refuses.** The integer note said
+`CAST(x AS INTEGER)`, which is a syntax error in MySQL (its integer cast types are `SIGNED` and
+`UNSIGNED`; `REAL` and `DOUBLE` are accepted). `Conventions::notes` now takes the engine's integer
+cast type (`INTEGER_CAST`, `MYSQL_INTEGER_CAST`). The bench picks it from the suite's dialect. The
+live path is unchanged: it reads no MySQL database, and every engine it does read accepts
+`INTEGER`. SQLite and PostgreSQL prompts are byte for byte the same.
+
+With the engine's own cast, MySQL gains 1.5 points. The interval includes zero, so no difference
+is shown. 173 of the re-run's 447 calls were served from the LLM cache: they were the questions
+whose prompts held no integer note, so their requests were byte-identical to the first run's.
+The same three questions (30, 211, 226) flip to right; 15 flip to right and 12 to wrong in all.
+Why MySQL gains less than SQLite and PostgreSQL, question by question, is left open (`TODO.md`).
+
+**Spend:** $1.15 (PostgreSQL $0.48, MySQL $0.66 over three runs) of the $2 approved, on `ANTHROPIC_API_KEY`.
