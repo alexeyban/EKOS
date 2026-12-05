@@ -2308,6 +2308,19 @@ enum SqlCommands {
         allow_writable_role: bool,
         #[arg(long)]
         json: bool,
+        /// Write the final SQL to this file as a draft verified query (RFC 0276): the question
+        /// and an empty `-- verified-by:` line, which a person fills in after checking it
+        #[arg(long, value_name = "FILE")]
+        save_as: Option<PathBuf>,
+    },
+    /// The verified queries and view definitions text-to-SQL may offer as examples (RFC 0276),
+    /// from the latest compile. No model call
+    Examples {
+        /// Only those reading this table
+        #[arg(long)]
+        table: Option<String>,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -3002,7 +3015,10 @@ fn emits_machine_output(command: &Commands) -> bool {
             subcommand: CheckCommands::Explain { json, .. } | CheckCommands::CodeVsData { json, .. },
         } => *json,
         Commands::Sql {
-            subcommand: SqlCommands::Check { json, .. } | SqlCommands::Generate { json, .. },
+            subcommand:
+                SqlCommands::Check { json, .. }
+                | SqlCommands::Generate { json, .. }
+                | SqlCommands::Examples { json, .. },
         } => *json,
         Commands::Talend {
             subcommand: TalendCommands::Assess { json, .. } | TalendCommands::Explain { json, .. },
@@ -3397,6 +3413,7 @@ where
                 allow_metered,
                 allow_writable_role,
                 json,
+                save_as,
             } => {
                 crate::commands::sql_check::generate(
                     &config,
@@ -3414,9 +3431,13 @@ where
                         allow_metered,
                         allow_writable_role,
                         json,
+                        save_as: save_as.as_deref(),
                     },
                 )
                 .await
+            }
+            SqlCommands::Examples { table, json } => {
+                crate::commands::sql_check::examples(&config, &cwd, table.as_deref(), json)
             }
         },
         Commands::Freshness { json, limit } => {

@@ -246,6 +246,7 @@ fn cell(name: &str, context: ContextKind, evidence: bool, value_lookup: bool) ->
         data_signals: false,
         checks: Vec::new(),
         dialect_reference: false,
+        patterns: false,
         llm: serde_json::json!({"provider": "ollama", "model": "fixture"}),
     }
 }

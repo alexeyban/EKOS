@@ -14,6 +14,9 @@ const FORMAT: &str = "https://www.postgresql.org/docs/14/functions-formatting.ht
 const UPDATE: &str = "https://www.postgresql.org/docs/14/sql-update.html";
 const JSON: &str = "https://www.postgresql.org/docs/14/functions-json.html";
 const MATH: &str = "https://www.postgresql.org/docs/14/functions-math.html";
+const WINDOW: &str = "https://www.postgresql.org/docs/14/functions-window.html";
+const SUBQUERY: &str = "https://www.postgresql.org/docs/14/functions-subquery.html";
+const SELECT: &str = "https://www.postgresql.org/docs/14/sql-select.html";
 
 pub const ENTRIES: &[RefEntry] = &[
     RefEntry {
@@ -197,6 +200,61 @@ pub const ENTRIES: &[RefEntry] = &[
         instead_of: &["truncate"],
         example: "SELECT 7 / 2, 7::numeric / 2, round((2.0 / 3)::numeric, 2)",
         url: MATH,
+    },
+    // RFC 0276: query shapes (topic `pattern`), chosen per question by `ekos_sqlgen::patterns`.
+    RefEntry {
+        id: "postgres.pattern.ties",
+        topic: "pattern",
+        write: "WHERE x = (SELECT max(x) FROM …), RANK() OVER (ORDER BY x DESC) = 1, or FETCH FIRST 1 ROWS WITH TIES",
+        meaning: "every row sharing the top value; LIMIT 1 keeps only one of them",
+        instead_of: &[],
+        example: "SELECT n FROM (VALUES ('a', 3), ('b', 3), ('c', 1)) t(n, x) ORDER BY x DESC FETCH FIRST 1 ROWS WITH TIES",
+        url: SELECT,
+    },
+    RefEntry {
+        id: "postgres.pattern.second",
+        topic: "pattern",
+        write: "WHERE x = (SELECT max(x) FROM t WHERE x < (SELECT max(x) FROM t)), or DENSE_RANK() OVER (ORDER BY x DESC) = 2",
+        meaning: "the second highest value is the best one strictly below the highest; every row holding it",
+        instead_of: &[],
+        example: "SELECT n FROM (SELECT n, dense_rank() OVER (ORDER BY x DESC) AS r FROM (VALUES ('a', 3), ('b', 2), ('c', 2)) t(n, x)) s WHERE r = 2",
+        url: WINDOW,
+    },
+    RefEntry {
+        id: "postgres.pattern.cohort",
+        topic: "pattern",
+        write: "FROM cohort c LEFT JOIN facts f ON … GROUP BY c.id, then coalesce(cnt, 0); divide by count(DISTINCT c.id)",
+        meaning: "an average or share over a cohort counts every member, also those with no matching rows",
+        instead_of: &[],
+        example: "SELECT 1.0 * count(f.cid) / count(DISTINCT c.id) FROM (VALUES (1), (2)) c(id) LEFT JOIN (VALUES (1), (1)) f(cid) ON f.cid = c.id",
+        url: SELECT,
+    },
+    RefEntry {
+        id: "postgres.pattern.ratio",
+        topic: "pattern",
+        write: "100.0 * count(*) FILTER (WHERE cond) / NULLIF(count(*), 0)",
+        meaning: "a percentage as numeric, NULL instead of a division error when the group is empty",
+        instead_of: &[],
+        example: "SELECT 100.0 * count(*) FILTER (WHERE x > 1) / NULLIF(count(*), 0) FROM (VALUES (1), (2), (3)) t(x)",
+        url: AGG,
+    },
+    RefEntry {
+        id: "postgres.pattern.absent",
+        topic: "pattern",
+        write: "WHERE NOT EXISTS (SELECT 1 FROM t o WHERE o.key = t.key AND o.period = …)",
+        meaning: "rows whose key does not appear in another period or set; NOT IN is empty when the list holds a NULL",
+        instead_of: &[],
+        example: "SELECT name FROM (VALUES ('A', 2000), ('A', 2017), ('B', 2017)) r(name, y) WHERE y = 2017 AND NOT EXISTS (SELECT 1 FROM (VALUES ('A', 2000)) o(name, y) WHERE o.name = r.name)",
+        url: SUBQUERY,
+    },
+    RefEntry {
+        id: "postgres.pattern.unpivot",
+        topic: "pattern",
+        write: "FROM t CROSS JOIN LATERAL (VALUES (c_1), (c_2), …) u(v)",
+        meaning: "numbered columns of one kind turned into rows, so a value can be joined or counted once per row",
+        instead_of: &[],
+        example: "SELECT id, v FROM (VALUES (1, 7, 8)) t(id, p_1, p_2) CROSS JOIN LATERAL (VALUES (p_1), (p_2)) u(v)",
+        url: SELECT,
     },
 ];
 

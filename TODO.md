@@ -7429,3 +7429,16 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] Gate failed (best 25% < 40%; all three together 33%): the preparer is not built, no paid run, $0 spent.
   Local models are right where K2 is wrong on 3 of 60 questions, the ceiling for any preparer
 - [ ] MySQL 8.0 reference (own words, URL citations); `ekos_sql_check` `topics` argument
+
+## RFC 0276 — More knowledge for text-to-SQL (2026-12-05)
+
+- [x] Part 0 ($0): K2's 48 tune failures tagged — placeholder 5, format 6, grain 3, twin 3, entity 4,
+  repeated 1, pattern 3, reading 23 (`evals/bench/bird-mini-dev/analysis/rfc0276-failures.md`)
+- [x] Part A: `sqlgen::conventions` + profile v6 (`profile-version = 3` cells)
+- [x] Part B: pattern entries in the SQLite / PostgreSQL references, `sqlgen::patterns`, cell flag `patterns`
+- [x] Part C: `VerifiedQuery` (files under `queries/` with `-- verified-by:`), view definitions as estate
+  examples, `similar_queries` tool, `ekos sql examples`, `ekos sql generate --save-as`
+- [x] Part D: shared, approved annotations and confirmed code meanings as table notes
+- [x] Part E ($1.44 of $3): conventions +4.5 on tune, +2.3 on hold (77.8% vs 75.5%, p = 0.34); query
+  shapes add nothing on top
+- [ ] Live databases: conventions from `ekos profile run` (RFC 0252 signals), so `ekos sql generate` sees them

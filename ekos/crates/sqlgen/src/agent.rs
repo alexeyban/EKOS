@@ -106,6 +106,20 @@ impl Toolbox<'_> {
             },
             // RFC 0246: a metric a semantic model defines.
             "metric" => self.schema.describe_metric(&arg("name")),
+            // RFC 0276: verified queries and estate SQL like the text.
+            "similar_queries" => {
+                let found = crate::examples::similar(
+                    &arg("text"),
+                    self.schema,
+                    self.dialect,
+                    crate::examples::MAX_EXAMPLES,
+                );
+                if found.is_empty() {
+                    "no verified query or view is like that".into()
+                } else {
+                    crate::examples::render(&found).trim().to_string()
+                }
+            }
             "check_sql" => {
                 let (_, f) = self.check(&arg("sql"));
                 if f.is_empty() {
@@ -159,6 +173,7 @@ pub const TOOLS: &[&str] = &[
     "run_sql",
     "check_sql",
     "metric",
+    "similar_queries",
 ];
 
 /// One tool call as the model wrote it.
@@ -250,6 +265,18 @@ pub fn protocol(max_turns: usize, verify: bool) -> String {
 /// defines (RFC 0246). Without metrics the text is exactly [`protocol`]'s, so benchmark prompts
 /// do not change.
 pub fn protocol_with(max_turns: usize, verify: bool, metrics: bool) -> String {
+    protocol_for(max_turns, verify, metrics, false)
+}
+
+/// [`protocol_with`], plus the `similar_queries` tool when the schema holds verified queries or
+/// estate SQL (RFC 0276). Without examples the text is exactly [`protocol_with`]'s.
+pub fn protocol_for(max_turns: usize, verify: bool, metrics: bool, examples: bool) -> String {
+    let example_line = if examples {
+        "- similar_queries {\"text\"}: verified queries and view definitions of this estate like \
+         the text, with their SQL; adapt one when it answers a similar question\n"
+    } else {
+        ""
+    };
     let metric_line = if metrics {
         "- metric {\"name\"}: how a metric the semantic model defines is computed (by name or \
          synonym); use that definition when the question asks for it\n"
@@ -271,6 +298,7 @@ pub fn protocol_with(max_turns: usize, verify: bool, metrics: bool) -> String {
          - check_sql {{\"sql\"}}: likely problems in a query (unknown names, value spellings, \
          joins that repeat rows, integer division, NULL ordering, ties)\n\
          {metric_line}\
+         {example_line}\
          When you are sure, give the final SQL in one ```sql block; it is checked before it is \
          accepted. You have at most {max_turns} replies in total.\n"
     );
@@ -302,9 +330,10 @@ pub async fn run(
     };
     let mut user = if cfg.tools {
         let metrics = !tb.schema.metrics.is_empty();
+        let examples = !tb.schema.examples.is_empty();
         format!(
             "{prompt}{}",
-            protocol_with(cfg.max_turns, cfg.verify, metrics)
+            protocol_for(cfg.max_turns, cfg.verify, metrics, examples)
         )
     } else {
         prompt.to_string()
@@ -719,6 +748,12 @@ mod tests {
         assert_eq!(protocol(5, true), protocol_with(5, true, false));
         assert!(!protocol(5, false).contains("- metric"));
         assert!(protocol_with(5, false, true).contains("- metric {\"name\"}"));
+        // RFC 0276: the examples tool is offered only when there are examples.
+        assert_eq!(
+            protocol_with(5, true, false),
+            protocol_for(5, true, false, false)
+        );
+        assert!(protocol_for(5, true, false, true).contains("- similar_queries {\"text\"}"));
     }
 
     #[test]

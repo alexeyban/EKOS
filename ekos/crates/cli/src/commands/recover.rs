@@ -19,8 +19,8 @@ use ekos_recovery::{
     PythonAnalyzerPass, PythonStats, RequirementsAnalyzerPass, RustAnalyzerPass, RustStats,
     SchemaHistoryPass, SchemaHistoryStats, SqlAnalyzerPass, SqlTransformAnalyzerPass,
     SqlTransformStats, TalendAnalyzerPass, TalendStats, Task, TreasuryAnalyzerPass,
-    TriggerAnalyzerPass, TriggerStats, ViewAnalyzerPass, ViewStats, build_dialect_registry,
-    llm::LlmProvider, resolve_dialect_name,
+    TriggerAnalyzerPass, TriggerStats, VerifiedQueryAnalyzerPass, ViewAnalyzerPass, ViewStats,
+    build_dialect_registry, llm::LlmProvider, resolve_dialect_name,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -889,6 +889,18 @@ fn register_file_analysis_passes(
         .with_file(f.file_key.to_string());
         sql_stats.views.push(view_pass.stats_handle());
         pass_manager.register(Box::new(view_pass));
+    }
+
+    // ── Verified queries (RFC 0276): a question and the SQL a person checked ──
+    if ekos_recovery::verified_query_analyzer::applies_to(f.rel_str, f.sql) {
+        let pass = VerifiedQueryAnalyzerPass::new(
+            f.rel_str,
+            f.sql.to_string(),
+            f.dialect_name,
+            f.dialect_parser.sqlparser_dialect(),
+        )
+        .with_file(f.file_key.to_string());
+        pass_manager.register(Box::new(pass));
     }
 
     // ── Triggers (RFC 0163) — classified later, against their functions ──

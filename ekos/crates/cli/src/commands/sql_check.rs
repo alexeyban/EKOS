@@ -74,16 +74,29 @@ pub fn schema_of(
     Ok(Schema::from_ledger(&objects, &relationships).with_ossie(&knowledge))
 }
 
-/// [`schema_of`] for a workspace: its own Ossie file list.
+/// [`schema_of`] for a workspace: its own Ossie file list; examples (RFC 0276) only from the
+/// latest compile, so a deleted query file is never offered; and what people stated — shared,
+/// approved annotations and confirmed code meanings.
 pub(crate) fn schema_for(
     config: &EkosConfig,
     cwd: &Path,
     store: &dyn KnowledgeReader,
 ) -> Result<Schema> {
-    schema_of(
+    let mut schema = schema_of(
         store,
         super::export::current_ossie_files(config, cwd).as_ref(),
-    )
+    )?;
+    let model = config.ekos_dir(cwd).join("ckm").join("model.json");
+    if let Some(ids) = super::interaction::compiled_ids(&model) {
+        schema.examples.retain(|e| {
+            e.id.parse::<ekos_kir::KirId>()
+                .is_ok_and(|id| ids.contains(&id))
+        });
+    }
+    let objects = store.all_objects()?;
+    let semantics = super::semantics::items_in(config, cwd, store).unwrap_or_default();
+    ekos_sqlgen::knowledge::add_stated_knowledge(&mut schema, &objects, &semantics);
+    Ok(schema)
 }
 
 fn parser_for(dialect: &str) -> Result<Box<dyn SqlDialectParser>> {
@@ -585,6 +598,8 @@ pub struct GenerateOpts<'a> {
     pub allow_metered: bool,
     pub allow_writable_role: bool,
     pub json: bool,
+    /// RFC 0276: write the final SQL as a draft verified query (no `verified-by` yet).
+    pub save_as: Option<&'a Path>,
 }
 
 /// The task prompt for one question.
@@ -601,10 +616,19 @@ pub fn generation_prompt(schema: &Schema, dialect: &str, question: &str) -> Resu
         String::new()
     };
     let notes: String = notes(dialect)?.iter().map(|n| format!("- {n}\n")).collect();
+    // RFC 0276: verified queries and estate SQL like the question, after the schema.
+    let parser = parser_for(dialect)?;
+    let found = ekos_sqlgen::examples::similar(
+        question,
+        schema,
+        parser.sqlparser_dialect().as_ref(),
+        ekos_sqlgen::examples::MAX_EXAMPLES,
+    );
+    let examples = ekos_sqlgen::examples::render(&found);
     Ok(format!(
         "Task:\nWrite one SQL query for the {dialect} database described below that answers the \
          question.\n\nDatabase schema (compiled by EKOS from the project's sources{shown}):\n\
-         {}\nHow to write SQL for {dialect}:\n{notes}\nQuestion:\n{question}\n\nInstructions:\n\
+         {}{examples}\nHow to write SQL for {dialect}:\n{notes}\nQuestion:\n{question}\n\nInstructions:\n\
          - Use only the tables and columns shown, or ones the tools find; never invent a name.\n\
          - Return exactly the columns the question asks for, in the order it asks for them.\n\
          - Before counting or averaging, check each table's grain: when an entity appears in \
@@ -664,7 +688,72 @@ pub async fn generate(config: &EkosConfig, cwd: &Path, o: GenerateOpts<'_>) -> R
             .join()
             .map_err(|_| anyhow!("the generation thread panicked"))?
     })?;
+    if let (Some(path), Some(sql)) = (o.save_as, outcome.sql.as_deref()) {
+        save_draft(path, o.question, sql)?;
+        if !o.json {
+            eprintln!(
+                "Draft written to {} — check it, then put your name on its `-- verified-by:` line \
+                 to make it a verified query (it must sit under a `queries/` directory).",
+                path.display()
+            );
+        }
+    }
     print_generated(&outcome, &dialect, &probed, o.json)
+}
+
+/// RFC 0276: a verified-query draft — the question, an empty `verified-by` line (so nothing reads
+/// it as verified until a person signs it), then the SQL. Never overwrites a file.
+pub fn save_draft(path: &Path, question: &str, sql: &str) -> Result<()> {
+    if path.exists() {
+        bail!("{} exists; choose another name", path.display());
+    }
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    let question: String = question.split_whitespace().collect::<Vec<_>>().join(" ");
+    std::fs::write(
+        path,
+        format!(
+            "-- question: {question}\n-- verified-by:\n{};\n",
+            sql.trim().trim_end_matches(';')
+        ),
+    )?;
+    Ok(())
+}
+
+/// `ekos sql examples`: the verified queries and estate SQL text-to-SQL may offer (RFC 0276).
+pub fn examples(config: &EkosConfig, cwd: &Path, table: Option<&str>, json: bool) -> Result<()> {
+    let store = open_store_read_only(config, cwd)?;
+    let schema = schema_for(config, cwd, store.as_ref())?;
+    let shown: Vec<&ekos_sqlgen::examples::Example> = schema
+        .examples
+        .iter()
+        .filter(|e| table.is_none_or(|t| e.tables.iter().any(|x| x.eq_ignore_ascii_case(t))))
+        .collect();
+    if json {
+        println!("{}", serde_json::to_string_pretty(&shown)?);
+        return Ok(());
+    }
+    if shown.is_empty() {
+        println!(
+            "No verified queries or view definitions. A verified query is a .sql file under a \
+             queries/ directory with `-- question:` and `-- verified-by:` lines."
+        );
+        return Ok(());
+    }
+    for e in shown {
+        let about = e.question.as_deref().unwrap_or("(no question)");
+        let by = e
+            .verified_by
+            .as_deref()
+            .map(|b| format!(", verified by {b}"))
+            .unwrap_or_default();
+        println!("{} [{}{by}] {about}", e.name, e.origin);
+        if !e.tables.is_empty() {
+            println!("  reads: {}", e.tables.join(", "));
+        }
+    }
+    Ok(())
 }
 
 /// RFC 0250 — today's use of `ekos_sql_generate`, kept per UTC day in
@@ -1362,5 +1451,60 @@ mod tests {
         assert!(p.contains("table customers") && p.contains("joins: orders.customer_id"));
         assert!(p.contains("FETCH FIRST n ROWS ONLY"));
         assert!(p.contains("How many customers live in Paris?"));
+        // RFC 0276: no examples, no examples block.
+        assert!(!p.contains("Trusted SQL"));
+    }
+
+    #[test]
+    fn a_verified_query_like_the_question_is_in_the_prompt_and_a_stale_one_is_not() {
+        let example = |name: &str, sql: &str| ekos_sqlgen::examples::Example {
+            id: name.into(),
+            name: name.into(),
+            question: Some("Customers per city".into()),
+            sql: sql.into(),
+            tables: vec!["customers".into()],
+            origin: "verified".into(),
+            ..Default::default()
+        };
+        let mut s = schema();
+        s.examples = vec![
+            example(
+                "per_city",
+                "SELECT city, COUNT(*) FROM customers GROUP BY city",
+            ),
+            example(
+                "stale",
+                "SELECT town, COUNT(*) FROM customers GROUP BY town",
+            ),
+        ];
+        let p = generation_prompt(&s, "sqlite", "How many customers in each city?").unwrap();
+        assert!(
+            p.contains("-- verified query \"per_city\": Customers per city"),
+            "{p}"
+        );
+        assert!(!p.contains("town"), "{p}");
+    }
+
+    #[test]
+    fn a_saved_draft_is_unsigned_and_never_overwrites() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("queries").join("q.sql");
+        save_draft(
+            &path,
+            "How many\ncustomers?",
+            "SELECT COUNT(*) FROM customers;",
+        )
+        .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            text,
+            "-- question: How many customers?\n-- verified-by:\nSELECT COUNT(*) FROM customers;\n"
+        );
+        // Unsigned: recover does not read it as a verified query.
+        assert!(!ekos_recovery::verified_query_analyzer::applies_to(
+            "queries/q.sql",
+            &text
+        ));
+        assert!(save_draft(&path, "again", "SELECT 1").is_err());
     }
 }

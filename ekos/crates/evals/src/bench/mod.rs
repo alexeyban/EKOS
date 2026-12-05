@@ -175,6 +175,10 @@ pub struct ExperimentConfig {
     /// rounds the sourced replacement for a function the engine lacks.
     #[serde(default, skip_serializing_if = "is_false")]
     pub dialect_reference: bool,
+    /// RFC 0276: query shapes from the dialect reference (topic `pattern`), chosen by the
+    /// question's words, shown after the question — outside the cached prefix.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub patterns: bool,
     /// The model route: the same keys as `ekos.toml`'s `[llm]`, read by the CLI.
     #[serde(default)]
     pub llm: serde_json::Value,

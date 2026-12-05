@@ -716,7 +716,23 @@ fn open_db(
     };
     let profile_path = dirs.values().join(format!("{db_id}.profile.json"));
     let profile = match std::fs::read_to_string(&profile_path) {
-        Ok(text) => Some(serde_json::from_str::<Profile>(&text)?),
+        Ok(text) => {
+            let profile = serde_json::from_str::<Profile>(&text)?;
+            // RFC 0276: the data's conventions are a version-4 file's, for version-3 cells only.
+            if cfg.profile_version >= 3
+                && profile.version < ekos_evals::bench::context::CONVENTIONS_PROFILE_VERSION
+            {
+                bail!(
+                    "column profile {} predates RFC 0276 — run `ekos eval bench prepare` again",
+                    profile_path.display()
+                );
+            }
+            Some(if cfg.profile_version >= 3 {
+                profile
+            } else {
+                profile.without_conventions()
+            })
+        }
         Err(_) if cfg.profiles => bail!(
             "no column profile {} — run `ekos eval bench prepare` first",
             profile_path.display()

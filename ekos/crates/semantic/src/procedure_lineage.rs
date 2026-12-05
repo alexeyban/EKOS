@@ -192,7 +192,8 @@ pub fn link_procedures(graph: &mut KirGraph) -> ProcedureLinkStats {
 
     let mut links = Links::default();
     for o in &graph.objects {
-        if is_custom(o, "ProcedureStatement") {
+        // RFC 0276: a verified query reads its tables as a routine statement does.
+        if is_custom(o, "ProcedureStatement") || is_custom(o, "VerifiedQuery") {
             links.statement(o, &tables);
         } else if is_custom(o, "Procedure") || is_custom(o, "View") {
             // A view links from its own query's footprint exactly as a routine does — reads only.

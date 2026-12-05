@@ -2,6 +2,7 @@
 //! profile was built — per-column facts. Built from a project's ledger ([`Schema::from_ledger`])
 //! or by a caller that has more (the BIRD bench adds profiles and a value index).
 
+use crate::conventions::Conventions;
 use ekos_kir::{KirObject, KirRelationship, ObjectKind, RelationshipKind};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -22,6 +23,9 @@ pub struct ColumnStats {
     pub list_valued: bool,
     /// Numeric values that stand for "unknown" (`0`, `-1`) with their row counts.
     pub sentinels: Vec<(String, u64)>,
+    /// RFC 0276: placeholders, text formats, grain, twins, rows per value.
+    #[serde(default, skip_serializing_if = "Conventions::is_empty")]
+    pub conventions: Conventions,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -87,6 +91,10 @@ pub struct Table {
     /// RFC 0246: unique keys a semantic model states (a primary key counts as one).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unique_keys: Vec<Vec<String>>,
+    /// RFC 0276: facts about the whole table — numbered column groups, people's notes and rules
+    /// (RFC 0247 annotations). Shown one per line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 impl Table {
@@ -146,6 +154,9 @@ pub struct Schema {
     /// RFC 0246: metrics a semantic model defines, over these tables.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub metrics: Vec<Metric>,
+    /// RFC 0276: verified queries and estate SQL (view definitions) from the ledger.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<crate::examples::Example>,
 }
 
 /// RFC 0246: a metric a semantic model (Apache Ossie) defines, rewritten over the tables.
@@ -228,6 +239,7 @@ impl Schema {
         Schema {
             tables,
             foreign_keys,
+            examples: crate::examples::from_objects(objects),
             ..Default::default()
         }
     }
@@ -433,6 +445,9 @@ impl Schema {
         out.push('\n');
         if !t.synonyms.is_empty() {
             out.push_str(&format!("  also called: {}\n", t.synonyms.join(", ")));
+        }
+        for n in &t.notes {
+            out.push_str(&format!("  note: {}\n", one_line(n)));
         }
         for c in &t.columns {
             out.push_str(&format!("  {} {}", c.name, c.data_type));
@@ -681,6 +696,7 @@ pub fn describe_stats(s: &ColumnStats) -> String {
     for (v, n) in &s.sentinels {
         parts.push(format!("{n} rows hold {v} (likely 'unknown')"));
     }
+    parts.extend(s.conventions.notes(&|x: &str| crate::quote_ident(x)));
     if !s.examples.is_empty() {
         let ex: Vec<String> = s
             .examples

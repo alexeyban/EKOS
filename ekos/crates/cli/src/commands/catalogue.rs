@@ -97,6 +97,7 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("talend explain", Class::Read, false),
     ("sql check", Class::External, false),
     ("sql generate", Class::External, true),
+    ("sql examples", Class::Read, false),
     ("check explain", Class::External, true),
     ("llm routes", Class::Read, false),
     ("llm usage", Class::Read, false),

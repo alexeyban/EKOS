@@ -6,6 +6,7 @@ use super::leakage::normalise;
 use super::sqlexec::{Cell, Db, Dialect, ExecError, Row};
 use anyhow::Result;
 use ekos_kir::{KirObject, KirRelationship, ObjectKind, RelationshipKind};
+use ekos_sqlgen::conventions::{self as conv, Conventions};
 use serde::{Deserialize, Serialize};
 use sqlparser::ast::{Expr, Query, TableFactor, Value, Visit, Visitor};
 use sqlparser::dialect::SQLiteDialect;
@@ -247,6 +248,9 @@ impl DbPack {
             if let Some(tp) = profile.and_then(|p| p.table(&t.name)) {
                 out.push_str(&format!("-- {} rows\n", tp.rows));
             }
+            if shown.conventions {
+                out.push_str(&repeated_group_lines(t, shown.quotes));
+            }
             out.push_str(&format!("CREATE TABLE {} (\n", q(&t.name)));
             let pk: Vec<&str> = t
                 .columns
@@ -444,6 +448,19 @@ pub fn render_values(matches: &[ValueMatch], quotes: Quotes) -> String {
     out
 }
 
+/// RFC 0276: one line per group of numbered columns of one kind in `t`.
+fn repeated_group_lines(t: &PackTable, quotes: Quotes) -> String {
+    let cols: Vec<(String, String)> = t
+        .columns
+        .iter()
+        .map(|c| (c.name.clone(), c.data_type.clone()))
+        .collect();
+    ekos_sqlgen::conventions::repeated_groups(&cols)
+        .iter()
+        .map(|g| format!("-- {}\n", g.note(&|x: &str| quotes.quote(x))))
+        .collect()
+}
+
 // ── Column profiles (RFC 0241) ───────────────────────────────────────────────────────────────
 
 /// Share of a text column's distinct values that must hold a comma for it to be read as a list
@@ -460,6 +477,9 @@ pub struct Shown {
     pub empties: bool,
     /// RFC 0271: identifier quoting, the database's own.
     pub quotes: Quotes,
+    /// RFC 0276 (cell `profile-version = 3`): the data's conventions — placeholders, text
+    /// formats, grain, twins, rows per value, sentinels, numbered column groups.
+    pub conventions: bool,
 }
 
 impl Default for Shown {
@@ -468,12 +488,19 @@ impl Default for Shown {
             examples: true,
             empties: false,
             quotes: Quotes::Backtick,
+            conventions: false,
         }
     }
 }
 
 /// The profile file's format; `prepare` rebuilds a file older than this.
-pub const PROFILE_VERSION: u32 = 3;
+/// Version 4 (RFC 0276) adds [`ColumnProfile::conventions`]; 5 narrows them (no sign placeholders
+/// in numeric text, no id or same-name twins, no date grains).
+/// 6 shows rows per value only for 1.5 to 10 rows.
+pub const PROFILE_VERSION: u32 = 6;
+
+/// The oldest profile file whose conventions a `profile-version = 3` cell may use.
+pub const CONVENTIONS_PROFILE_VERSION: u32 = 6;
 
 /// What the data says about one column.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -492,6 +519,10 @@ pub struct ColumnProfile {
     /// counts. Not shown in the pack text (cells keep their prompts); the checks read it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sentinels: Vec<(String, u64)>,
+    /// RFC 0276, profile v4: what the data's conventions are. Shown only with
+    /// [`Shown::conventions`].
+    #[serde(default, skip_serializing_if = "Conventions::is_empty")]
+    pub conventions: Conventions,
 }
 
 impl ColumnProfile {
@@ -514,6 +545,12 @@ impl ColumnProfile {
         });
         if self.list_valued {
             parts.push("comma-separated list: match one element with LIKE '%x%'".into());
+        }
+        if shown.conventions {
+            for (v, n) in &self.sentinels {
+                parts.push(format!("{n} rows hold {v} (likely 'unknown')"));
+            }
+            parts.extend(self.conventions.notes(&|x: &str| shown.quotes.quote(x)));
         }
         if shown.examples && !self.examples.is_empty() {
             let ex: Vec<String> = self
@@ -693,7 +730,51 @@ impl ProfileSql {
             }
             _ => format!("COUNT(DISTINCT {qc})"),
         };
-        format!("SELECT COUNT(*) - COUNT({qc}), {distinct}, {empty} FROM {qt}")
+        let spaces = match self.dialect {
+            Dialect::Sqlite => format!(
+                "COALESCE(SUM(typeof({qc}) = 'text' AND length({qc}) > 0 AND trim({qc}) = ''), 0)"
+            ),
+            Dialect::Postgres if is_textual(ty) => format!(
+                "COALESCE(SUM(CASE WHEN length({qc}) > 0 AND trim({qc}) = '' THEN 1 ELSE 0 END), 0)"
+            ),
+            Dialect::Mysql if is_textual(ty) => {
+                format!("COALESCE(SUM(CHAR_LENGTH({qc}) > 0 AND TRIM({qc}) = ''), 0)")
+            }
+            Dialect::Postgres | Dialect::Mysql => "0".to_string(),
+        };
+        format!("SELECT COUNT(*) - COUNT({qc}), {distinct}, {empty}, {spaces} FROM {qt}")
+    }
+
+    /// RFC 0276: a text column's most frequent short values, the candidates for a placeholder.
+    fn short_value_counts(&self, qc: &str, qt: &str) -> String {
+        match self.dialect {
+            Dialect::Sqlite => format!(
+                "SELECT {qc}, COUNT(*) FROM {qt} WHERE typeof({qc}) = 'text' \
+                 AND length(trim({qc})) BETWEEN 1 AND 7 GROUP BY {qc} ORDER BY 2 DESC, 1 LIMIT 10"
+            ),
+            Dialect::Postgres => format!(
+                "SELECT {qc}::text, COUNT(*) FROM {qt} WHERE length(trim({qc}::text)) \
+                 BETWEEN 1 AND 7 GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 10"
+            ),
+            Dialect::Mysql => format!(
+                "SELECT CAST({qc} AS CHAR), COUNT(*) FROM {qt} WHERE CHAR_LENGTH(TRIM({qc})) \
+                 BETWEEN 1 AND 7 GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 10"
+            ),
+        }
+    }
+
+    /// RFC 0276: per value of `code`, its rows and how many rows fill each of `others`.
+    fn grain_counts(&self, code: &str, others: &[String], qt: &str) -> String {
+        let filled: Vec<String> = others.iter().map(|o| format!("COUNT({o})")).collect();
+        let key = match self.dialect {
+            Dialect::Sqlite => code.to_string(),
+            Dialect::Postgres => format!("{code}::text"),
+            Dialect::Mysql => format!("CAST({code} AS CHAR)"),
+        };
+        format!(
+            "SELECT {key}, COUNT(*), {} FROM {qt} GROUP BY 1 ORDER BY 1",
+            filled.join(", ")
+        )
     }
 
     fn sample(&self, qc: &str, qt: &str) -> String {
@@ -748,15 +829,16 @@ impl ProfileSql {
     }
 }
 
-/// One column's statistics.
+/// One column's statistics, and its distinct values as text (at most 2000).
 fn column_profile(
     q: &Run<'_>,
     sql: &ProfileSql,
     (qt, qc, ty): (&str, &str, &str),
     rows: i64,
-) -> Result<ColumnProfile, ExecError> {
+) -> Result<(ColumnProfile, Vec<String>), ExecError> {
     let counts = first(q(&sql.counts(qc, qt, ty))?);
     let (nulls, distinct, empty) = (int_at(&counts, 0), int_at(&counts, 1), int_at(&counts, 2));
+    let blank_spaces = int_at(&counts, 3).max(0) as u64;
     let sample: Vec<String> = q(&sql.sample(qc, qt))?
         .into_iter()
         .filter_map(text_cell)
@@ -772,15 +854,135 @@ fn column_profile(
         .take(3)
         .map(|v| v.chars().take(EXAMPLE_CHARS).collect())
         .collect();
-    Ok(ColumnProfile {
+    let unique = distinct > 0 && distinct == rows - nulls && nulls == 0;
+    let mut conventions = Conventions {
+        blank_spaces,
+        ..Default::default()
+    };
+    if is_textual(ty) {
+        let name = qc.trim_matches(|c| c == '"' || c == '`');
+        if !list_valued {
+            conventions.format = conv::classify_format(name, &sample, unique);
+        }
+        // In a column of numbers, a sign or a dash is a result ('-' negative), not a gap.
+        if conventions.format.is_none() && distinct as u64 >= conv::PLACEHOLDER_MIN_DISTINCT {
+            let short: Vec<(String, u64)> = q(&sql.short_value_counts(qc, qt))?
+                .into_iter()
+                .filter_map(|r| match r.first() {
+                    Some(Cell::Text(v)) => Some((v.clone(), int_at(&r, 1).max(0) as u64)),
+                    _ => None,
+                })
+                .collect();
+            conventions.placeholders =
+                conv::placeholders(&short, rows.max(0) as u64, distinct as u64);
+        }
+        if !unique {
+            conventions.rows_per_value_tenths =
+                conv::rows_per_value(rows.max(0) as u64, nulls as u64, distinct as u64);
+        }
+    }
+    let profile = ColumnProfile {
         nulls: nulls as u64,
         empty: empty as u64,
         distinct: distinct as u64,
-        unique: distinct > 0 && distinct == rows - nulls && nulls == 0,
+        unique,
         examples,
         list_valued,
         sentinels,
-    })
+        conventions,
+    };
+    Ok((profile, sample))
+}
+
+/// Most distinct values a column may have for its value set to be compared for twins (the
+/// sample holds every value up to this many).
+const TWIN_MAX_VALUES: u64 = 2000;
+
+/// RFC 0276: the grain columns of one table — text columns of 2 to 6 values with no NULLs —
+/// with what each of their values never fills.
+fn table_grain(
+    q: &Run<'_>,
+    sql: &ProfileSql,
+    qt: &str,
+    columns: &[(String, String, i64)],
+    profiles: &BTreeMap<String, ColumnProfile>,
+) -> Result<BTreeMap<String, Vec<conv::GrainPart>>, ExecError> {
+    let mut out = BTreeMap::new();
+    for (c, ty, _) in columns {
+        let Some(cp) = profiles.get(&c.to_lowercase()) else {
+            continue;
+        };
+        let values = cp.distinct as usize;
+        if !is_textual(ty) || cp.nulls > 0 || !(2..=conv::GRAIN_MAX_VALUES).contains(&values) {
+            continue;
+        }
+        let others: Vec<&String> = columns
+            .iter()
+            .map(|o| &o.0)
+            .filter(|o| *o != c && profiles.contains_key(&o.to_lowercase()))
+            .collect();
+        if others.is_empty() {
+            continue;
+        }
+        let quoted: Vec<String> = others.iter().map(|o| sql.ident(o)).collect();
+        let counts: Vec<conv::ValueCounts> = q(&sql.grain_counts(&sql.ident(c), &quoted, qt))?
+            .into_iter()
+            .map(|r| {
+                let value = cell_text(r.first());
+                let rows = int_at(&r, 1).max(0) as u64;
+                let filled = others
+                    .iter()
+                    .enumerate()
+                    .map(|(i, o)| (o.to_string(), int_at(&r, i + 2).max(0) as u64))
+                    .collect();
+                (value, rows, filled)
+            })
+            .collect();
+        let parts = conv::grain(&counts);
+        if !parts.is_empty() {
+            out.insert(c.to_lowercase(), parts);
+        }
+    }
+    Ok(out)
+}
+
+fn cell_text(c: Option<&Cell>) -> String {
+    match c {
+        Some(Cell::Text(t)) => t.clone(),
+        Some(Cell::Int(n)) => n.to_string(),
+        Some(Cell::Real(bits)) => f64::from_bits(*bits).to_string(),
+        _ => String::new(),
+    }
+}
+
+/// RFC 0276: text columns in different tables holding the same values. `sets`: (table, column)
+/// → its non-blank distinct values.
+fn mark_twins(
+    tables: &mut BTreeMap<String, TableProfile>,
+    sets: &BTreeMap<(String, String), (String, String, BTreeSet<String>)>,
+) {
+    let keys: Vec<&(String, String)> = sets.keys().collect();
+    for (i, a) in keys.iter().enumerate() {
+        for b in &keys[i + 1..] {
+            if a.0 == b.0 {
+                continue;
+            }
+            let (ta, ca, va) = &sets[*a];
+            let (tb, cb, vb) = &sets[*b];
+            if !conv::twin_names(ca, cb) || !conv::is_twin(va, vb) {
+                continue;
+            }
+            for (key, (ot, oc)) in [(*a, (tb, cb)), (*b, (ta, ca))] {
+                if let Some(cp) = tables
+                    .get_mut(&key.0)
+                    .and_then(|tp| tp.columns.get_mut(&key.1))
+                    && cp.conventions.twins.len() < 3
+                {
+                    cp.conventions.twins.push((ot.clone(), oc.clone()));
+                }
+            }
+        }
+    }
 }
 
 /// Share of a table's rows a sentinel must hold.
@@ -845,6 +1047,7 @@ impl Profile {
     pub fn build_within(db: &Db, schema: &SchemaInfo, limit: Duration) -> Result<Profile> {
         let sql = ProfileSql::for_db(db);
         let mut tables = BTreeMap::new();
+        let mut sets = BTreeMap::new();
         for t in &schema.table_names {
             let qt = sql.ident(t);
             let Some(rows) = bounded(db, limit, &format!("row count of {t}"), |q| {
@@ -855,10 +1058,33 @@ impl Profile {
             let mut columns = BTreeMap::new();
             for (c, ty, _) in &schema.tables[&t.to_lowercase()] {
                 let qc = sql.ident(c);
-                if let Some(cp) = bounded(db, limit, &format!("profile of {t}.{c}"), |q| {
-                    column_profile(q, &sql, (&qt, &qc, ty), rows)
-                }) {
+                if let Some((cp, sample)) =
+                    bounded(db, limit, &format!("profile of {t}.{c}"), |q| {
+                        column_profile(q, &sql, (&qt, &qc, ty), rows)
+                    })
+                {
+                    if is_textual(ty) && !cp.unique && (1..=TWIN_MAX_VALUES).contains(&cp.distinct)
+                    {
+                        let set: BTreeSet<String> = sample
+                            .into_iter()
+                            .filter(|v| !v.trim().is_empty())
+                            .collect();
+                        sets.insert(
+                            (t.to_lowercase(), c.to_lowercase()),
+                            (t.clone(), c.clone(), set),
+                        );
+                    }
                     columns.insert(c.to_lowercase(), cp);
+                }
+            }
+            let cols = &schema.tables[&t.to_lowercase()];
+            if let Some(grains) = bounded(db, limit, &format!("grain of {t}"), |q| {
+                table_grain(q, &sql, &qt, cols, &columns)
+            }) {
+                for (c, parts) in grains {
+                    if let Some(cp) = columns.get_mut(&c) {
+                        cp.conventions.grain = parts;
+                    }
                 }
             }
             tables.insert(
@@ -869,6 +1095,7 @@ impl Profile {
                 },
             );
         }
+        mark_twins(&mut tables, &sets);
         Ok(Profile {
             version: PROFILE_VERSION,
             tables,
@@ -877,6 +1104,17 @@ impl Profile {
 
     pub fn table(&self, t: &str) -> Option<&TableProfile> {
         self.tables.get(&t.to_lowercase())
+    }
+
+    /// The profile as a cell below `profile-version = 3` sees it (RFC 0276): no conventions, so
+    /// its checks and agent tools answer as they did before version 4 files.
+    pub fn without_conventions(mut self) -> Profile {
+        for tp in self.tables.values_mut() {
+            for cp in tp.columns.values_mut() {
+                cp.conventions = Conventions::default();
+            }
+        }
+        self
     }
 
     pub fn column(&self, t: &str, c: &str) -> Option<&ColumnProfile> {
@@ -1061,6 +1299,7 @@ pub fn sqlgen_schema(
                 examples: cp.examples.clone(),
                 list_valued: cp.list_valued,
                 sentinels: cp.sentinels.clone(),
+                conventions: cp.conventions.clone(),
             })
     };
     let rows = |t: &str| profile.and_then(|p| p.table(t)).map(|tp| tp.rows);
@@ -1456,6 +1695,155 @@ mod tests {
         // A file written before versioning reads as v1.
         let old: Profile = serde_json::from_str(r#"{"tables":{}}"#).unwrap();
         assert_eq!(old.version, 1);
+    }
+
+    /// RFC 0276: a database whose data follows the conventions K2's tune failures missed.
+    fn conventions_db() -> (tempfile::TempDir, Db) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("c.sqlite");
+        let c = rusqlite::Connection::open(&path).unwrap();
+        let mut sql = String::from(
+            "CREATE TABLE hero (id INTEGER PRIMARY KEY, full_name TEXT, lap TEXT, grade TEXT, kind TEXT);
+             CREATE TABLE score (cds TEXT, rtype TEXT, sname TEXT, dname TEXT, school_type TEXT,
+                                 code TEXT);
+             CREATE TABLE game (id INTEGER PRIMARY KEY, p_1 INTEGER, p_2 INTEGER, p_3 INTEGER);",
+        );
+        for i in 0..60 {
+            let name = if i % 4 == 0 {
+                "-".to_string()
+            } else {
+                format!("Person {}", i / 2)
+            };
+            let lap = format!("{}:{:02}.{:03}", 1 + i % 2, i % 60, i);
+            let grade = if i % 10 == 0 {
+                "K".to_string()
+            } else {
+                (i % 12).to_string()
+            };
+            let kind = ["High", "Elementary", "Middle", "K-12"][i % 4];
+            sql.push_str(&format!(
+                "INSERT INTO hero VALUES ({i}, '{name}', '{lap}', '{grade}', '{kind}');"
+            ));
+            let (rtype, sname) = if i % 3 == 0 {
+                ("D", "NULL".to_string())
+            } else {
+                ("S", format!("'S{i}'"))
+            };
+            let code = if i % 5 == 0 { " " } else { "UROK" };
+            sql.push_str(&format!(
+                "INSERT INTO score VALUES ('0{i}', '{rtype}', {sname}, 'D{}', '{kind}', '{code}');",
+                i % 7
+            ));
+        }
+        c.execute_batch(&sql).unwrap();
+        drop(c);
+        (dir, Db::open(&path).unwrap())
+    }
+
+    #[test]
+    fn profile_v4_finds_the_datas_conventions() {
+        let (_dir, db) = conventions_db();
+        let schema = SchemaInfo::read(&db).unwrap();
+        let p = Profile::build(&db, &schema).unwrap();
+        let col = |t: &str, c: &str| p.column(t, c).unwrap().conventions.clone();
+        assert_eq!(
+            col("hero", "full_name").placeholders,
+            vec![("-".to_string(), 15)]
+        );
+        assert_eq!(
+            col("hero", "lap").format.map(|f| f.kind),
+            Some(conv::FormatKind::Time)
+        );
+        let grade = col("hero", "grade").format.unwrap();
+        assert_eq!(
+            (grade.kind, grade.exceptions),
+            (conv::FormatKind::Integer, vec!["K".to_string()])
+        );
+        // `cds` codes have leading zeros: an identifier, not a number.
+        assert!(col("score", "cds").format.is_none());
+        let rtype = col("score", "rtype").grain;
+        assert_eq!(rtype[0].value, "D");
+        assert_eq!(rtype[0].never_filled, vec!["sname".to_string()]);
+        assert_eq!(col("score", "code").blank_spaces, 12);
+        assert!(
+            col("score", "school_type")
+                .twins
+                .contains(&("hero".to_string(), "kind".to_string()))
+        );
+        assert!(
+            col("hero", "kind")
+                .twins
+                .contains(&("score".to_string(), "school_type".to_string()))
+        );
+        // Unique and numeric columns carry nothing.
+        assert!(col("hero", "id").is_empty());
+    }
+
+    #[test]
+    fn conventions_show_only_for_profile_v3_cells_and_v2_text_is_unchanged() {
+        let (_dir, db) = conventions_db();
+        let schema = SchemaInfo::read(&db).unwrap();
+        let p = Profile::build(&db, &schema).unwrap();
+        let pack = DbPack {
+            tables: ["hero", "score", "game"]
+                .iter()
+                .map(|t| PackTable {
+                    name: t.to_string(),
+                    description: None,
+                    columns: schema.tables[*t]
+                        .iter()
+                        .map(|(c, ty, pk)| PackColumn {
+                            name: c.clone(),
+                            data_type: ty.clone(),
+                            primary_key: *pk > 0,
+                            description: None,
+                        })
+                        .collect(),
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let v2 = Shown {
+            empties: true,
+            ..Shown::default()
+        };
+        let v3 = Shown {
+            conventions: true,
+            ..v2
+        };
+        let old = pack.render_with(Some(&p.clone().without_conventions()), v2);
+        assert_eq!(
+            pack.render_with(Some(&p), v2),
+            old,
+            "v2 text must not change"
+        );
+        let new = pack.render_with(Some(&p), v3);
+        for expected in [
+            "'-' on 15 rows mean missing",
+            "text times 'M:SS.mmm'",
+            "text holding whole numbers (also 'K')",
+            "'D' (20 rows) never fill sname",
+            "12 values of only spaces",
+            "same values as `hero`.`kind`",
+            "-- `p_1` … `p_3`: one kind of value in 3 columns",
+        ] {
+            assert!(new.contains(expected), "{expected}\n{new}");
+            assert!(!old.contains(expected));
+        }
+        // The agent's view carries the same facts.
+        let s = sqlgen_schema(&db, &schema, Some(&pack), Some(&p), None).unwrap();
+        assert!(s.describe("hero").unwrap().contains("mean missing"));
+        // RFC 0276: the bench never offers examples (BIRD allows none from the same databases).
+        assert!(s.examples.is_empty());
+        let s2 = sqlgen_schema(
+            &db,
+            &schema,
+            Some(&pack),
+            Some(&p.without_conventions()),
+            None,
+        )
+        .unwrap();
+        assert!(!s2.describe("hero").unwrap().contains("mean missing"));
     }
 
     #[test]

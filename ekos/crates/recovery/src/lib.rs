@@ -68,6 +68,7 @@ pub mod treasury_analyzer;
 pub mod trigger_analyzer;
 pub mod tsql_routines;
 pub mod usage;
+pub mod verified_query_analyzer;
 pub mod view_analyzer;
 
 pub use anthropic::AnthropicProvider;
@@ -138,6 +139,7 @@ pub use sql_transform_analyzer::{
 pub use talend_analyzer::{TalendAnalyzerPass, TalendStats};
 pub use treasury_analyzer::TreasuryAnalyzerPass;
 pub use trigger_analyzer::{TriggerAnalyzerPass, TriggerStats};
+pub use verified_query_analyzer::VerifiedQueryAnalyzerPass;
 pub use view_analyzer::{ViewAnalyzerPass, ViewStats};
 
 #[cfg(test)]

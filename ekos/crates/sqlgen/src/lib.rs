@@ -14,9 +14,13 @@
 
 pub mod agent;
 pub mod analyze;
+pub mod conventions;
 pub mod dialect_ref;
+pub mod examples;
+pub mod knowledge;
 pub mod lint;
 pub mod ossie;
+pub mod patterns;
 pub mod probe;
 pub mod schema;
 

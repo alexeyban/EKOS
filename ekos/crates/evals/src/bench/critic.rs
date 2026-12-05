@@ -1395,7 +1395,12 @@ mod tests {
         let mut cfg = agent_cfg();
         cfg.verify = false;
         let plain = solve(&script(), &task(), "S", Some(&FakeSandbox), &cfg).await;
-        assert!(!plain.transcript.join("\n").contains("extract(year FROM ts)"));
+        assert!(
+            !plain
+                .transcript
+                .join("\n")
+                .contains("extract(year FROM ts)")
+        );
         cfg.dialect_reference = true;
         let o = solve(&script(), &task(), "S", Some(&FakeSandbox), &cfg).await;
         let all = o.transcript.join("\n");

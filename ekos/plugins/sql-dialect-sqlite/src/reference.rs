@@ -12,6 +12,7 @@ const AGG: &str = "https://www.sqlite.org/lang_aggfunc.html";
 const EXPR: &str = "https://www.sqlite.org/lang_expr.html";
 const MATH: &str = "https://www.sqlite.org/lang_mathfunc.html";
 const SELECT: &str = "https://www.sqlite.org/lang_select.html";
+const WINDOW: &str = "https://www.sqlite.org/windowfunctions.html";
 
 pub const ENTRIES: &[RefEntry] = &[
     RefEntry {
@@ -227,6 +228,61 @@ pub const ENTRIES: &[RefEntry] = &[
         meaning: "NULL is the smallest value: first ascending, last descending",
         instead_of: &[],
         example: "WITH t(x) AS (VALUES (NULL), (2)) SELECT x FROM t ORDER BY x ASC NULLS LAST LIMIT 1",
+        url: SELECT,
+    },
+    // RFC 0276: query shapes (topic `pattern`), chosen per question by `ekos_sqlgen::patterns`.
+    RefEntry {
+        id: "sqlite.pattern.ties",
+        topic: "pattern",
+        write: "WHERE x = (SELECT MAX(x) FROM …) or RANK() OVER (ORDER BY x DESC) = 1",
+        meaning: "every row sharing the top value; ORDER BY … LIMIT 1 keeps only one of them",
+        instead_of: &[],
+        example: "WITH t(n, x) AS (VALUES ('a', 3), ('b', 3), ('c', 1)) SELECT n FROM t WHERE x = (SELECT MAX(x) FROM t)",
+        url: WINDOW,
+    },
+    RefEntry {
+        id: "sqlite.pattern.second",
+        topic: "pattern",
+        write: "WHERE x = (SELECT MAX(x) FROM t WHERE x < (SELECT MAX(x) FROM t)), or DENSE_RANK() OVER (ORDER BY x DESC) = 2",
+        meaning: "the second highest value is the best one strictly below the highest; every row holding it",
+        instead_of: &[],
+        example: "WITH t(n, x) AS (VALUES ('a', 3), ('b', 2), ('c', 2), ('d', 1)) SELECT n FROM t WHERE x = (SELECT MAX(x) FROM t WHERE x < (SELECT MAX(x) FROM t))",
+        url: WINDOW,
+    },
+    RefEntry {
+        id: "sqlite.pattern.cohort",
+        topic: "pattern",
+        write: "FROM cohort c LEFT JOIN facts f ON … GROUP BY c.id, then COALESCE(cnt, 0); divide by COUNT(DISTINCT c.id)",
+        meaning: "an average or share over a cohort counts every member, also those with no matching rows",
+        instead_of: &[],
+        example: "WITH c(id) AS (VALUES (1), (2)), f(cid) AS (VALUES (1), (1)) SELECT 1.0 * COUNT(f.cid) / COUNT(DISTINCT c.id) FROM c LEFT JOIN f ON f.cid = c.id",
+        url: SELECT,
+    },
+    RefEntry {
+        id: "sqlite.pattern.ratio",
+        topic: "pattern",
+        write: "100.0 * SUM(CASE WHEN cond THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0)",
+        meaning: "a percentage as a real number, NULL instead of an error when the group is empty",
+        instead_of: &[],
+        example: "WITH t(x) AS (VALUES (1), (2), (3)) SELECT 100.0 * SUM(CASE WHEN x > 1 THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0) FROM t",
+        url: CORE,
+    },
+    RefEntry {
+        id: "sqlite.pattern.absent",
+        topic: "pattern",
+        write: "WHERE NOT EXISTS (SELECT 1 FROM t o WHERE o.key = t.key AND o.period = …)",
+        meaning: "rows whose key does not appear in another period or set; NOT IN fails when the list holds a NULL",
+        instead_of: &[],
+        example: "WITH r(name, y) AS (VALUES ('A', 2000), ('A', 2017), ('B', 2017)) SELECT name FROM r WHERE y = 2017 AND NOT EXISTS (SELECT 1 FROM r o WHERE o.name = r.name AND o.y = 2000)",
+        url: EXPR,
+    },
+    RefEntry {
+        id: "sqlite.pattern.unpivot",
+        topic: "pattern",
+        write: "SELECT id, c_1 AS v FROM t UNION ALL SELECT id, c_2 FROM t UNION ALL …",
+        meaning: "numbered columns of one kind turned into rows, so a value can be joined or counted once per row",
+        instead_of: &[],
+        example: "WITH t(id, p_1, p_2) AS (VALUES (1, 7, 8)) SELECT id, p_1 AS v FROM t UNION ALL SELECT id, p_2 FROM t",
         url: SELECT,
     },
 ];

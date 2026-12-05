@@ -1,0 +1,37 @@
+# RFC 0276 Part E — K2 with profile-version 3: placeholders, text formats, grain, twins, rows per
+# value, sentinels and numbered column groups in the pack and in describe_table.
+name = "K2-know"
+description = "K2 + the data's conventions (RFC 0276 §3)"
+context = "ekos-pack"
+evidence = false
+value-lookup = true
+few-shot = 0
+n = 1
+r = 1
+max-tokens = 4096
+ves-iterations = 3
+timeout-seconds = 30
+profiles = true
+profile-version = 3
+value-lookup-version = 2
+prompt = "ekos-v1"
+result-checks = false
+vary-context = false
+strategy = "agent"
+verify = true
+checks = ["E000", "P001", "P002", "P003", "P004", "P005", "L001", "L003", "L004", "L005", "L006", "L007", "L008"]
+
+[llm]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+api-key-env = "ANTHROPIC_API_KEY"
+# RFC 0273: the prompt up to the end of the schema is cached and shared by a database's questions.
+prompt-cache = true
+# The person approved $3 for RFC 0276's measurement (2026-12-05), all cells together.
+budget-usd = 0.8
+
+[llm.prices."claude-haiku-5-5"]
+input = 0.10
+output = 0.50
+cache-read = 0.01
+cache-write = 0.125

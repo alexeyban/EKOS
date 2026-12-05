@@ -1367,6 +1367,44 @@ database has already run never carries it.
 Benchmark and BIRD-CRITIC cells with `dialect-reference = true` also add the matching entry to
 the repair message, when the engine's error names a missing function.
 
+**Verified queries and what people stated (RFC 0276).** `ekos sql generate` and the MCP agent
+also use SQL a person already trusts, and what people stated about the tables.
+
+- **A verified query** is a `.sql` file under a `queries/` directory of an observed source. Its
+  first lines are `-- question:`, optional `-- tags:`, and `-- verified-by:`, which names who checked
+  it. `ekos recover` reads it as a `VerifiedQuery` object, and `ekos commit` links it `ReadsFrom`
+  the tables it reads.
+  - A file whose `verified-by` line is empty is a draft and is not read.
+  - `ekos sql generate --save-as queries/<name>.sql` writes such a draft from its answer. It never
+    overwrites a file.
+- **View definitions** are offered as examples too, marked `estate view`.
+- **Retrieval.**
+  - The three examples most like the question go into the prompt after the schema.
+  - The agent also gets a `similar_queries` tool.
+  - **An example that names a table or column the schema no longer has is never offered.**
+    Neither is one whose file was deleted: only the latest compile counts.
+- `ekos sql examples [--table t] [--json]` lists what can be offered.
+- **Annotations and code meanings.**
+  - RFC 0247 annotations that are shared, approved and still valid become table notes: rules
+    such as `DefaultFilter`, `Exclude`, `Unit` and `PreferredJoin`, and free-text notes marked as
+    a person's notes. Synonyms become names to search by.
+  - RFC 0170 code meanings that a person confirmed become notes: `rtype codes (confirmed): D =
+    district; S = school`. Hypotheses are never shown.
+
+**The data's conventions and query shapes (RFC 0276, BIRD bench).** `prepare` also records, per
+column, conventions the schema does not state:
+- a value that means missing (`'-'` on 125 rows), or text of only spaces;
+- numbers, years, `YYYYMM` months or `M:SS.mmm` times stored as text;
+- a column whose values split the rows into kinds (`rtype`: `'D'` rows never fill `sname`);
+- the same values in a column of another table (`School Type` and `SOCType`);
+- rows per value, when an entity is named on several rows;
+- numbered columns of one kind (`home_player_1 … home_player_11`).
+
+Cells with `profile-version = 3` show them. Cells with `patterns = true` add the query shapes the
+question's words suggest (ties, the strictly second highest, a share over a whole cohort, a
+percentage, a key absent from another period, numbered columns as rows), after the question. They
+are taken from the dialect reference, so each example runs on the engine.
+
 With `--database <name>` (a `[[databases]]` entry) or `--sqlite <file>`, it also runs read-only
 probes on the database: the result, value spellings (`'Germany'` vs `'Berlin, Germany'`), rows
 repeated by joins, ties at the top. Each live probe is protected:

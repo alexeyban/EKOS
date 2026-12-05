@@ -35,7 +35,8 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 /// Bumped whenever this pass's output changes for the same input, so a cached run is not reused.
-pub(crate) const LOGIC_VERSION: &str = "view-analyzer/5";
+/// 6 (RFC 0276): the definition as written, offered as an example to text-to-SQL.
+pub(crate) const LOGIC_VERSION: &str = "view-analyzer/6";
 
 /// The most source text a view's evidence carries; the exact span is always recorded.
 const MAX_FRAGMENT: usize = 4096;
@@ -381,6 +382,7 @@ pub fn recover_views_in(
             ("columns", json!(columns)),
             ("reads", json!(fp.reads)),
             ("calls", json!(fp.calls)),
+            ("definition", json!(clip(def.text, MAX_FRAGMENT))),
             ("footprint", json!(fp.status())),
             ("source_path", json!(source_path)),
             ("line", json!(line)),

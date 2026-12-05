@@ -544,6 +544,30 @@ pub fn question_block(s: &BenchScenario, evidence: bool) -> String {
     }
 }
 
+/// RFC 0276: the query shapes that may apply to `s`, from the engine's reference; the numbered
+/// column groups of the database's pack let the unpivot shape be offered.
+fn pattern_block(h: &super::DbHandle, s: &BenchScenario) -> String {
+    let Some(reference) = h.db.dialect().parser().reference() else {
+        return String::new();
+    };
+    let repeated: Vec<String> = h
+        .pack
+        .iter()
+        .flat_map(|p| &p.tables)
+        .flat_map(|t| {
+            let cols: Vec<(String, String)> = t
+                .columns
+                .iter()
+                .map(|c| (c.name.clone(), c.data_type.clone()))
+                .collect();
+            ekos_sqlgen::conventions::repeated_groups(&cols)
+        })
+        .flat_map(|g| ekos_sqlgen::patterns::group_words(&g.first))
+        .collect();
+    let chosen = ekos_sqlgen::patterns::select(&s.question, reference, &repeated);
+    ekos_sqlgen::patterns::render(&chosen, reference)
+}
+
 /// A canonical key for a result set, for voting between candidates.
 fn result_key(rows: &[Row]) -> Vec<Row> {
     let mut set: Vec<Row> = rows.to_vec();
@@ -583,12 +607,13 @@ fn render_schema(
     h: &super::DbHandle,
     pack: Option<&DbPack>,
     profile: Option<&Profile>,
-    empties: bool,
+    profile_version: u32,
 ) -> Result<String> {
     let shown = Shown {
         examples: true,
-        empties,
+        empties: profile_version >= 2,
         quotes: Quotes::for_dialect(h.db.dialect()),
+        conventions: profile_version >= 3,
     };
     let raw = || -> Result<String> {
         let mut text = raw_ddl(&h.db)?;
@@ -1077,7 +1102,10 @@ impl BenchAdapter for BirdAdapter {
             PromptKind::EkosV1 => EKOS_V1_TEMPLATE,
         };
         p.prompt_hash = suite::sha256_hex(template.as_bytes());
-        let block = question_block(s, cfg.evidence);
+        let mut block = question_block(s, cfg.evidence);
+        if cfg.patterns {
+            block.push_str(&pattern_block(h, s));
+        }
         if cfg.strategy != Strategy::Single {
             let mut schema_text = render_schema(
                 cfg.context,
@@ -1085,7 +1113,7 @@ impl BenchAdapter for BirdAdapter {
                 h,
                 h.pack.as_ref(),
                 profile,
-                cfg.profile_version >= 2,
+                cfg.profile_version,
             )?;
             let engine = h.db.dialect().engine_name();
             let schema_len = schema_text.len();
@@ -1111,7 +1139,7 @@ impl BenchAdapter for BirdAdapter {
                 h,
                 h.pack.as_ref(),
                 profile,
-                cfg.profile_version >= 2,
+                cfg.profile_version,
             )?;
             let engine = h.db.dialect().engine_name();
             let schema_len = schema_text.len();
@@ -1148,7 +1176,7 @@ impl BenchAdapter for BirdAdapter {
             h,
             h.pack.as_ref(),
             profile,
-            cfg.profile_version >= 2,
+            cfg.profile_version,
         )
     }
 

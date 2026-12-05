@@ -122,6 +122,12 @@ pub const REGISTRY: &[CustomKind] = &[
                `routine#N`, a shared prefix that would otherwise merge a routine's whole body",
     },
     CustomKind {
+        name: "VerifiedQuery",
+        structurally_keyed: true,
+        note: "source path — RFC 0276 verified_query_analyzer; a question and the SQL a person \
+               checked, one file under queries/ each",
+    },
+    CustomKind {
         name: "View",
         structurally_keyed: true,
         note: "(source path, view name) — RFC 0169 view_analyzer; a view redefined in another \
