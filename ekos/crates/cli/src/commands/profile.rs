@@ -27,6 +27,7 @@ use ekos_kir::{
     KirEvidence, KirId, KirObject, KirRelationship, ObjectKind, RelationshipKind, SourceLocation,
 };
 use ekos_ledger::KnowledgeStore;
+use ekos_observation_sdk::conventions as conv_sql;
 use ekos_observation_sdk::profile::Flavor;
 use ekos_observation_sdk::signals::{self, Coverage};
 use ekos_observation_sdk::usage::{self, TableName};
@@ -36,7 +37,9 @@ use ekos_semantic::data_usage::{
     ColumnSignal, ConformanceSignal, DataSignals, GrainSignal, HistorySignal, ImplicationSignal,
     UsageSignal,
 };
+use ekos_sqlgen::conventions::{self as conv, Conventions};
 use ekos_sqlgen::probe::Probe;
+use ekos_sqlgen::{ColumnStats, MeasuredTable};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -54,8 +57,8 @@ const KEY_MAX_QUERIES: usize = 24;
 
 pub struct RunOpts<'a> {
     pub database: Option<&'a str>,
-    /// Which signals: `literal`, `temporal`, `monthly`, `conditional`, `keys`, `history`, `usage`
-    /// (empty: all).
+    /// Which signals: `literal`, `temporal`, `monthly`, `conditional`, `keys`, `history`, `usage`,
+    /// `cast`, `conventions` (empty: all; `conventions` only at `p2`).
     pub signals: Vec<String>,
     /// Skip tables whose estimated rows exceed this (0: no limit).
     pub max_rows: i64,
@@ -394,6 +397,8 @@ struct Measured {
     history: Vec<HistorySignal>,
     usage: Vec<UsageSignal>,
     conformance: Vec<ConformanceSignal>,
+    /// RFC 0277: per table, the counts and conventions of its text columns.
+    conventions: Vec<MeasuredTable>,
     errors: Vec<Value>,
 }
 
@@ -501,6 +506,171 @@ impl Measure<'_> {
             }
         }
         out
+    }
+}
+
+impl Measure<'_> {
+    /// RFC 0277: one table's conventions — counts per text column, then formats, placeholders and
+    /// kinds of rows where the counts call for them. Counts and short code literals only.
+    fn conventions(&mut self, t: &KirObject) -> Option<MeasuredTable> {
+        let (owner, table) = (s(t, "owner"), t.name.as_str());
+        let text = conv_sql::text_columns(self.flavor, columns(t));
+        if text.is_empty() {
+            return None;
+        }
+        let first = conv_sql::counts_sql(self.flavor, owner, table, &text)
+            .and_then(|q| self.probe.preview(&q, 1))
+            .and_then(|p| {
+                p.rows
+                    .first()
+                    .and_then(|r| conv_sql::parse_counts(text.len(), r))
+                    .ok_or_else(|| "the counts query returned no row".to_string())
+            });
+        let (rows, counts) = match first {
+            Ok(x) => x,
+            Err(e) => {
+                self.fail(owner, table, "conventions", &e);
+                return None;
+            }
+        };
+        let others: Vec<(String, String)> = columns(t)
+            .iter()
+            .filter_map(|c| {
+                Some((
+                    c["name"].as_str()?.to_string(),
+                    c["data_type"].as_str().unwrap_or_default().to_string(),
+                ))
+            })
+            .collect();
+        let mut out = MeasuredTable {
+            database: self.db.name.clone(),
+            owner: owner.to_string(),
+            table: table.to_string(),
+            rows,
+            columns: Vec::new(),
+        };
+        for ((name, quoted), c) in text.iter().zip(&counts) {
+            let stats = self.column_conventions(owner, table, (name, quoted), rows, c, &others);
+            out.columns.push((name.clone(), stats));
+        }
+        Some(out)
+    }
+
+    /// One text column's stats from its counts, reading formats, placeholders and kinds of rows
+    /// when they may apply.
+    fn column_conventions(
+        &mut self,
+        owner: &str,
+        table: &str,
+        (name, col): (&str, &str),
+        rows: u64,
+        c: &conv_sql::ColumnCounts,
+        others: &[(String, String)],
+    ) -> ColumnStats {
+        let nulls = rows.saturating_sub(c.non_null);
+        let unique = c.distinct > 0 && c.distinct == c.non_null && nulls == 0;
+        let mut k = Conventions {
+            blank_spaces: c.blank_spaces,
+            ..Default::default()
+        };
+        if c.distinct >= conv::TWIN_MIN_VALUES as u64
+            && let Some(q) = conv_sql::formats_sql(self.flavor, owner, table, col)
+        {
+            match self
+                .probe
+                .preview(&q, 1)
+                .map(|p| p.rows.first().and_then(|r| conv_sql::parse_formats(r)))
+            {
+                Ok(Some(
+                    [
+                        values,
+                        integer,
+                        decimal,
+                        year,
+                        year_month,
+                        time,
+                        leading_zero,
+                    ],
+                )) => {
+                    let f = conv::FormatCounts {
+                        values,
+                        integer,
+                        decimal,
+                        year,
+                        year_month,
+                        time,
+                        leading_zero,
+                    };
+                    k.format = conv::classify_format_counts(name, &f, unique);
+                }
+                Ok(None) => {}
+                Err(e) => self.fail(owner, table, "conventions", &e),
+            }
+        }
+        // In a column of numbers, a sign or a dash is a result, not a gap (as at bench prepare).
+        if k.format.is_none()
+            && c.distinct >= conv::PLACEHOLDER_MIN_DISTINCT
+            && let Some(q) = conv_sql::placeholders_sql(self.flavor, owner, table, col)
+        {
+            match self.probe.preview(&q, 100) {
+                Ok(p) => {
+                    let found: Vec<(String, u64)> = conv_sql::parse_value_counts(&p.rows)
+                        .into_iter()
+                        .filter(|(v, _)| conv::is_placeholder(v))
+                        .collect();
+                    k.placeholders = conv::placeholders(&found, rows, c.distinct);
+                }
+                Err(e) => self.fail(owner, table, "conventions", &e),
+            }
+        }
+        if !unique {
+            k.rows_per_value_tenths = conv::rows_per_value(rows, nulls, c.distinct);
+        }
+        if conv_sql::may_be_grain(name, c) {
+            let rest: Vec<(String, String)> =
+                others.iter().filter(|(o, _)| o != name).cloned().collect();
+            match conv_sql::grain_sql(self.flavor, owner, table, col, &rest)
+                .and_then(|q| self.probe.preview(&q, 8))
+            {
+                Ok(p) => k.grain = conv::grain(&conv_sql::parse_grain(&rest, &p.rows)),
+                Err(e) => self.fail(owner, table, "conventions", &e),
+            }
+        }
+        ColumnStats {
+            nulls,
+            empty: c.empty,
+            distinct: c.distinct,
+            unique,
+            conventions: k,
+            ..Default::default()
+        }
+    }
+}
+
+/// `<state>/profile/conventions.json`: what the latest run measured per live table (RFC 0277).
+pub fn conventions_path(config: &EkosConfig, cwd: &Path) -> PathBuf {
+    config
+        .ekos_dir(cwd)
+        .join("profile")
+        .join("conventions.json")
+}
+
+/// The tables the latest run measured conventions for; empty before the first run.
+pub fn load_conventions(config: &EkosConfig, cwd: &Path) -> Vec<MeasuredTable> {
+    std::fs::read(conventions_path(config, cwd))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| serde_json::from_value(v["tables"].clone()).ok())
+        .unwrap_or_default()
+}
+
+/// Whether this run reads conventions from `db`: asked for by name, or every signal at `p2`
+/// (they scan each text column, more than a `p1` profile promises).
+fn wants_conventions(opts: &RunOpts<'_>, db: &DatabaseConfig) -> bool {
+    if opts.signals.is_empty() {
+        db.profile == DatabaseProfile::P2
+    } else {
+        wants(opts, "conventions")
     }
 }
 
@@ -612,6 +782,9 @@ fn measure_database(
         if wants(opts, "history") {
             out.history.extend(m.history(t));
         }
+        if wants_conventions(opts, db) {
+            out.conventions.extend(m.conventions(t));
+        }
     }
     let not_measurable = if wants(opts, "cast") {
         measure_conversions(
@@ -629,6 +802,7 @@ fn measure_database(
         "implications": out.implications.len(), "history_patterns": out.history.len(),
         "usage_tables": out.usage.len(), "usage_sources": usage_report,
         "conversions": out.conformance.len(), "conversions_not_measurable": not_measurable,
+        "conventions_read": wants_conventions(opts, db), "conventions_tables": out.conventions.len(),
         "skipped_large": skipped, "errors": m.errors.len(),
     }));
     out.errors = m.errors;
@@ -732,6 +906,7 @@ pub async fn run(config: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<(
         all.history.extend(m.history);
         all.usage.extend(m.usage);
         all.conformance.extend(m.conformance);
+        all.conventions.extend(m.conventions);
         all.errors.extend(m.errors);
     }
     // M5 (QA): a column following a declared foreign key (in any database: a copy keeps the
@@ -828,6 +1003,7 @@ pub async fn run(config: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<(
     tokio::fs::write(&path, serde_json::to_vec_pretty(&doc)?)
         .await
         .with_context(|| format!("writing {}", path.display()))?;
+    write_conventions(config, cwd, &measured_at, all.conventions, &report).await?;
     // Fold into the meanings now, not at the next commit.
     let folded = super::semantics::commit_step(config, cwd, &*ledger, true).await?;
     // RFC 0254: the questions and code-vs-data findings the new measurements raise.
@@ -857,6 +1033,38 @@ pub async fn run(config: &EkosConfig, cwd: &Path, opts: RunOpts<'_>) -> Result<(
         );
     }
     Ok(())
+}
+
+/// RFC 0277: writes `conventions.json`. A database this run did not read conventions from keeps
+/// its previous tables, so a connection failure or a run of other signals loses nothing.
+async fn write_conventions(
+    config: &EkosConfig,
+    cwd: &Path,
+    measured_at: &str,
+    mut tables: Vec<MeasuredTable>,
+    report: &[Value],
+) -> Result<()> {
+    let read: BTreeSet<&str> = report
+        .iter()
+        .filter(|r| r["conventions_read"].as_bool() == Some(true))
+        .filter_map(|r| r["database"].as_str())
+        .collect();
+    let previous = load_conventions(config, cwd);
+    if tables.is_empty() && previous.is_empty() {
+        return Ok(());
+    }
+    tables.extend(
+        previous
+            .into_iter()
+            .filter(|t| !read.contains(t.database.as_str())),
+    );
+    tables
+        .sort_by(|a, b| (&a.database, &a.owner, &a.table).cmp(&(&b.database, &b.owner, &b.table)));
+    let path = conventions_path(config, cwd);
+    let doc = json!({"rfc": "0277", "measured_at": measured_at, "tables": tables});
+    tokio::fs::write(&path, serde_json::to_vec_pretty(&doc)?)
+        .await
+        .with_context(|| format!("writing {}", path.display()))
 }
 
 /// Appends one `GrainCandidate` per measured table; returns their ids.
@@ -978,6 +1186,18 @@ fn print_summary(
         "Grain: {} declared, {} found by key search, {} without a key.",
         v["grain"]["declared"], v["grain"]["measured"], v["grain"]["none"]
     );
+    for d in doc["report"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|d| d["conventions_read"] == true)
+    {
+        println!(
+            "Conventions: {} table(s) of {} (blanks, placeholders, text formats, kinds of rows; read by `ekos sql generate`).",
+            d["conventions_tables"],
+            d["database"].as_str().unwrap_or("")
+        );
+    }
     println!(
         "Implications: {} (a code value that always or never comes with another column set); history patterns: {}.",
         v["implications"], v["history_patterns"]
@@ -1471,5 +1691,116 @@ mod tests {
             grain_object(&g, kid("t"), "later").0.id,
             "keyed by table"
         );
+    }
+
+    /// Answers each conventions query by its shape, as a PostgreSQL table `satscores` would:
+    /// `rtype` 'D' / 'S' (district rows never fill `sname`), `q1` lap times as text, `note` with
+    /// many values and a frequent '-'.
+    struct Canned;
+
+    impl Probe for Canned {
+        fn preview(&self, sql: &str, _: usize) -> Result<ekos_sqlgen::probe::Preview, String> {
+            let row = |cells: &[&str]| -> Vec<Option<String>> {
+                cells.iter().map(|c| Some(c.to_string())).collect()
+            };
+            let rows = if sql.contains("GROUP BY \"rtype\"::text") {
+                vec![
+                    // value, rows, then sname, q1, note, enroll filled.
+                    row(&["D", "520", "0", "500", "520", "520"]),
+                    row(&["S", "1700", "1690", "1700", "1650", "1700"]),
+                ]
+            } else if sql.contains("SELECT v, COUNT(*)") {
+                assert!(
+                    !sql.contains("\"q1\"") && !sql.contains("\"rtype\""),
+                    "no placeholders in a formatted or a code column: {sql}"
+                );
+                if sql.contains("\"note\"") {
+                    vec![row(&["-", "125"]), row(&["?", "1"])]
+                } else {
+                    Vec::new()
+                }
+            } else if sql.contains("SELECT DISTINCT TRIM(\"q1\"::text)") {
+                vec![row(&["40", "0", "0", "0", "0", "38", "0"])]
+            } else if sql.contains("SELECT DISTINCT") {
+                vec![row(&["300", "2", "3", "0", "0", "0", "0"])]
+            } else if sql.starts_with("SELECT COUNT(*), COUNT(\"rtype\")") {
+                // rows; per column: non-null, distinct, empty, spaces, longest.
+                vec![row(&[
+                    "2220", "2220", "2", "0", "0", "1", "2190", "1500", "0", "0", "40", "2220",
+                    "40", "0", "0", "8", "2220", "300", "0", "3", "20",
+                ])]
+            } else {
+                return Err(format!("unexpected query: {sql}"));
+            };
+            Ok(ekos_sqlgen::probe::Preview {
+                columns: Vec::new(),
+                rows,
+                truncated: false,
+            })
+        }
+    }
+
+    #[test]
+    fn conventions_are_read_from_counts_and_short_codes() {
+        let db = DatabaseConfig {
+            name: "bird".into(),
+            kind: DatabaseKind::Postgres,
+            connect: String::new(),
+            user: String::new(),
+            password_env: String::new(),
+            path: None,
+            owners: vec!["public".into()],
+            profile: DatabaseProfile::P2,
+            dictionary: None,
+        };
+        let mut t = KirObject::new("satscores", ObjectKind::Table);
+        t.properties.insert("owner".into(), json!("public"));
+        t.properties.insert(
+            "columns".into(),
+            json!([
+                {"name": "rtype", "data_type": "text"},
+                {"name": "sname", "data_type": "text"},
+                {"name": "q1", "data_type": "text"},
+                {"name": "note", "data_type": "character varying"},
+                {"name": "enroll", "data_type": "integer"},
+            ]),
+        );
+        let redaction = RedactionConfig::default();
+        let mut m = Measure {
+            db: &db,
+            flavor: Flavor::Postgres,
+            probe: &Canned,
+            redaction: &redaction,
+            tier: "p2",
+            min_cell: 5,
+            errors: Vec::new(),
+        };
+        let measured = m.conventions(&t).expect("a measured table");
+        assert!(m.errors.is_empty(), "{:?}", m.errors);
+        assert_eq!(measured.rows, 2220);
+        let col = |n: &str| &measured.columns.iter().find(|(c, _)| c == n).unwrap().1;
+        let rtype = &col("rtype").conventions;
+        assert_eq!(rtype.grain.len(), 2);
+        assert_eq!(rtype.grain[0].never_filled, vec!["sname".to_string()]);
+        assert_eq!(
+            col("q1").conventions.format.as_ref().map(|f| f.kind),
+            Some(conv::FormatKind::Time)
+        );
+        let note = col("note");
+        assert_eq!(note.conventions.placeholders, vec![("-".to_string(), 125)]);
+        assert_eq!(note.conventions.blank_spaces, 3);
+        assert_eq!(note.conventions.rows_per_value_tenths, Some(74));
+        assert_eq!(col("sname").nulls, 30);
+        assert!(
+            measured.columns.iter().all(|(c, _)| c != "enroll"),
+            "text columns only"
+        );
+        // What `ekos sql generate` then shows.
+        let mut schema = ekos_sqlgen::Schema::from_ledger(&[t.clone()], &[]);
+        schema.tables[0].database = Some("bird".into());
+        schema.add_measured(&[measured]);
+        let text = schema.describe("satscores").unwrap();
+        assert!(text.contains("'D' (520 rows) never fill sname"), "{text}");
+        assert!(text.contains("'-' on 125 rows mean missing"), "{text}");
     }
 }

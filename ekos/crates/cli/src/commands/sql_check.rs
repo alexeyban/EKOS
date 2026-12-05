@@ -96,6 +96,9 @@ pub(crate) fn schema_for(
     let objects = store.all_objects()?;
     let semantics = super::semantics::items_in(config, cwd, store).unwrap_or_default();
     ekos_sqlgen::knowledge::add_stated_knowledge(&mut schema, &objects, &semantics);
+    // RFC 0277: what `ekos profile run` measured on the live databases, and numbered columns.
+    schema.add_measured(&super::profile::load_conventions(config, cwd));
+    schema.add_repeated_group_notes();
     Ok(schema)
 }
 
@@ -186,19 +189,82 @@ pub fn agent_check(
     args: &Value,
 ) -> Result<Value> {
     let dialect = dialect_name(config, args.get("dialect").and_then(Value::as_str));
-    match args.get("sql").and_then(Value::as_str) {
-        Some(sql) => check(&schema_for(config, workspace, store)?, sql, &dialect),
-        None => Ok(json!({ "dialect": dialect, "dialect_notes": notes(&dialect)? })),
-    }
+    let mut out = match args.get("sql").and_then(Value::as_str) {
+        Some(sql) => check(&schema_for(config, workspace, store)?, sql, &dialect)?,
+        None => json!({ "dialect": dialect, "dialect_notes": notes(&dialect)? }),
+    };
+    add_reference(&mut out, &dialect, args)?;
+    Ok(out)
 }
 
 /// [`agent_check`] over a schema already built (the MCP server keeps one per store state).
 pub fn agent_check_schema(config: &EkosConfig, schema: &Schema, args: &Value) -> Result<Value> {
     let dialect = dialect_name(config, args.get("dialect").and_then(Value::as_str));
-    match args.get("sql").and_then(Value::as_str) {
-        Some(sql) => check(schema, sql, &dialect),
-        None => Ok(json!({ "dialect": dialect, "dialect_notes": notes(&dialect)? })),
+    let mut out = match args.get("sql").and_then(Value::as_str) {
+        Some(sql) => check(schema, sql, &dialect)?,
+        None => json!({ "dialect": dialect, "dialect_notes": notes(&dialect)? }),
+    };
+    add_reference(&mut out, &dialect, args)?;
+    Ok(out)
+}
+
+/// RFC 0277: the `topics` argument — the dialect reference's entries on those topics (`all` for
+/// every one), each with the form to write, what it means and the official page. Added as
+/// `reference` to the answer; an unknown topic is named with the ones there are.
+fn add_reference(out: &mut Value, dialect: &str, args: &Value) -> Result<()> {
+    let Some(asked) = args.get("topics") else {
+        return Ok(());
+    };
+    let topics: Vec<String> = match asked {
+        Value::String(s) => s.split(',').map(|t| t.trim().to_lowercase()).collect(),
+        Value::Array(a) => a
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|t| t.trim().to_lowercase())
+            .collect(),
+        _ => bail!("topics must be a list of topic names (or \"all\")"),
+    };
+    out["reference"] = reference_json(parser_for(dialect)?.reference(), &topics);
+    Ok(())
+}
+
+/// The entries of `reference` on `topics`, as JSON. Pure.
+pub fn reference_json(
+    reference: Option<&'static ekos_sql_dialect_sdk::DialectReference>,
+    topics: &[String],
+) -> Value {
+    let Some(r) = reference else {
+        return json!({
+            "entries": [],
+            "note": "no sourced reference for this dialect yet (sqlite, postgres and mysql have one)",
+        });
+    };
+    let mut available: Vec<&str> = r.entries.iter().map(|e| e.topic).collect();
+    available.sort_unstable();
+    available.dedup();
+    let all = topics.iter().any(|t| t == "all");
+    let entries: Vec<Value> = r
+        .entries
+        .iter()
+        .filter(|e| all || topics.iter().any(|t| t == e.topic))
+        .map(|e| {
+            json!({
+                "id": e.id, "topic": e.topic, "write": e.write, "meaning": e.meaning,
+                "instead_of": e.instead_of, "url": e.url,
+            })
+        })
+        .collect();
+    let unknown: Vec<&String> = topics
+        .iter()
+        .filter(|t| *t != "all" && !available.contains(&t.as_str()))
+        .collect();
+    let mut v = json!({
+        "engine": r.engine, "version": r.version, "entries": entries, "topics": available,
+    });
+    if !unknown.is_empty() {
+        v["topics_unknown"] = json!(unknown);
     }
+    v
 }
 
 /// Where probe queries may go.
@@ -1192,6 +1258,58 @@ fn print_generated(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn topics_return_the_dialect_references_entries() {
+        use super::{EkosConfig, Schema, agent_check_schema};
+        use serde_json::json;
+        let config = EkosConfig::default();
+        let schema = Schema::default();
+        let v = agent_check_schema(
+            &config,
+            &schema,
+            &json!({"dialect": "mysql", "topics": ["date", "nonsense"]}),
+        )
+        .unwrap();
+        let r = &v["reference"];
+        assert_eq!(r["engine"], "MySQL");
+        let entries = r["entries"].as_array().unwrap();
+        assert!(!entries.is_empty() && entries.iter().all(|e| e["topic"] == "date"));
+        assert!(entries.iter().all(|e| {
+            e["url"]
+                .as_str()
+                .unwrap()
+                .starts_with("https://dev.mysql.com/")
+        }));
+        assert_eq!(r["topics_unknown"], json!(["nonsense"]));
+        assert!(v["dialect_notes"].is_array(), "the rules still come first");
+        // `all`, as one string; a dialect with no reference says so.
+        let all = agent_check_schema(
+            &config,
+            &schema,
+            &json!({"dialect": "postgres", "topics": "all"}),
+        )
+        .unwrap();
+        assert_eq!(
+            all["reference"]["entries"].as_array().unwrap().len(),
+            super::parser_for("postgres")
+                .unwrap()
+                .reference()
+                .unwrap()
+                .entries
+                .len()
+        );
+        let none = agent_check_schema(
+            &config,
+            &schema,
+            &json!({"dialect": "oracle", "topics": ["date"]}),
+        )
+        .unwrap();
+        assert!(none["reference"]["note"].is_string());
+        // Without `topics` the answer is unchanged.
+        let plain = agent_check_schema(&config, &schema, &json!({"dialect": "mysql"})).unwrap();
+        assert!(plain.get("reference").is_none());
+    }
 
     #[test]
     fn read_only_refusal_names_writes_and_passes_queries() {

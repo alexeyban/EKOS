@@ -11,3 +11,6 @@ rust-version.workspace = true
 [dependencies]
 ekos-sql-dialect-sdk.workspace = true
 sqlparser.workspace = true
+
+[dev-dependencies]
+mysql = { version = "28", default-features = false, features = ["minimal-rust"] }

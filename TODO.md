@@ -7428,7 +7428,8 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
   (K2 Haiku 78.3% on the same slice); 1 of 29 execution errors is a dialect error (`STR_TO_DATE`)
 - [x] Gate failed (best 25% < 40%; all three together 33%): the preparer is not built, no paid run, $0 spent.
   Local models are right where K2 is wrong on 3 of 60 questions, the ceiling for any preparer
-- [ ] MySQL 8.0 reference (own words, URL citations); `ekos_sql_check` `topics` argument
+- [x] MySQL reference (8.4, the BIRD MySQL server; own words, URL citations) and `ekos_sql_check`
+  `topics` argument — RFC 0277
 
 ## RFC 0276 — More knowledge for text-to-SQL (2026-12-05)
 
@@ -7441,4 +7442,18 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] Part D: shared, approved annotations and confirmed code meanings as table notes
 - [x] Part E ($1.44 of $3): conventions +4.5 on tune, +2.3 on hold (77.8% vs 75.5%, p = 0.34); query
   shapes add nothing on top
-- [ ] Live databases: conventions from `ekos profile run` (RFC 0252 signals), so `ekos sql generate` sees them
+- [x] Live databases: conventions from `ekos profile run` (signal `conventions`), so `ekos sql generate`
+  sees them — RFC 0277
+
+## RFC 0277 — Text-to-SQL knowledge follow-ups (2026-12-05)
+
+- [x] RFC 0277 written and accepted
+- [x] `observation-sdk::conventions` (SQL per engine, counts and short code literals only); run on
+  PostgreSQL 16, DuckDB, ClickHouse 24.8 and Oracle XE 21
+- [x] `ekos profile run` signal `conventions` → `<state>/profile/conventions.json`; `Schema::add_measured`
+  and repeated-group notes in `sql_check::schema_for`; BIRD `california_schools` + `formula_1` on
+  PostgreSQL end to end (16 tables, 3 s)
+- [x] MySQL 8.4 reference: 399 functions from `mysql.help_topic`, 18 entries + 6 query shapes, live test
+- [x] `ekos_sql_check` `topics`
+- [ ] Twin columns on live databases (needs value sets from two tables; today `ekos relationships discover`)
+- [ ] Measure the live conventions on the BIRD PostgreSQL / MySQL suites (metered; needs approval)

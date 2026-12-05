@@ -28,7 +28,7 @@ pub mod schema;
 pub use ekos_sql_dialect_sdk::guard;
 
 pub use lint::{Fetch, Finding, Severity};
-pub use schema::{Column, ColumnStats, ForeignKey, Metric, Schema, Table};
+pub use schema::{Column, ColumnStats, ForeignKey, MeasuredTable, Metric, Schema, Table};
 
 /// The SQL a model answered with: the last ```sql block, else the last code block, else the
 /// text from the first `SELECT`/`WITH`. Trailing semicolons are dropped.

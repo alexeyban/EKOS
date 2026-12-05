@@ -28,6 +28,18 @@ pub struct ColumnStats {
     pub conventions: Conventions,
 }
 
+/// RFC 0277: one live table as `ekos profile run` measured it: its rows and, per text column, the
+/// counts and conventions (`<state>/profile/conventions.json`). Counts and short code literals
+/// only.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct MeasuredTable {
+    pub database: String,
+    pub owner: String,
+    pub table: String,
+    pub rows: u64,
+    pub columns: Vec<(String, ColumnStats)>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Column {
     pub name: String,
@@ -241,6 +253,53 @@ impl Schema {
             foreign_keys,
             examples: crate::examples::from_objects(objects),
             ..Default::default()
+        }
+    }
+
+    /// RFC 0277: what `ekos profile run` measured on a live database — counts and conventions per
+    /// text column — onto the tables read from that database. A column that already has stats
+    /// keeps them; a table no longer in the schema is ignored.
+    pub fn add_measured(&mut self, measured: &[MeasuredTable]) {
+        for m in measured {
+            let Some(t) = self.tables.iter_mut().find(|t| {
+                t.database.as_deref() == Some(m.database.as_str())
+                    && t.name.eq_ignore_ascii_case(&m.table)
+                    && t.schema
+                        .as_deref()
+                        .is_none_or(|s| s.eq_ignore_ascii_case(&m.owner))
+            }) else {
+                continue;
+            };
+            t.rows = t.rows.or(Some(m.rows));
+            for c in &mut t.columns {
+                if c.stats.is_none()
+                    && let Some(stats) = m
+                        .columns
+                        .iter()
+                        .find(|(n, _)| n.eq_ignore_ascii_case(&c.name))
+                        .map(|(_, s)| s)
+                {
+                    c.stats = Some(stats.clone());
+                }
+            }
+        }
+    }
+
+    /// RFC 0277: a note on every table with numbered columns of one kind (`home_player_1` …
+    /// `home_player_11`), from the column names alone.
+    pub fn add_repeated_group_notes(&mut self) {
+        for t in &mut self.tables {
+            let cols: Vec<(String, String)> = t
+                .columns
+                .iter()
+                .map(|c| (c.name.clone(), c.data_type.clone()))
+                .collect();
+            for g in crate::conventions::repeated_groups(&cols) {
+                let note = g.note(&|x: &str| x.to_string());
+                if !t.notes.contains(&note) {
+                    t.notes.push(note);
+                }
+            }
         }
     }
 
@@ -944,5 +1003,66 @@ pub(crate) mod tests {
             alone.foreign_keys.is_empty(),
             "a join to a dropped table goes"
         );
+    }
+
+    #[test]
+    fn measured_live_tables_and_numbered_columns_reach_the_schema() {
+        let col = |n: &str| Column {
+            name: n.into(),
+            data_type: "varchar".into(),
+            ..Default::default()
+        };
+        let live = |db: &str| Table {
+            name: "match".into(),
+            schema: Some("public".into()),
+            database: Some(db.into()),
+            columns: vec![
+                col("result"),
+                col("home_player_1"),
+                col("home_player_2"),
+                col("home_player_3"),
+            ],
+            ..Default::default()
+        };
+        let mut schema = Schema {
+            tables: vec![live("prod"), live("copy")],
+            ..Default::default()
+        };
+        let stats = ColumnStats {
+            nulls: 2,
+            distinct: 40,
+            conventions: Conventions {
+                placeholders: vec![("-".into(), 125)],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        schema.add_measured(&[MeasuredTable {
+            database: "prod".into(),
+            owner: "PUBLIC".into(),
+            table: "Match".into(),
+            rows: 900,
+            columns: vec![("RESULT".into(), stats.clone())],
+        }]);
+        schema.add_repeated_group_notes();
+        schema.add_repeated_group_notes();
+        let prod = &schema.tables[0];
+        assert_eq!(prod.database.as_deref(), Some("prod"));
+        assert_eq!(prod.rows, Some(900));
+        assert_eq!(prod.columns[0].stats.as_ref(), Some(&stats));
+        assert!(prod.columns[1].stats.is_none());
+        assert!(
+            schema.tables[1].columns[0].stats.is_none(),
+            "another database"
+        );
+        assert_eq!(
+            prod.notes.len(),
+            1,
+            "a note is added once: {:?}",
+            prod.notes
+        );
+        assert!(prod.notes[0].contains("home_player_1 … home_player_3"));
+        let text = schema.describe("match").unwrap_or_default();
+        assert!(text.contains("'-' on 125 rows mean missing"), "{text}");
     }
 }

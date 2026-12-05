@@ -1772,8 +1772,8 @@ enum ProfileCommands {
         /// Only this database
         #[arg(long)]
         database: Option<String>,
-        /// literal, temporal, monthly, conditional, keys, history, usage, cast (comma-separated;
-        /// default all)
+        /// literal, temporal, monthly, conditional, keys, history, usage, cast, conventions
+        /// (comma-separated; default all — conventions only for p2 databases)
         #[arg(long, value_delimiter = ',')]
         signals: Vec<String>,
         /// Skip tables with more rows than this, by the catalog's estimate (0: no limit)

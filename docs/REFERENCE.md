@@ -1350,10 +1350,12 @@ and against the dialect's rules:
 Every SQL dialect plugin (sqlite, postgres, mysql, mssql, snowflake, databricks, clickhouse,
 trino, oracle) states these rules and its own notes for writing SQL.
 
-**The dialect reference (RFC 0275).** SQLite and PostgreSQL also carry a sourced reference:
+**The dialect reference (RFC 0275, MySQL RFC 0277).** SQLite, PostgreSQL and MySQL also carry a
+sourced reference:
 
 - **The function list** is read from the engine itself: the bundled SQLite 3.54's
-  `pragma_function_list`, and `pg_proc` of a PostgreSQL 14 server.
+  `pragma_function_list`, `pg_proc` of a PostgreSQL 14 server, and the help tables of a MySQL 8.4
+  server (`mysql.help_topic`; MySQL has no catalogue of built-in functions).
 - **About 17 entries per engine** name a form people borrow from another engine (`DATEDIFF`,
   `IFNULL`, `GROUP_CONCAT`, `UPDATE … JOIN`, …), what to write instead, and the official page.
   The entries are in EKOS's own words.
@@ -1366,6 +1368,10 @@ database has already run never carries it.
 
 Benchmark and BIRD-CRITIC cells with `dialect-reference = true` also add the matching entry to
 the repair message, when the engine's error names a missing function.
+
+An agent can ask for the entries: `ekos_sql_check` with `topics` (`["date", "pattern"]`, or
+`"all"`) adds a `reference` object to its answer, with each entry's form to write, its meaning,
+the forms it replaces and the official page.
 
 **Verified queries and what people stated (RFC 0276).** `ekos sql generate` and the MCP agent
 also use SQL a person already trusts, and what people stated about the tables.
@@ -1404,6 +1410,19 @@ Cells with `profile-version = 3` show them. Cells with `patterns = true` add the
 question's words suggest (ties, the strictly second highest, a share over a whole cohort, a
 percentage, a key absent from another period, numbered columns as rows), after the question. They
 are taken from the dialect reference, so each example runs on the engine.
+
+**The data's conventions on a live database (RFC 0277).** `ekos profile run` reads the same
+conventions from a `[[databases]]` entry (signal `conventions`, by default for `profile = "p2"`;
+`--signals conventions` at `p1`) into `<state>/profile/conventions.json`. `ekos sql generate`,
+`ekos sql check` and the MCP agent then describe each live text column with its counts and
+conventions, and every table with numbered columns gets a note.
+- Only counts leave the database, plus two kinds of literal: values of one to three punctuation
+  characters or a word for nothing, read as placeholder candidates; and the values of a code
+  column of two to four values, each at most three characters long, read to find kinds of rows.
+  A column whose name marks personal data is never read for values.
+- Formats and placeholders need regular expressions: PostgreSQL, Oracle, ClickHouse and DuckDB.
+  SQL Server and Informix get counts, rows per value and kinds of rows.
+- Columns holding the same values in two tables are left to `ekos relationships discover`.
 
 With `--database <name>` (a `[[databases]]` entry) or `--sqlite <file>`, it also runs read-only
 probes on the database: the result, value spellings (`'Germany'` vs `'Berlin, Germany'`), rows

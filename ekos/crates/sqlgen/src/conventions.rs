@@ -314,6 +314,49 @@ pub fn classify_format(name: &str, values: &[String], unique: bool) -> Option<Te
     })
 }
 
+/// RFC 0277: a text column's distinct non-blank values counted per format by the database, so a
+/// live profile classifies a column without reading its values. Each count is of distinct trimmed
+/// values matching that format's pattern; `integer` includes years and months, `decimal` includes
+/// integers (as [`classify_format`] lets a wider format cover a narrower one).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FormatCounts {
+    pub values: u64,
+    pub integer: u64,
+    pub decimal: u64,
+    pub year: u64,
+    pub year_month: u64,
+    pub time: u64,
+    /// Values with a leading zero that is not `0.` — codes, not numbers.
+    pub leading_zero: u64,
+}
+
+/// [`classify_format`] from counts: the same rule, with no exceptions listed (a live profile keeps
+/// no values).
+pub fn classify_format_counts(name: &str, c: &FormatCounts, unique: bool) -> Option<TextFormat> {
+    if c.values < TWIN_MIN_VALUES as u64 {
+        return None;
+    }
+    use FormatKind::*;
+    let covered = |k: FormatKind| match k {
+        Year => c.year,
+        YearMonth => c.year_month,
+        Time => c.time,
+        Integer => c.integer,
+        Decimal => c.decimal,
+    };
+    let best = [Year, YearMonth, Time, Integer, Decimal]
+        .into_iter()
+        .find(|k| covered(*k) as f64 >= FORMAT_SHARE * c.values as f64)?;
+    let numeric = matches!(best, Integer | Decimal | Year | YearMonth);
+    if numeric && (unique || c.leading_zero > 0 || is_key_name(name)) {
+        return None;
+    }
+    Some(TextFormat {
+        kind: best,
+        exceptions: Vec::new(),
+    })
+}
+
 /// The kinds a grain column's values make. `counts` holds, per value of the column, its rows and
 /// each other column's count of filled rows. A grain exists when some column is never filled for
 /// one value and filled on most rows of another.
@@ -640,5 +683,60 @@ mod tests {
         assert_eq!(notes[1], "'-' on 125 rows mean missing");
         assert_eq!(notes[2], "same values as `frpm`.`School Type`");
         assert_eq!(notes[3], "≈ 3.1 rows per value");
+    }
+
+    #[test]
+    fn counts_classify_as_values_do() {
+        let times = FormatCounts {
+            values: 10,
+            time: 9,
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_format_counts("q1", &times, false).map(|f| f.kind),
+            Some(FormatKind::Time)
+        );
+        let years = FormatCounts {
+            values: 8,
+            integer: 8,
+            decimal: 8,
+            year: 7,
+            ..Default::default()
+        };
+        assert_eq!(
+            classify_format_counts("season", &years, false).map(|f| f.kind),
+            Some(FormatKind::Year)
+        );
+        let numbers = FormatCounts {
+            values: 100,
+            integer: 40,
+            decimal: 90,
+            ..Default::default()
+        };
+        let f = classify_format_counts("titre", &numbers, false).unwrap();
+        assert_eq!(f.kind, FormatKind::Decimal);
+        assert!(f.exceptions.is_empty(), "a live profile keeps no values");
+        // Codes with leading zeros, identifiers, unique columns, too few values: none.
+        let zeros = FormatCounts {
+            leading_zero: 1,
+            ..numbers
+        };
+        assert!(classify_format_counts("titre", &zeros, false).is_none());
+        assert!(classify_format_counts("mcmId", &numbers, false).is_none());
+        assert!(classify_format_counts("titre", &numbers, true).is_none());
+        let few = FormatCounts {
+            values: 2,
+            integer: 2,
+            decimal: 2,
+            ..Default::default()
+        };
+        assert!(classify_format_counts("n", &few, false).is_none());
+        let text = FormatCounts {
+            values: 50,
+            integer: 10,
+            decimal: 12,
+            ..Default::default()
+        };
+        assert!(classify_format_counts("name", &text, false).is_none());
     }
 }

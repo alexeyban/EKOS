@@ -2311,6 +2311,7 @@ name = "ekos-plugin-sql-dialect-mysql"
 version = "1.8.3"
 dependencies = [
  "ekos-sql-dialect-sdk",
+ "mysql",
  "sqlparser",
 ]
 

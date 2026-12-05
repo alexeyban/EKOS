@@ -14,6 +14,7 @@ use thiserror::Error;
 
 /// RFC 0212 / 0256: an application dictionary (iDempiere's `AD_Table`, `AD_Process`), any engine.
 pub mod app_dictionary;
+pub mod conventions;
 /// RFC 0211 / 0235: the artifact shape every live database observer emits.
 pub mod live_catalog;
 pub mod overlap;

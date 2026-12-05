@@ -13,7 +13,9 @@
 //! `sqlparser` dialect (or any real SQL parser) understands it, so it must be stripped, and the
 //! custom delimiter it declares must be normalized back to `;`, before parsing.
 
-use ekos_sql_dialect_sdk::{DialectFacts, RowLimit, SqlDialectParser};
+use ekos_sql_dialect_sdk::{DialectFacts, DialectReference, RowLimit, SqlDialectParser};
+
+pub mod reference;
 use sqlparser::dialect::{Dialect, MySqlDialect};
 
 pub struct MySqlDialectParser;
@@ -56,6 +58,11 @@ impl SqlDialectParser for MySqlDialectParser {
             "NULL sorts first in ascending order.",
             "There is no FULL OUTER JOIN: UNION a LEFT JOIN and a RIGHT JOIN.",
         ]
+    }
+
+    /// RFC 0277: MySQL 8.4's functions and the sourced forms to write instead of borrowed ones.
+    fn reference(&self) -> Option<&'static DialectReference> {
+        Some(&reference::REFERENCE)
     }
 }
 

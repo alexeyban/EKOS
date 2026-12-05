@@ -1579,7 +1579,8 @@ fn sql_check_tool_definition() -> Value {
             "type": "object",
             "properties": {
                 "sql": { "type": "string", "description": "One SELECT statement; leave out to get only the dialect's rules" },
-                "dialect": { "type": "string", "description": "sqlite, postgres, mysql, mssql, snowflake, databricks, clickhouse, trino, oracle or generic (default: the project's SQL dialect)" }
+                "dialect": { "type": "string", "description": "sqlite, postgres, mysql, mssql, snowflake, databricks, clickhouse, trino, oracle or generic (default: the project's SQL dialect)" },
+                "topics": { "type": "array", "items": { "type": "string" }, "description": "Also return the engine's sourced reference on these topics (date, string, cast, division, round, null, conditional, aggregate, json, join, update, pattern, or `all`): the form to write, the borrowed forms it replaces and the official page. SQLite, PostgreSQL and MySQL have one" }
             }
         }
     })
