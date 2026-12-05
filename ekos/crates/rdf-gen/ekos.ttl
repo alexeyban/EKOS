@@ -389,6 +389,9 @@ ekos:Trigger a rdfs:Class ;
 ekos:Unknown a rdfs:Class ;
 	rdfs:label "Unknown" ;
 	rdfs:comment "An object whose kind was not determined." .
+ekos:VerifiedQuery a rdfs:Class ;
+	rdfs:label "VerifiedQuery" ;
+	rdfs:comment "source path — RFC 0276 verified_query_analyzer; a question and the SQL a person checked, one file under queries/ each" .
 ekos:View a rdfs:Class ;
 	rdfs:label "View" ;
 	rdfs:comment "(source path, view name) — RFC 0169 view_analyzer; a view redefined in another file is another definition, never merged by name" .
