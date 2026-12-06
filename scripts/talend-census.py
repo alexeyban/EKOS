@@ -6,19 +6,27 @@ Reads the projects `scripts/talend-fixtures.sh` fetched into `.local/talend-fixt
 is the denominator for every Talend coverage figure and the oracle the reader's gated tests compare
 against, so it is computed here with Python's own XML parser, independently of the Rust reader.
 
-Usage: `python3 scripts/talend-census.py` (no arguments; paths are fixed).
+Usage: `python3 scripts/talend-census.py` (fixtures; paths are fixed), or
+`python3 scripts/talend-census.py --corpus` (RFC 0278: the Talend projects of the lakehouse's
+translator corpus, fetched by `scripts/talend-fixtures.sh --corpus <corpus.toml>` into
+`.local/talend-corpus/`, written to `evals/talend/corpus-census.json`). The corpus census also
+counts job items wherever they lie (`job_items_anywhere`, by root element): the number the reader
+must reach once it no longer looks only under `process/` (defect D4).
 """
 
 from __future__ import annotations
 
 import collections
 import json
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / ".local" / "talend-fixtures"
 OUT = ROOT / "evals" / "talend" / "census.json"
+CORPUS = ROOT / ".local" / "talend-corpus"
+CORPUS_OUT = ROOT / "evals" / "talend" / "corpus-census.json"
 SKIPPED_DIRS = {"poms", "temp", "target", ".git"}
 ITEM_GLOB = "*.item"
 TRIGGERS = {"COMPONENT_OK", "COMPONENT_ERROR", "SUBJOB_OK", "SUBJOB_ERROR", "RUN_IF"}
@@ -148,18 +156,44 @@ def commit(fixture: Path) -> str:
     return (fixture / ".git" / "HEAD").read_text().strip()
 
 
+def job_items_anywhere(project: Path) -> dict[str, int]:
+    """Job items by root element (`talendfile:ProcessType`) wherever they lie: item files and the
+    distinct jobs among them (a job's versions share a folder and the name before `_<version>`)."""
+    items = 0
+    jobs = set()
+    for item in sorted(project.rglob(ITEM_GLOB)):
+        rel = item.relative_to(project)
+        if SKIPPED_DIRS.intersection(rel.parts):
+            continue
+        try:
+            root = ET.parse(item).getroot()
+        except ET.ParseError:
+            continue
+        if root.tag.endswith("}ProcessType") or root.tag == "ProcessType":
+            items += 1
+            jobs.add((str(rel.parent), item.name.rsplit("_", 1)[0]))
+    return {"items": items, "jobs": len(jobs)}
+
+
 def main() -> int:
+    corpus = "--corpus" in sys.argv[1:]
+    source, out = (CORPUS, CORPUS_OUT) if corpus else (FIXTURES, OUT)
     census = {}
-    for fixture in sorted(p for p in FIXTURES.iterdir() if p.is_dir()):
+    for fixture in sorted(p for p in source.iterdir() if p.is_dir()):
         census[fixture.name] = {
             "commit": commit(fixture),
             "projects": {
                 str(p.relative_to(fixture)): project_census(p) for p in projects(fixture)
             },
         }
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(census, indent=2) + "\n")
-    print(f"wrote {OUT.relative_to(ROOT)}: {', '.join(census)}")
+        if corpus:
+            for p in projects(fixture):
+                census[fixture.name]["projects"][str(p.relative_to(fixture))][
+                    "job_items_anywhere"
+                ] = job_items_anywhere(p)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(census, indent=2) + "\n")
+    print(f"wrote {out.relative_to(ROOT)}: {', '.join(census)}")
     return 0
 
 

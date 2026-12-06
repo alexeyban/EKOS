@@ -7467,3 +7467,18 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [ ] Convention notes: say that a format's exceptions need their own test (`High Grade` `'K'`; on
   MySQL a failed cast is silently 0), and that a twin is not a synonym (prefer the named table)
 - [ ] Repeat runs per arm before reading an engine difference of under ~3 points
+
+## RFC 0278 — Talend / Pentaho → dbt with proof (2026-12-06)
+
+Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved, one per slice.
+
+- [x] S1: umbrella RFC 0278 + Phase 0 — `tools/corpus-eval` in ekos-lakehouse (scoreboard, root
+  causes, `dbt parse` gate on the lakehouse's own project files, `compare`), `corpus.toml` (29 projects,
+  full commits, licences), `scripts/corpus-fetch.sh`; EKOS `talend-fixtures.sh --corpus` +
+  `talend-census.py --corpus` → `evals/talend/corpus-census.json` (D4 oracle: Cookbook 79 jobs)
+- [ ] S2: D1–D4, the Pentaho «no input» message, and D5 (Pentaho models name `group: gold`, which no
+  generated file defines); empty `known-dbt-parse-failures.txt`; Cookbook 79 jobs without `relay`
+- [ ] S3 C1 file inputs (RFC 0279) · S4 C2 any engine as a source (0280) · S5 `etl-verify` (0281)
+- [ ] S6 Pentaho runner (0282) · S7 Talend coverage (0283) · S8 Talend Linux runner (0284)
+- [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
+- [ ] S12 `lakehouse migrate run` + pilot packs (0288)

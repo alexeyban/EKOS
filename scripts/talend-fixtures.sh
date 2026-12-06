@@ -2,10 +2,26 @@
 # RFC 0262 Part 0: fetch the Talend fixture projects at their pinned commits into
 # .local/talend-fixtures/ (git-ignored). They are third-party projects not cleared for
 # redistribution, so they are fetched, never vendored. Prints the variable the gated tests read.
+#
+#   scripts/talend-fixtures.sh                        fixtures A–E
+#   scripts/talend-fixtures.sh --corpus <corpus.toml>  RFC 0278: the Talend projects (role corpus)
+#                                                      of the lakehouse's translator corpus
+#                                                      (ekos-lakehouse tools/corpus-eval/corpus.toml)
+#                                                      into .local/talend-corpus/<name>; then
+#                                                      `scripts/talend-census.py --corpus`
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+mode="${1:-}"
+list="${2:-}"
 dest="$root/.local/talend-fixtures"
+if [[ "$mode" == "--corpus" ]]; then
+  if [[ -z "$list" ]]; then
+    echo "usage: talend-fixtures.sh --corpus <corpus.toml>" >&2
+    exit 2
+  fi
+  dest="$root/.local/talend-corpus"
+fi
 mkdir -p "$dest"
 
 fetch() {
@@ -19,6 +35,39 @@ fetch() {
   git -C "$dir" checkout -q --detach "$commit"
   echo "fixture $name: $repo @ $(git -C "$dir" rev-parse --short HEAD)"
 }
+
+# One [[project]] of corpus.toml: fetched when its engine is talend and its role corpus.
+corpus_entry() {
+  local name="$1" repo="$2" commit="$3" engine="$4" role="$5"
+  if [[ -n "$name" && "$engine" == "talend" && "$role" == "corpus" ]]; then
+    fetch "$name" "$repo" "$commit"
+  fi
+}
+
+if [[ "$mode" == "--corpus" ]]; then
+  name="" repo="" commit="" engine="" role=""
+  value() {
+    local entry="$1"
+    sed -E 's/^[^"]*"([^"]*)".*/\1/' <<<"$entry"
+  }
+  while IFS= read -r line; do
+    case "$line" in
+      "[[project]]"*)
+        corpus_entry "$name" "$repo" "$commit" "$engine" "$role"
+        name="" repo="" commit="" engine="" role="" ;;
+      name*) name="$(value "$line")" ;;
+      repo*) repo="$(value "$line")" ;;
+      commit*) commit="$(value "$line")" ;;
+      engine*) engine="$(value "$line")" ;;
+      role*) role="$(value "$line")" ;;
+      *) ;;
+    esac
+  done <"$list"
+  corpus_entry "$name" "$repo" "$commit" "$engine" "$role"
+  echo
+  echo "now: python3 scripts/talend-census.py --corpus"
+  exit 0
+fi
 
 fetch A AymaneSab/Data-Integration-Project-with-Talend aed50909ea1c18a520983f460504c999668ba826
 fetch B BelkacemYerfa/talend-project-big-data 3d46b6f22ebbc42d43565fca2c45222bec4a23d1

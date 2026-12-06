@@ -1,0 +1,4502 @@
+{
+  "aodn-harvesters": {
+    "commit": "3a1431f7f7bdf1ab1e16c4b666199c63011a2c03",
+    "projects": {
+      "workspace/AATAMS_SATTAG_QC": {
+        "items": {
+          "code": 16,
+          "context": 7,
+          "metadata": 6,
+          "process": 10,
+          "sqlPatterns": 56
+        },
+        "jobs": 10,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 111,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 7,
+          "iNewOrModifiedFileList": 7,
+          "iNormalize": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tConvertType": 7,
+          "tFileInputDelimited": 7,
+          "tMap": 13,
+          "tPostgresqlClose": 7,
+          "tPostgresqlCommit": 9,
+          "tPostgresqlConnection": 8,
+          "tPostgresqlInput": 1,
+          "tPostgresqlOutput": 8,
+          "tPostgresqlRow": 9,
+          "tPostjob": 7,
+          "tReplace": 7,
+          "tRunJob": 9
+        },
+        "links": 94,
+        "row_links": {
+          "FLOW": 36,
+          "ITERATE": 8
+        },
+        "triggers": {
+          "COMPONENT_OK": 7,
+          "SUBJOB_OK": 43
+        },
+        "data_actions": {
+          "INSERT": 8
+        },
+        "elt_joins": {},
+        "tmap_inputs": 13,
+        "tmap_outputs": 13,
+        "tmap_expressions": 282,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 10,
+          "jobs": 10
+        }
+      },
+      "workspace/AATAMS_SATTAG_QC_CTD": {
+        "items": {
+          "code": 16,
+          "context": 5,
+          "metadata": 1,
+          "process": 6,
+          "sqlPatterns": 56
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 45,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFInput": 2,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 5,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tJavaRow": 1,
+          "tMap": 7,
+          "tPostgresqlClose": 2,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlInput": 1,
+          "tPostgresqlOutput": 7,
+          "tPostgresqlRow": 2,
+          "tPostjob": 2,
+          "tRunJob": 5,
+          "tUniqRow": 1
+        },
+        "links": 37,
+        "row_links": {
+          "FLOW": 15,
+          "ITERATE": 2,
+          "UNIQUE": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 4,
+          "SUBJOB_OK": 15
+        },
+        "data_actions": {
+          "INSERT": 7
+        },
+        "elt_joins": {},
+        "tmap_inputs": 7,
+        "tmap_outputs": 7,
+        "tmap_expressions": 76,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 6
+        }
+      },
+      "workspace/ACORN_HOURLY_AVG_NONQC": {
+        "items": {
+          "code": 12,
+          "context": 3,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 16,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 5
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 5
+        },
+        "triggers": {
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 3
+        }
+      },
+      "workspace/ACORN_HOURLY_AVG_QC": {
+        "items": {
+          "code": 12,
+          "context": 3,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 16,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 5
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 5
+        },
+        "triggers": {
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 3
+        }
+      },
+      "workspace/ACORN_RADIAL_NONQC": {
+        "items": {
+          "code": 12,
+          "context": 3,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 16,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 5
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 5
+        },
+        "triggers": {
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 3
+        }
+      },
+      "workspace/ACORN_RADIAL_QC": {
+        "items": {
+          "code": 12,
+          "context": 3,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 16,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 5
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 5
+        },
+        "triggers": {
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 3
+        }
+      },
+      "workspace/ANFOG_DM/ANFOG_DM-master": {
+        "items": {
+          "code": 15,
+          "context": 6,
+          "metadata": 2,
+          "process": 12,
+          "sqlPatterns": 54
+        },
+        "jobs": 12,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 44,
+        "component_types": {
+          "iDeletedResources": 2,
+          "iHarvestResources": 2,
+          "iIncludeSdiLibraries": 2,
+          "iIndexFiles": 2,
+          "iPostgresqlDbUpdate": 4,
+          "tPostgresqlClose": 2,
+          "tPostgresqlCommit": 4,
+          "tPostgresqlConnection": 4,
+          "tPostgresqlInput": 4,
+          "tPostgresqlOutput": 4,
+          "tPostgresqlRow": 4,
+          "tRunJob": 10
+        },
+        "links": 36,
+        "row_links": {
+          "FLOW": 4,
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 10,
+          "SUBJOB_OK": 16
+        },
+        "data_actions": {
+          "INSERT": 2,
+          "INSERT_OR_UPDATE": 2
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 12,
+          "jobs": 12
+        }
+      },
+      "workspace/ANFOG_DM": {
+        "items": {
+          "ANFOG_DM-master": 89,
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 8,
+          "sqlPatterns": 54
+        },
+        "jobs": 8,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 27,
+        "component_types": {
+          "iDeletedFileList": 3,
+          "iNewOrModifiedFileList": 3,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 6,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 4,
+          "tRunJob": 6
+        },
+        "links": 22,
+        "row_links": {
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 4,
+          "SUBJOB_OK": 12
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 20,
+          "jobs": 20
+        }
+      },
+      "workspace/ANFOG_RT/ANFOG_RT/CreateWMS_RT/items/anfog_dm": {
+        "items": {
+          "code": 3,
+          "context": 4,
+          "metadata": 1,
+          "process": 1
+        },
+        "jobs": 1,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 9,
+        "component_types": {
+          "iIncludeSdiLibraries": 1,
+          "iPostgresqlDbUpdate": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlInput": 2,
+          "tPostgresqlOutput": 2
+        },
+        "links": 8,
+        "row_links": {
+          "FLOW": 2,
+          "ITERATE": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 5
+        },
+        "data_actions": {
+          "INSERT": 1,
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 1,
+          "jobs": 1
+        }
+      },
+      "workspace/ANFOG_RT/ANFOG_RT/DataHarvest_RT/items/anfog_dm": {
+        "items": {
+          "code": 3,
+          "context": 3,
+          "metadata": 1,
+          "process": 1
+        },
+        "jobs": 1,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 0,
+        "component_types": {},
+        "links": 0,
+        "row_links": {},
+        "triggers": {},
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 1,
+          "jobs": 1
+        }
+      },
+      "workspace/ANFOG_RT/ANFOG_RT/DeleteMetadata_RT/items/anfog_dm": {
+        "items": {
+          "code": 3,
+          "context": 3,
+          "metadata": 1,
+          "process": 1
+        },
+        "jobs": 1,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 4,
+        "component_types": {
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 2
+        },
+        "links": 3,
+        "row_links": {},
+        "triggers": {
+          "SUBJOB_OK": 3
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 1,
+          "jobs": 1
+        }
+      },
+      "workspace/ANFOG_RT/ANFOG_RT/HarvestFileSystemMetadata_RT/items/anfog_dm": {
+        "items": {
+          "code": 3,
+          "context": 3,
+          "metadata": 1,
+          "process": 1
+        },
+        "jobs": 1,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 0,
+        "component_types": {},
+        "links": 0,
+        "row_links": {},
+        "triggers": {},
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 1,
+          "jobs": 1
+        }
+      },
+      "workspace/ANFOG_RT/ANFOG_RT/HarvestMetadataFileSystem_RT/items/anfog_dm": {
+        "items": {
+          "code": 3,
+          "context": 3,
+          "metadata": 2,
+          "process": 3
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 10,
+        "component_types": {
+          "iDeletedResources": 1,
+          "iHarvestResources": 1,
+          "iIndexFiles": 1,
+          "iPostgresqlDbUpdate": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 2,
+          "tRunJob": 2
+        },
+        "links": 8,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "SUBJOB_OK": 6
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/ANFOG_RT/ANFOG_RT/mainANFOG_RT/items/anfog_dm": {
+        "items": {
+          "code": 3,
+          "context": 4,
+          "metadata": 2,
+          "process": 6
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 22,
+        "component_types": {
+          "iDeletedResources": 1,
+          "iHarvestResources": 1,
+          "iIncludeSdiLibraries": 1,
+          "iIndexFiles": 1,
+          "iPostgresqlDbUpdate": 2,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlInput": 2,
+          "tPostgresqlOutput": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 5
+        },
+        "links": 18,
+        "row_links": {
+          "FLOW": 2,
+          "ITERATE": 3
+        },
+        "triggers": {
+          "COMPONENT_OK": 5,
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {
+          "INSERT": 1,
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 6
+        }
+      },
+      "workspace/ANFOG_RT": {
+        "items": {
+          "ANFOG_RT": 59,
+          "code": 16,
+          "context": 5,
+          "metadata": 2,
+          "process": 8,
+          "sqlPatterns": 56
+        },
+        "jobs": 8,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 56,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 3,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tFileInputDelimited": 1,
+          "tMap": 6,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 4,
+          "tPostgresqlConnection": 4,
+          "tPostgresqlInput": 2,
+          "tPostgresqlOutput": 8,
+          "tPostgresqlRow": 7,
+          "tPostjob": 1,
+          "tRunJob": 7
+        },
+        "links": 47,
+        "row_links": {
+          "FLOW": 14,
+          "ITERATE": 5
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "SUBJOB_OK": 26
+        },
+        "data_actions": {
+          "INSERT": 7,
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 6,
+        "tmap_outputs": 6,
+        "tmap_expressions": 84,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 21,
+          "jobs": 21
+        }
+      },
+      "workspace/ANIMAL_TRACKING_ACOUSTIC_REPORTING": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 2,
+          "process": 4,
+          "sqlPatterns": 56
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 61,
+        "component_types": {
+          "iIncludeSdiLibraries": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlClose": 3,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 4,
+          "tPostgresqlInput": 23,
+          "tPostgresqlOutput": 23,
+          "tPostjob": 2,
+          "tRunJob": 2
+        },
+        "links": 55,
+        "row_links": {
+          "FLOW": 23
+        },
+        "triggers": {
+          "COMPONENT_OK": 18,
+          "SUBJOB_OK": 14
+        },
+        "data_actions": {
+          "INSERT": 23
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/ANIMAL_TRACKING_INSTALLATION_SUMMARY": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 2,
+          "process": 4,
+          "sqlPatterns": 56
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 31,
+        "component_types": {
+          "iIncludeSdiLibraries": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlClose": 3,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 3,
+          "tPostgresqlInput": 8,
+          "tPostgresqlOutput": 8,
+          "tPostjob": 2,
+          "tRunJob": 3
+        },
+        "links": 25,
+        "row_links": {
+          "FLOW": 8
+        },
+        "triggers": {
+          "COMPONENT_OK": 7,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {
+          "INSERT": 8
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/ANMN_ACIDIFICATION_DM": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 56
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 25,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttributes": 1,
+          "iNetCDFInput": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 2,
+          "tMap": 2,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlOutput": 2,
+          "tPostgresqlRow": 3,
+          "tPostjob": 1,
+          "tRunJob": 3
+        },
+        "links": 19,
+        "row_links": {
+          "FLOW": 4,
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 12
+        },
+        "data_actions": {
+          "INSERT": 2
+        },
+        "elt_joins": {},
+        "tmap_inputs": 2,
+        "tmap_outputs": 2,
+        "tmap_expressions": 47,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/ANMN_ACOUSTICS": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 2,
+          "process": 3,
+          "sqlPatterns": 56
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 15,
+        "component_types": {
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tFileInputDelimited": 1,
+          "tMap": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlOutput": 1,
+          "tPostgresqlRow": 2,
+          "tPostjob": 1,
+          "tRunJob": 2
+        },
+        "links": 11,
+        "row_links": {
+          "FLOW": 2,
+          "ITERATE": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 7
+        },
+        "data_actions": {
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 1,
+        "tmap_outputs": 1,
+        "tmap_expressions": 24,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/ANMN_ADCP_TIMESERIES": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 2,
+          "process": 5,
+          "sqlPatterns": 54
+        },
+        "jobs": 5,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 18,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 6
+        },
+        "links": 14,
+        "row_links": {
+          "ITERATE": 5
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 5,
+          "jobs": 4
+        }
+      },
+      "workspace/ANMN_BURST_AVG_TIMESERIES": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 5,
+          "sqlPatterns": 54
+        },
+        "jobs": 5,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 13,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 2,
+          "tRunJob": 4
+        },
+        "links": 10,
+        "row_links": {
+          "ITERATE": 3
+        },
+        "triggers": {
+          "SUBJOB_OK": 7
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 5,
+          "jobs": 5
+        }
+      },
+      "workspace/ANMN_METADATA": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 56
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 55,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 6,
+          "tBufferOutput": 2,
+          "tFlowToIterate": 2,
+          "tMap": 4,
+          "tPostgresqlClose": 2,
+          "tPostgresqlCommit": 3,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlInput": 2,
+          "tPostgresqlOutput": 4,
+          "tPostgresqlRow": 10,
+          "tPostjob": 2,
+          "tRunJob": 3,
+          "tSampleRow": 1,
+          "tSetGlobalVar": 3
+        },
+        "links": 49,
+        "row_links": {
+          "FLOW": 13,
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "RUN_IF": 7,
+          "SUBJOB_OK": 23
+        },
+        "data_actions": {
+          "INSERT": 4
+        },
+        "elt_joins": {},
+        "tmap_inputs": 4,
+        "tmap_outputs": 4,
+        "tmap_expressions": 16,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/ANMN_MHLWAVE": {
+        "items": {
+          "code": 15,
+          "context": 5,
+          "metadata": 2,
+          "process": 10,
+          "sqlPatterns": 54
+        },
+        "jobs": 10,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 28,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iDeletedResources": 2,
+          "iModifiedResources": 1,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 5,
+          "tRunJob": 9
+        },
+        "links": 21,
+        "row_links": {
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 14
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 10,
+          "jobs": 10
+        }
+      },
+      "workspace/ANMN_NRS_CTD_PROFILES": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 7,
+          "sqlPatterns": 56
+        },
+        "jobs": 7,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 45,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 2,
+          "tMap": 5,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 3,
+          "tPostgresqlConnection": 3,
+          "tPostgresqlOutput": 5,
+          "tPostgresqlRow": 6,
+          "tPostjob": 1,
+          "tRunJob": 6
+        },
+        "links": 36,
+        "row_links": {
+          "FLOW": 10,
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 21
+        },
+        "data_actions": {
+          "INSERT": 5
+        },
+        "elt_joins": {},
+        "tmap_inputs": 5,
+        "tmap_outputs": 5,
+        "tmap_expressions": 84,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 7,
+          "jobs": 7
+        }
+      },
+      "workspace/ANMN_NRS_DAR_YON_TS": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 14,
+          "sqlPatterns": 54
+        },
+        "jobs": 14,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 42,
+        "component_types": {
+          "iDeletedFileList": 3,
+          "iNewOrModifiedFileList": 3,
+          "iPostgresqlDbUpdate": 5,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tJavaRow": 2,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlInput": 2,
+          "tPostgresqlRow": 5,
+          "tPostjob": 1,
+          "tRunJob": 13
+        },
+        "links": 34,
+        "row_links": {
+          "FLOW": 2,
+          "ITERATE": 10
+        },
+        "triggers": {
+          "COMPONENT_OK": 4,
+          "SUBJOB_OK": 18
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 14,
+          "jobs": 14
+        }
+      },
+      "workspace/ANMN_NRS_LONG_TS": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 9,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 3
+        },
+        "links": 6,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "SUBJOB_OK": 4
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/ANMN_NRS_RT_BIOGEOCHEM_TIMESERIES": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 2,
+          "process": 6,
+          "sqlPatterns": 54
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 22,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 7
+        },
+        "links": 17,
+        "row_links": {
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 5
+        }
+      },
+      "workspace/ANMN_NRS_RT_METEO_TIMESERIES": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 2,
+          "process": 6,
+          "sqlPatterns": 54
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 22,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 7
+        },
+        "links": 17,
+        "row_links": {
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 5
+        }
+      },
+      "workspace/ANMN_NRS_RT_WAVE_TIMESERIES": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 2,
+          "process": 6,
+          "sqlPatterns": 54
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 22,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 7
+        },
+        "links": 17,
+        "row_links": {
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 5
+        }
+      },
+      "workspace/ANMN_TS_TIMESERIES": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 2,
+          "process": 6,
+          "sqlPatterns": 54
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 22,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 7
+        },
+        "links": 17,
+        "row_links": {
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 5
+        }
+      },
+      "workspace/ANMN_WAVE": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 6,
+          "sqlPatterns": 54
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 18,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 5
+        },
+        "links": 14,
+        "row_links": {
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 6
+        }
+      },
+      "workspace/AODN_AIMS_CTD": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 2,
+          "process": 6,
+          "sqlPatterns": 54
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 20,
+        "component_types": {
+          "iDeletedResources": 1,
+          "iHarvestResources": 1,
+          "iIndexFiles": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlClose": 2,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 4,
+          "tPostjob": 2,
+          "tRunJob": 3
+        },
+        "links": 14,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 6
+        }
+      },
+      "workspace/AODN_BOM_SEA_LEVEL": {
+        "items": {
+          "code": 15,
+          "context": 5,
+          "metadata": 2,
+          "process": 3,
+          "sqlPatterns": 54
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 11,
+        "component_types": {
+          "iIncludeSdiLibraries": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tFileInputDelimited": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlOutput": 1,
+          "tPostjob": 1,
+          "tRunJob": 2
+        },
+        "links": 8,
+        "row_links": {
+          "FLOW": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "SUBJOB_OK": 5
+        },
+        "data_actions": {
+          "UPDATE_OR_INSERT": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/AODN_CSIRO_CMAR": {
+        "items": {
+          "code": 13,
+          "context": 11,
+          "metadata": 8,
+          "process": 10,
+          "sqlPatterns": 54
+        },
+        "jobs": 10,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 48,
+        "component_types": {
+          "iDeletedResources": 1,
+          "iHarvestResources": 1,
+          "iIncludeSdiLibraries": 1,
+          "iIndexFiles": 1,
+          "iPostgresqlDbUpdate": 3,
+          "iUpdateSpatialExtent": 7,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 7,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlInput": 7,
+          "tPostgresqlOutput": 7,
+          "tPostgresqlRow": 1,
+          "tPostjob": 1,
+          "tRunJob": 9
+        },
+        "links": 44,
+        "row_links": {
+          "FLOW": 7,
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 8,
+          "SUBJOB_OK": 27
+        },
+        "data_actions": {
+          "INSERT": 7
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 10,
+          "jobs": 10
+        }
+      },
+      "workspace/AODN_DSTO": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 7,
+          "sqlPatterns": 54
+        },
+        "jobs": 7,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 19,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 3,
+          "tRunJob": 6
+        },
+        "links": 14,
+        "row_links": {
+          "ITERATE": 4
+        },
+        "triggers": {
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 7,
+          "jobs": 7
+        }
+      },
+      "workspace/AODN_IMAS_FLUOROMETRY": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 7,
+          "sqlPatterns": 56
+        },
+        "jobs": 7,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 47,
+        "component_types": {
+          "iDeletedResources": 2,
+          "iHarvestResources": 2,
+          "iIncludeSdiLibraries": 1,
+          "iIndexThreddsResources": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateSpatialExtent": 1,
+          "tMap": 5,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 3,
+          "tPostgresqlConnection": 3,
+          "tPostgresqlInput": 1,
+          "tPostgresqlOutput": 6,
+          "tPostgresqlRow": 7,
+          "tPostjob": 1,
+          "tRunJob": 6
+        },
+        "links": 39,
+        "row_links": {
+          "FLOW": 11,
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 4,
+          "SUBJOB_OK": 20
+        },
+        "data_actions": {
+          "INSERT": 6
+        },
+        "elt_joins": {},
+        "tmap_inputs": 5,
+        "tmap_outputs": 5,
+        "tmap_expressions": 50,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 7,
+          "jobs": 7
+        }
+      },
+      "workspace/AODN_MHL_SST": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 7,
+          "sqlPatterns": 54
+        },
+        "jobs": 7,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 19,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 3,
+          "tRunJob": 6
+        },
+        "links": 14,
+        "row_links": {
+          "ITERATE": 4
+        },
+        "triggers": {
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 7,
+          "jobs": 7
+        }
+      },
+      "workspace/AODN_NSW_OEH": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 4,
+          "process": 8,
+          "sqlPatterns": 54
+        },
+        "jobs": 8,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 43,
+        "component_types": {
+          "iDeletedFileList": 4,
+          "iIncludeSdiLibraries": 2,
+          "iNewOrModifiedFileList": 5,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 3,
+          "tPostgresqlClose": 3,
+          "tPostgresqlCommit": 3,
+          "tPostgresqlConnection": 3,
+          "tPostgresqlRow": 4,
+          "tPostjob": 3,
+          "tRunJob": 9
+        },
+        "links": 34,
+        "row_links": {
+          "ITERATE": 9
+        },
+        "triggers": {
+          "COMPONENT_OK": 3,
+          "SUBJOB_OK": 22
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 8,
+          "jobs": 7
+        }
+      },
+      "workspace/AODN_NT_SATTAG_OLIVERIDLEY": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 16,
+        "component_types": {
+          "iDeletedResources": 1,
+          "iHarvestResources": 1,
+          "iIndexFiles": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 4,
+          "tPostjob": 1,
+          "tRunJob": 3
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/AODN_RAN_SST": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 7,
+          "sqlPatterns": 54
+        },
+        "jobs": 7,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 19,
+        "component_types": {
+          "iDeletedResources": 2,
+          "iHarvestResources": 2,
+          "iIndexThreddsResources": 1,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 3,
+          "tRunJob": 6
+        },
+        "links": 14,
+        "row_links": {
+          "ITERATE": 4
+        },
+        "triggers": {
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 7,
+          "jobs": 7
+        }
+      },
+      "workspace/AODN_WAMSI_SEDIMENT": {
+        "items": {
+          "code": 12,
+          "context": 4,
+          "metadata": 2,
+          "process": 3,
+          "sqlPatterns": 54
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 6,
+        "component_types": {
+          "iHarvestResources": 1,
+          "iIndexFiles": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tRunJob": 2
+        },
+        "links": 4,
+        "row_links": {
+          "ITERATE": 1
+        },
+        "triggers": {
+          "SUBJOB_OK": 3
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/AODN_WAVE": {
+        "items": {
+          "code": 17,
+          "context": 4,
+          "metadata": 1,
+          "process": 8,
+          "sqlPatterns": 56
+        },
+        "jobs": 8,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 67,
+        "component_types": {
+          "iDeletedFileList": 3,
+          "iIncludeSdiLibraries": 2,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 2,
+          "iNetCDFInput": 2,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 3,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 2,
+          "tMap": 7,
+          "tPostgresqlClose": 3,
+          "tPostgresqlCommit": 4,
+          "tPostgresqlConnection": 4,
+          "tPostgresqlOutput": 9,
+          "tPostgresqlRow": 10,
+          "tPostjob": 3,
+          "tRunJob": 7
+        },
+        "links": 56,
+        "row_links": {
+          "FLOW": 16,
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 12,
+          "SUBJOB_OK": 22
+        },
+        "data_actions": {
+          "INSERT": 7,
+          "UPDATE_OR_INSERT": 2
+        },
+        "elt_joins": {},
+        "tmap_inputs": 7,
+        "tmap_outputs": 9,
+        "tmap_expressions": 95,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 8,
+          "jobs": 8
+        }
+      },
+      "workspace/ARGO": {
+        "items": {
+          "code": 16,
+          "context": 5,
+          "metadata": 1,
+          "process": 13,
+          "sqlPatterns": 56
+        },
+        "jobs": 13,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 102,
+        "component_types": {
+          "iDeletedFileList": 3,
+          "iIncludeSdiLibraries": 4,
+          "iNetCDFInput": 5,
+          "iNewOrModifiedFileList": 3,
+          "iPostgresqlDbUpdate": 7,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 2,
+          "tFilterRow": 1,
+          "tJavaRow": 4,
+          "tMap": 11,
+          "tPostgresqlClose": 7,
+          "tPostgresqlCommit": 7,
+          "tPostgresqlConnection": 7,
+          "tPostgresqlInput": 4,
+          "tPostgresqlOutput": 11,
+          "tPostgresqlRow": 7,
+          "tPostjob": 7,
+          "tRunJob": 11
+        },
+        "links": 82,
+        "row_links": {
+          "FILTER": 1,
+          "FLOW": 26,
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 17,
+          "SUBJOB_OK": 32
+        },
+        "data_actions": {
+          "INSERT": 11
+        },
+        "elt_joins": {},
+        "tmap_inputs": 11,
+        "tmap_outputs": 11,
+        "tmap_expressions": 330,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 13,
+          "jobs": 13
+        }
+      },
+      "workspace/AUS_CHLA_DB": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 8,
+        "component_types": {
+          "iIncludeSdiLibraries": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlConnection": 1,
+          "tRunJob": 3
+        },
+        "links": 6,
+        "row_links": {},
+        "triggers": {
+          "COMPONENT_OK": 5,
+          "SUBJOB_OK": 1
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/AUS_PHYTO_DB": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 3,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 8,
+        "component_types": {
+          "iIncludeSdiLibraries": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlConnection": 1,
+          "tRunJob": 3
+        },
+        "links": 6,
+        "row_links": {},
+        "triggers": {
+          "COMPONENT_OK": 5,
+          "SUBJOB_OK": 1
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/AUV": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 13,
+          "sqlPatterns": 54
+        },
+        "jobs": 13,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 47,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iIncludeSdiLibraries": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 5,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tFileInputFullRow": 1,
+          "tJavaFlex": 1,
+          "tPostgresqlClose": 2,
+          "tPostgresqlCommit": 4,
+          "tPostgresqlConnection": 4,
+          "tPostgresqlInput": 3,
+          "tPostgresqlOutput": 3,
+          "tPostgresqlRow": 6,
+          "tPostjob": 2,
+          "tRunJob": 7
+        },
+        "links": 38,
+        "row_links": {
+          "FLOW": 7,
+          "ITERATE": 6
+        },
+        "triggers": {
+          "COMPONENT_OK": 7,
+          "SUBJOB_OK": 18
+        },
+        "data_actions": {
+          "INSERT": 1,
+          "INSERT_OR_UPDATE": 2
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 13,
+          "jobs": 12
+        }
+      },
+      "workspace/AUV_VIEWER_TRACKS": {
+        "items": {
+          "code": 16,
+          "context": 3,
+          "metadata": 4,
+          "process": 4,
+          "sqlPatterns": 56
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 45,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 3,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "tFileInputDelimited": 3,
+          "tJavaRow": 4,
+          "tMap": 3,
+          "tPostgresqlClose": 3,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 3,
+          "tPostgresqlInput": 4,
+          "tPostgresqlOutput": 3,
+          "tPostgresqlRow": 6,
+          "tPostjob": 3,
+          "tRunJob": 3
+        },
+        "links": 38,
+        "row_links": {
+          "FLOW": 10,
+          "ITERATE": 3
+        },
+        "triggers": {
+          "COMPONENT_OK": 16,
+          "SUBJOB_OK": 9
+        },
+        "data_actions": {
+          "INSERT": 3
+        },
+        "elt_joins": {},
+        "tmap_inputs": 3,
+        "tmap_outputs": 3,
+        "tmap_expressions": 66,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/DWM_SOFS_SURFACE_FLUXES": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 1,
+          "process": 5,
+          "sqlPatterns": 54
+        },
+        "jobs": 5,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 17,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 2,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 4
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "SUBJOB_OK": 9
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 5,
+          "jobs": 5
+        }
+      },
+      "workspace/DWM_SOFS_SURFACE_PROPERTIES": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 1,
+          "process": 5,
+          "sqlPatterns": 54
+        },
+        "jobs": 5,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 17,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 2,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 4
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "SUBJOB_OK": 9
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 5,
+          "jobs": 5
+        }
+      },
+      "workspace/DWM_TS_SINGLE_INST_TIMESERIES": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 2,
+          "process": 6,
+          "sqlPatterns": 54
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 22,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlRow": 2,
+          "tRunJob": 7
+        },
+        "links": 17,
+        "row_links": {
+          "ITERATE": 6
+        },
+        "triggers": {
+          "SUBJOB_OK": 11
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 5
+        }
+      },
+      "workspace/FAIMMS": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 13,
+          "sqlPatterns": 54
+        },
+        "jobs": 13,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 43,
+        "component_types": {
+          "iDeletedFileList": 3,
+          "iNewOrModifiedFileList": 3,
+          "iPostgresqlDbUpdate": 7,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tJavaRow": 2,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlInput": 2,
+          "tPostgresqlRow": 5,
+          "tPostjob": 1,
+          "tRunJob": 13
+        },
+        "links": 35,
+        "row_links": {
+          "FLOW": 2,
+          "ITERATE": 10
+        },
+        "triggers": {
+          "COMPONENT_OK": 8,
+          "SUBJOB_OK": 15
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 13,
+          "jobs": 13
+        }
+      },
+      "workspace/FUTURE_REEF_MAP": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 6,
+          "sqlPatterns": 54
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 18,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 3,
+          "tPostjob": 1,
+          "tRunJob": 5
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 4,
+          "SUBJOB_OK": 5
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 6
+        }
+      },
+      "workspace/GENERIC_TIMESTEP": {
+        "items": {
+          "code": 12,
+          "context": 3,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 18,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlInput": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 5,
+          "tSetGlobalVar": 1
+        },
+        "links": 15,
+        "row_links": {
+          "FLOW": 1,
+          "ITERATE": 5
+        },
+        "triggers": {
+          "SUBJOB_OK": 9
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 3
+        }
+      },
+      "workspace/GSLA_DM00": {
+        "items": {
+          "code": 13,
+          "context": 3,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 16,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 5
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 5
+        },
+        "triggers": {
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 3
+        }
+      },
+      "workspace/GSLA_NRT00": {
+        "items": {
+          "code": 13,
+          "context": 3,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 16,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 2,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 5
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 5
+        },
+        "triggers": {
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 3
+        }
+      },
+      "workspace/HAWKSBILL_TURTLES_NT": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 16,
+        "component_types": {
+          "iDeletedResources": 1,
+          "iHarvestResources": 1,
+          "iIndexFiles": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 4,
+          "tPostjob": 1,
+          "tRunJob": 3
+        },
+        "links": 13,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/NRMN": {
+        "items": {
+          "code": 14,
+          "context": 4,
+          "metadata": 1,
+          "process": 2,
+          "sqlPatterns": 56
+        },
+        "jobs": 2,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 88,
+        "component_types": {
+          "iIncludeSdiLibraries": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateSpatialExtent": 11,
+          "tConvertType": 11,
+          "tFileInputDelimited": 16,
+          "tMap": 16,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlOutput": 27,
+          "tPostjob": 1,
+          "tRunJob": 1
+        },
+        "links": 85,
+        "row_links": {
+          "FLOW": 54,
+          "ITERATE": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 12,
+          "SUBJOB_OK": 18
+        },
+        "data_actions": {
+          "INSERT": 27
+        },
+        "elt_joins": {},
+        "tmap_inputs": 16,
+        "tmap_outputs": 29,
+        "tmap_expressions": 533,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 2,
+          "jobs": 2
+        }
+      },
+      "workspace/PARAMETERS_MAPPING": {
+        "items": {
+          "code": 14,
+          "context": 3,
+          "metadata": 1,
+          "process": 2,
+          "sqlPatterns": 56
+        },
+        "jobs": 2,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 17,
+        "component_types": {
+          "iPostgresqlDbUpdate": 2,
+          "tFileInputDelimited": 5,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlOutput": 5,
+          "tPostjob": 1,
+          "tRunJob": 1
+        },
+        "links": 14,
+        "row_links": {
+          "FLOW": 5
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {
+          "INSERT": 5
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 2,
+          "jobs": 2
+        }
+      },
+      "workspace/SOOP_ASF_FMT": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 12,
+          "sqlPatterns": 56
+        },
+        "jobs": 12,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 99,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iIncludeSdiLibraries": 3,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 2,
+          "iNetCDFInput": 2,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 3,
+          "iPostgresqlDbUpdate": 2,
+          "iPostgresqlGenerateChangelog": 1,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tFileInputFullRow": 1,
+          "tFileOutputDelimited": 2,
+          "tFilterRow": 1,
+          "tFixedFlowInput": 5,
+          "tFlowToIterate": 2,
+          "tJavaFlex": 1,
+          "tJavaRow": 1,
+          "tMap": 13,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 3,
+          "tPostgresqlConnection": 5,
+          "tPostgresqlInput": 10,
+          "tPostgresqlOutput": 14,
+          "tPostgresqlRow": 7,
+          "tPostjob": 1,
+          "tRunJob": 5,
+          "tWriteXMLField": 2,
+          "tXMLMap": 4
+        },
+        "links": 86,
+        "row_links": {
+          "FLOW": 39,
+          "ITERATE": 8,
+          "LOOKUP": 3,
+          "REJECT": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 14,
+          "SUBJOB_OK": 21
+        },
+        "data_actions": {
+          "INSERT": 10,
+          "INSERT_OR_UPDATE": 4
+        },
+        "elt_joins": {},
+        "tmap_inputs": 16,
+        "tmap_outputs": 13,
+        "tmap_expressions": 189,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 12,
+          "jobs": 10
+        }
+      },
+      "workspace/SOOP_ASF_MT": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 12,
+          "sqlPatterns": 56
+        },
+        "jobs": 12,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 99,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iIncludeSdiLibraries": 3,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 2,
+          "iNetCDFInput": 2,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 3,
+          "iPostgresqlDbUpdate": 2,
+          "iPostgresqlGenerateChangelog": 1,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 1,
+          "tFileInputFullRow": 1,
+          "tFileOutputDelimited": 2,
+          "tFilterRow": 1,
+          "tFixedFlowInput": 5,
+          "tFlowToIterate": 2,
+          "tJavaFlex": 1,
+          "tJavaRow": 1,
+          "tMap": 13,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 3,
+          "tPostgresqlConnection": 5,
+          "tPostgresqlInput": 10,
+          "tPostgresqlOutput": 14,
+          "tPostgresqlRow": 7,
+          "tPostjob": 1,
+          "tRunJob": 5,
+          "tWriteXMLField": 2,
+          "tXMLMap": 4
+        },
+        "links": 86,
+        "row_links": {
+          "FLOW": 39,
+          "ITERATE": 8,
+          "LOOKUP": 3,
+          "REJECT": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 14,
+          "SUBJOB_OK": 21
+        },
+        "data_actions": {
+          "INSERT": 10,
+          "INSERT_OR_UPDATE": 4
+        },
+        "elt_joins": {},
+        "tmap_inputs": 16,
+        "tmap_outputs": 13,
+        "tmap_expressions": 178,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 12,
+          "jobs": 10
+        }
+      },
+      "workspace/SOOP_BA": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 9,
+          "sqlPatterns": 54
+        },
+        "jobs": 9,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 18,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 3,
+          "tRunJob": 5
+        },
+        "links": 14,
+        "row_links": {
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 4,
+          "SUBJOB_OK": 6
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 9,
+          "jobs": 8
+        }
+      },
+      "workspace/SOOP_CO2": {
+        "items": {
+          "code": 16,
+          "context": 5,
+          "process": 13,
+          "sqlPatterns": 56
+        },
+        "jobs": 13,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 94,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iHarvestResources": 1,
+          "iIncludeSdiLibraries": 3,
+          "iIndexFiles": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 3,
+          "iNetCDFInput": 3,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tFileOutputDelimited": 1,
+          "tFixedFlowInput": 2,
+          "tFlowToIterate": 1,
+          "tJavaRow": 2,
+          "tMap": 12,
+          "tPostgresqlClose": 4,
+          "tPostgresqlCommit": 4,
+          "tPostgresqlConnection": 5,
+          "tPostgresqlInput": 9,
+          "tPostgresqlOutput": 15,
+          "tPostgresqlRow": 7,
+          "tPostjob": 4,
+          "tRunJob": 5,
+          "tWriteXMLField": 1,
+          "tXMLMap": 2
+        },
+        "links": 81,
+        "row_links": {
+          "FLOW": 34,
+          "ITERATE": 7,
+          "LOOKUP": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 24,
+          "SUBJOB_OK": 15
+        },
+        "data_actions": {
+          "INSERT": 14,
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 13,
+        "tmap_outputs": 12,
+        "tmap_expressions": 236,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 13,
+          "jobs": 10
+        }
+      },
+      "workspace/SOOP_CO2_RT": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 6,
+          "sqlPatterns": 56
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 52,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tJavaRow": 1,
+          "tMap": 5,
+          "tPostgresqlClose": 3,
+          "tPostgresqlCommit": 3,
+          "tPostgresqlConnection": 3,
+          "tPostgresqlInput": 3,
+          "tPostgresqlOutput": 7,
+          "tPostgresqlRow": 7,
+          "tPostjob": 3,
+          "tRunJob": 5
+        },
+        "links": 43,
+        "row_links": {
+          "FLOW": 13,
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 15,
+          "SUBJOB_OK": 11
+        },
+        "data_actions": {
+          "INSERT": 6,
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 5,
+        "tmap_outputs": 5,
+        "tmap_expressions": 52,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 6
+        }
+      },
+      "workspace/SOOP_SST": {
+        "items": {
+          "code": 15,
+          "context": 5,
+          "metadata": 1,
+          "process": 3,
+          "sqlPatterns": 54
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 9,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 2,
+          "tPostgresqlRow": 1,
+          "tRunJob": 2
+        },
+        "links": 7,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "SUBJOB_OK": 5
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/SOOP_TMV": {
+        "items": {
+          "code": 16,
+          "context": 3,
+          "metadata": 1,
+          "process": 8,
+          "sqlPatterns": 56
+        },
+        "jobs": 8,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 81,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iIncludeSdiLibraries": 3,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 2,
+          "iNetCDFInput": 3,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 4,
+          "iPostgresqlDbUpdate": 3,
+          "iUpdateIndex": 3,
+          "tConvertType": 2,
+          "tFileOutputDelimited": 1,
+          "tFixedFlowInput": 2,
+          "tFlowToIterate": 1,
+          "tJavaRow": 1,
+          "tMap": 11,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 3,
+          "tPostgresqlConnection": 4,
+          "tPostgresqlInput": 6,
+          "tPostgresqlOutput": 12,
+          "tPostgresqlRow": 6,
+          "tPostjob": 1,
+          "tRunJob": 4,
+          "tWriteXMLField": 1,
+          "tXMLMap": 2
+        },
+        "links": 71,
+        "row_links": {
+          "FLOW": 31,
+          "ITERATE": 8,
+          "LOOKUP": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 12,
+          "SUBJOB_OK": 19
+        },
+        "data_actions": {
+          "INSERT": 10,
+          "INSERT_OR_UPDATE": 2
+        },
+        "elt_joins": {},
+        "tmap_inputs": 12,
+        "tmap_outputs": 11,
+        "tmap_expressions": 158,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 8,
+          "jobs": 6
+        }
+      },
+      "workspace/SOOP_TRV": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 7,
+          "sqlPatterns": 56
+        },
+        "jobs": 7,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 91,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tConvertType": 1,
+          "tFileOutputDelimited": 2,
+          "tFilterRow": 4,
+          "tFixedFlowInput": 5,
+          "tFlowToIterate": 2,
+          "tJavaRow": 2,
+          "tMap": 7,
+          "tPostgresqlClose": 3,
+          "tPostgresqlCommit": 8,
+          "tPostgresqlConnection": 4,
+          "tPostgresqlInput": 5,
+          "tPostgresqlOutput": 10,
+          "tPostgresqlRow": 16,
+          "tPostjob": 2,
+          "tRunJob": 2,
+          "tWriteXMLField": 2,
+          "tXMLMap": 4
+        },
+        "links": 82,
+        "row_links": {
+          "FILTER": 4,
+          "FLOW": 35,
+          "ITERATE": 4,
+          "LOOKUP": 3
+        },
+        "triggers": {
+          "COMPONENT_ERROR": 1,
+          "COMPONENT_OK": 14,
+          "SUBJOB_OK": 21
+        },
+        "data_actions": {
+          "INSERT": 9,
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 10,
+        "tmap_outputs": 11,
+        "tmap_expressions": 104,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 7,
+          "jobs": 7
+        }
+      },
+      "workspace/SOOP_XBT_DM": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 3,
+          "sqlPatterns": 56
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 34,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tAggregateRow": 1,
+          "tMap": 5,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlInput": 2,
+          "tPostgresqlOutput": 7,
+          "tPostgresqlRow": 3,
+          "tPostjob": 1,
+          "tRunJob": 2
+        },
+        "links": 30,
+        "row_links": {
+          "FLOW": 13,
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 14
+        },
+        "data_actions": {
+          "INSERT": 7
+        },
+        "elt_joins": {},
+        "tmap_inputs": 5,
+        "tmap_outputs": 6,
+        "tmap_expressions": 40,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/SOOP_XBT_NRT": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 3,
+          "process": 4,
+          "sqlPatterns": 56
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 35,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tMap": 5,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlInput": 2,
+          "tPostgresqlOutput": 6,
+          "tPostgresqlRow": 2,
+          "tPostjob": 2,
+          "tRunJob": 3
+        },
+        "links": 29,
+        "row_links": {
+          "FLOW": 11,
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "SUBJOB_OK": 14
+        },
+        "data_actions": {
+          "INSERT": 6
+        },
+        "elt_joins": {},
+        "tmap_inputs": 5,
+        "tmap_outputs": 5,
+        "tmap_expressions": 37,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      },
+      "workspace/SPATIAL_EXTENT": {
+        "items": {
+          "code": 12,
+          "context": 4,
+          "metadata": 1,
+          "process": 1,
+          "sqlPatterns": 54
+        },
+        "jobs": 1,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 3,
+        "component_types": {
+          "iUpdateSpatialExtent": 1,
+          "tFileInputDelimited": 1,
+          "tFlowToIterate": 1
+        },
+        "links": 2,
+        "row_links": {
+          "FLOW": 1,
+          "ITERATE": 1
+        },
+        "triggers": {},
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 1,
+          "jobs": 1
+        }
+      },
+      "workspace/SRS_ALTIMETRY": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 3,
+          "sqlPatterns": 54
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 8,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlRow": 1,
+          "tRunJob": 2
+        },
+        "links": 6,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 3
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/SRS_LJCO_AERONET_TS": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 2,
+          "process": 2,
+          "sqlPatterns": 54
+        },
+        "jobs": 2,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 6,
+        "component_types": {
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostjob": 1,
+          "tRunJob": 1
+        },
+        "links": 4,
+        "row_links": {
+          "ITERATE": 1
+        },
+        "triggers": {
+          "COMPONENT_OK": 3
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 2,
+          "jobs": 2
+        }
+      },
+      "workspace/SRS_OC_BODBAW": {
+        "items": {
+          "code": 15,
+          "context": 4,
+          "metadata": 1,
+          "process": 8,
+          "sqlPatterns": 54
+        },
+        "jobs": 8,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 19,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 3,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlRow": 3,
+          "tRunJob": 5
+        },
+        "links": 15,
+        "row_links": {
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 10
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 8,
+          "jobs": 8
+        }
+      },
+      "workspace/SRS_OC_LJCO_WWS": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 11,
+          "sqlPatterns": 56
+        },
+        "jobs": 11,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 146,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 9,
+          "iNetCDFGlobalAttributes": 8,
+          "iNetCDFInput": 8,
+          "iNewOrModifiedFileList": 9,
+          "iPostgresqlDbUpdate": 7,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 1,
+          "tMap": 17,
+          "tPostgresqlClose": 9,
+          "tPostgresqlCommit": 8,
+          "tPostgresqlConnection": 9,
+          "tPostgresqlInput": 5,
+          "tPostgresqlOutput": 22,
+          "tPostgresqlRow": 13,
+          "tPostjob": 9,
+          "tRunJob": 10
+        },
+        "links": 126,
+        "row_links": {
+          "FLOW": 39,
+          "ITERATE": 10
+        },
+        "triggers": {
+          "COMPONENT_OK": 32,
+          "SUBJOB_OK": 45
+        },
+        "data_actions": {
+          "INSERT": 22
+        },
+        "elt_joins": {},
+        "tmap_inputs": 17,
+        "tmap_outputs": 17,
+        "tmap_expressions": 544,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 11,
+          "jobs": 11
+        }
+      },
+      "workspace/SRS_OC_SOOP_RAD": {
+        "items": {
+          "code": 16,
+          "context": 4,
+          "metadata": 1,
+          "process": 10,
+          "sqlPatterns": 56
+        },
+        "jobs": 10,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 112,
+        "component_types": {
+          "iDeletedFileList": 3,
+          "iIncludeSdiLibraries": 3,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFGlobalAttributes": 3,
+          "iNetCDFInput": 3,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 5,
+          "iPostgresqlDbUpdate": 4,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 2,
+          "tFileOutputDelimited": 2,
+          "tFixedFlowInput": 4,
+          "tFlowToIterate": 3,
+          "tJavaRow": 2,
+          "tMap": 11,
+          "tPostgresqlClose": 2,
+          "tPostgresqlCommit": 6,
+          "tPostgresqlConnection": 5,
+          "tPostgresqlInput": 11,
+          "tPostgresqlOutput": 15,
+          "tPostgresqlRow": 7,
+          "tPostjob": 2,
+          "tRunJob": 8,
+          "tWriteXMLField": 2,
+          "tXMLMap": 4
+        },
+        "links": 100,
+        "row_links": {
+          "FLOW": 39,
+          "ITERATE": 12,
+          "LOOKUP": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 23,
+          "SUBJOB_OK": 24
+        },
+        "data_actions": {
+          "INSERT": 14,
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 13,
+        "tmap_outputs": 11,
+        "tmap_expressions": 107,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 10,
+          "jobs": 9
+        }
+      },
+      "workspace/SRS_SURFACE_WAVES": {
+        "items": {
+          "code": 14,
+          "context": 4,
+          "metadata": 2,
+          "process": 5,
+          "sqlPatterns": 56
+        },
+        "jobs": 5,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 29,
+        "component_types": {
+          "iDeletedFileList": 2,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttributes": 1,
+          "iNewOrModifiedFileList": 2,
+          "iPostgresqlDbUpdate": 3,
+          "iUpdateIndex": 2,
+          "iUpdateSpatialExtent": 2,
+          "tMap": 1,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 2,
+          "tPostgresqlConnection": 2,
+          "tPostgresqlOutput": 1,
+          "tPostgresqlRow": 2,
+          "tPostjob": 1,
+          "tRunJob": 6
+        },
+        "links": 23,
+        "row_links": {
+          "FLOW": 2,
+          "ITERATE": 5
+        },
+        "triggers": {
+          "COMPONENT_OK": 2,
+          "SUBJOB_OK": 14
+        },
+        "data_actions": {
+          "INSERT": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 1,
+        "tmap_outputs": 1,
+        "tmap_expressions": 7,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 5,
+          "jobs": 4
+        }
+      },
+      "workspace/SRS_SURFACE_WAVES_SAR": {
+        "items": {
+          "code": 16,
+          "context": 5,
+          "metadata": 1,
+          "process": 3,
+          "sqlPatterns": 56
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 29,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 1,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 2,
+          "tMap": 4,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlInput": 1,
+          "tPostgresqlOutput": 5,
+          "tPostgresqlRow": 2,
+          "tPostjob": 1,
+          "tRunJob": 2
+        },
+        "links": 25,
+        "row_links": {
+          "FLOW": 9,
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_OK": 13
+        },
+        "data_actions": {
+          "INSERT": 5
+        },
+        "elt_joins": {},
+        "tmap_inputs": 4,
+        "tmap_outputs": 4,
+        "tmap_expressions": 19,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/SRS_SURFACE_WAVES_SAR_WIND": {
+        "items": {
+          "code": 16,
+          "context": 5,
+          "metadata": 1,
+          "process": 3,
+          "sqlPatterns": 56
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 32,
+        "component_types": {
+          "iDeletedFileList": 1,
+          "iIncludeSdiLibraries": 1,
+          "iNetCDFGlobalAttribute": 1,
+          "iNetCDFInput": 1,
+          "iNetCDFVariable": 1,
+          "iNetCDFVariableAttribute": 1,
+          "iNewOrModifiedFileList": 1,
+          "iPostgresqlDbUpdate": 2,
+          "iUpdateIndex": 1,
+          "iUpdateSpatialExtent": 3,
+          "tMap": 4,
+          "tPostgresqlClose": 1,
+          "tPostgresqlCommit": 1,
+          "tPostgresqlConnection": 1,
+          "tPostgresqlInput": 1,
+          "tPostgresqlOutput": 5,
+          "tPostgresqlRow": 3,
+          "tPostjob": 1,
+          "tRunJob": 2
+        },
+        "links": 28,
+        "row_links": {
+          "FLOW": 9,
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 1,
+          "SUBJOB_ERROR": 1,
+          "SUBJOB_OK": 15
+        },
+        "data_actions": {
+          "INSERT": 5
+        },
+        "elt_joins": {},
+        "tmap_inputs": 4,
+        "tmap_outputs": 4,
+        "tmap_expressions": 19,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/TSUNAMI_BUOYS": {
+        "items": {
+          "code": 13,
+          "context": 4,
+          "metadata": 3,
+          "process": 3,
+          "sqlPatterns": 54
+        },
+        "jobs": 3,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 5,
+        "component_types": {
+          "iPostgresqlDbUpdate": 1,
+          "iPostgresqlGenerateChangelog": 1,
+          "tFlowToIterate": 1,
+          "tPostgresqlInput": 1,
+          "tRunJob": 1
+        },
+        "links": 3,
+        "row_links": {
+          "FLOW": 1,
+          "ITERATE": 1
+        },
+        "triggers": {
+          "SUBJOB_OK": 1
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 3,
+          "jobs": 3
+        }
+      },
+      "workspace/WODB": {
+        "items": {
+          "code": 14,
+          "context": 3,
+          "metadata": 29,
+          "process": 35,
+          "sqlPatterns": 54
+        },
+        "jobs": 35,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 46,
+        "component_types": {
+          "iPostgresqlDbUpdate": 4,
+          "tRunJob": 42
+        },
+        "links": 38,
+        "row_links": {},
+        "triggers": {
+          "SUBJOB_OK": 38
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 35,
+          "jobs": 35
+        }
+      }
+    }
+  },
+  "eea-rancher-parity": {
+    "commit": "54c793270b86e9cf7ebae2c6b5be968530b8c3e4",
+    "projects": {
+      "rancher2text_3/items/local_project": {
+        "items": {
+          "code": 8,
+          "process": 1
+        },
+        "jobs": 1,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 0,
+        "component_types": {},
+        "links": 0,
+        "row_links": {},
+        "triggers": {},
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 1,
+          "jobs": 1
+        }
+      },
+      "talend_project/LOCAL_PROJECT": {
+        "items": {
+          "metadata": 3,
+          "process": 1
+        },
+        "jobs": 1,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 0,
+        "component_types": {},
+        "links": 0,
+        "row_links": {},
+        "triggers": {},
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 1,
+          "jobs": 1
+        }
+      }
+    }
+  },
+  "ex-talend-utbm": {
+    "commit": "e83caca555d351e6e5200d8a1648aff261677411",
+    "projects": {
+      ".": {
+        "items": {
+          "process": 1
+        },
+        "jobs": 1,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 8,
+        "component_types": {
+          "tExtractJSONFields": 2,
+          "tLogRow": 3,
+          "tREST": 1,
+          "tRESTClient": 1,
+          "tSetProxy": 1
+        },
+        "links": 7,
+        "row_links": {
+          "FLOW": 4,
+          "RESPONSE": 1
+        },
+        "triggers": {
+          "SUBJOB_OK": 2
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 1,
+          "jobs": 1
+        }
+      }
+    }
+  },
+  "ienergy-talend-etl": {
+    "commit": "f490f3e7a03c9a978a05e5802ccf85ae8ae7118c",
+    "projects": {
+      ".": {
+        "items": {
+          "code": 9,
+          "context": 1,
+          "metadata": 2,
+          "process": 7,
+          "sqlPatterns": 54
+        },
+        "jobs": 7,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 34,
+        "component_types": {
+          "tAggregateRow": 4,
+          "tFilterRow": 4,
+          "tJava": 1,
+          "tLogRow": 9,
+          "tPostgresqlInput": 5,
+          "tPostgresqlOutput": 4,
+          "tRunJob": 6,
+          "tSetGlobalVar": 1
+        },
+        "links": 27,
+        "row_links": {
+          "FILTER": 4,
+          "FLOW": 18,
+          "REJECT": 3
+        },
+        "triggers": {
+          "SUBJOB_OK": 2
+        },
+        "data_actions": {
+          "INSERT_OR_UPDATE": 4
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 7,
+          "jobs": 7
+        }
+      }
+    }
+  },
+  "nms-mis": {
+    "commit": "1228f13293d10f6123ece9bfaca278c4c9feeac6",
+    "projects": {
+      "REPORTING_ETL": {
+        "items": {
+          "code": 9,
+          "context": 2,
+          "metadata": 2,
+          "process": 64,
+          "sqlPatterns": 56
+        },
+        "jobs": 64,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 115,
+        "component_types": {
+          "tContextLoad": 6,
+          "tFileInputDelimited": 6,
+          "tJava": 25,
+          "tJavaRow": 2,
+          "tLogRow": 1,
+          "tMap": 2,
+          "tMysqlInput": 5,
+          "tMysqlOutput": 2,
+          "tMysqlRow": 4,
+          "tMysqlSP": 1,
+          "tRunJob": 61
+        },
+        "links": 98,
+        "row_links": {
+          "FLOW": 14
+        },
+        "triggers": {
+          "COMPONENT_OK": 26,
+          "SUBJOB_ERROR": 13,
+          "SUBJOB_OK": 45
+        },
+        "data_actions": {
+          "INSERT_OR_UPDATE": 2
+        },
+        "elt_joins": {},
+        "tmap_inputs": 2,
+        "tmap_outputs": 2,
+        "tmap_expressions": 20,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 64,
+          "jobs": 64
+        }
+      }
+    }
+  },
+  "opengeoportal-metadata-extractor": {
+    "commit": "065d77a068a62dabbe16d6026621770e5089ccc3",
+    "projects": {
+      ".": {
+        "items": {
+          "code": 14,
+          "context": 1,
+          "metadata": 7,
+          "process": 4,
+          "sqlPatterns": 54
+        },
+        "jobs": 4,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 11,
+        "component_types": {
+          "tFileDelete": 2,
+          "tFileList": 2,
+          "tLoop": 1,
+          "tPrejob": 1,
+          "tRunJob": 3,
+          "tWarn": 2
+        },
+        "links": 9,
+        "row_links": {
+          "ITERATE": 2
+        },
+        "triggers": {
+          "COMPONENT_OK": 3,
+          "RUN_IF": 3,
+          "SUBJOB_OK": 1
+        },
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 4,
+          "jobs": 4
+        }
+      }
+    }
+  },
+  "openiz": {
+    "commit": "bc39bbf02e566246b1956005fde6acf43a64687f",
+    "projects": {
+      "OpenIZ.Warehouse.ADO/EtlProcess": {
+        "items": {
+          "code": 9,
+          "context": 1,
+          "metadata": 2,
+          "process": 6,
+          "sqlPatterns": 56
+        },
+        "jobs": 6,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 106,
+        "component_types": {
+          "tDie": 1,
+          "tFilterRow": 1,
+          "tJoin": 2,
+          "tLogCatcher": 1,
+          "tLogRow": 3,
+          "tMap": 19,
+          "tPostgresqlCommit": 5,
+          "tPostgresqlConnection": 10,
+          "tPostgresqlInput": 37,
+          "tPostgresqlOutput": 20,
+          "tPostgresqlRollback": 1,
+          "tPostgresqlRow": 2,
+          "tRowGenerator": 1,
+          "tRunJob": 3
+        },
+        "links": 102,
+        "row_links": {
+          "FILTER": 1,
+          "FLOW": 43,
+          "LOOKUP": 21,
+          "REJECT": 4
+        },
+        "triggers": {
+          "COMPONENT_ERROR": 4,
+          "COMPONENT_OK": 17,
+          "SUBJOB_OK": 12
+        },
+        "data_actions": {
+          "INSERT": 2,
+          "INSERT_OR_UPDATE": 16,
+          "UPDATE": 2
+        },
+        "elt_joins": {},
+        "tmap_inputs": 38,
+        "tmap_outputs": 20,
+        "tmap_expressions": 167,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 6,
+          "jobs": 6
+        }
+      }
+    }
+  },
+  "ovirt-dwh": {
+    "commit": "8c1478f743d9306ea449f7b09c68a34510f76e0e",
+    "projects": {
+      "tos_project": {
+        "items": {
+          "code": 9,
+          "context": 1,
+          "process": 16
+        },
+        "jobs": 16,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 84,
+        "component_types": {
+          "tContextLoad": 4,
+          "tDie": 2,
+          "tInfiniteLoop": 4,
+          "tJDBCConnection": 11,
+          "tJDBCInput": 26,
+          "tJDBCOutput": 23,
+          "tJava": 4,
+          "tPrejob": 2,
+          "tRunJob": 8
+        },
+        "links": 53,
+        "row_links": {
+          "FLOW": 27,
+          "ITERATE": 4
+        },
+        "triggers": {
+          "COMPONENT_OK": 11,
+          "RUN_IF": 3,
+          "SUBJOB_OK": 8
+        },
+        "data_actions": {
+          "DELETE": 23
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 16,
+          "jobs": 16
+        }
+      }
+    }
+  },
+  "packt-talend-cookbook": {
+    "commit": "570a00ce4ff3e2d05e61e654cdb46fb5dd4f272d",
+    "projects": {
+      ".": {
+        "items": {
+          "chapter02Completed": 5,
+          "chapter03Completed": 8,
+          "chapter04Completed": 9,
+          "chapter05Completed": 6,
+          "chapter06Completed": 4,
+          "chapter07Completed": 13,
+          "chapter08Completed": 12,
+          "chapter09Completed": 8,
+          "chapter10": 7,
+          "chapter10Completed": 11,
+          "chapter11Completed": 3,
+          "chapter2": 6,
+          "chapter3": 9,
+          "chapter4": 13,
+          "chapter5": 4,
+          "chapter7": 1,
+          "chapter8": 14,
+          "chapter9": 1,
+          "code": 4,
+          "connections": 2,
+          "context": 3,
+          "fileDelimited": 5,
+          "fileExcel": 2,
+          "fileXml": 3,
+          "services": 1
+        },
+        "jobs": 0,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 0,
+        "component_types": {},
+        "links": 0,
+        "row_links": {},
+        "triggers": {},
+        "data_actions": {},
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 79,
+          "jobs": 79
+        }
+      }
+    }
+  },
+  "packt-talend-getting-started": {
+    "commit": "53b4db7a03c8982c9eeecec48fc29dd7425a314a",
+    "projects": {
+      "ExampleJobs/GETTINGSTARTEDTOS": {
+        "items": {
+          "code": 8,
+          "context": 1,
+          "metadata": 22,
+          "process": 49,
+          "sqlPatterns": 54
+        },
+        "jobs": 49,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 105,
+        "component_types": {
+          "tAggregateRow": 1,
+          "tDenormalize": 2,
+          "tExtractDelimitedFields": 1,
+          "tFTPDelete": 1,
+          "tFTPFileExist": 1,
+          "tFTPFileList": 2,
+          "tFTPGet": 2,
+          "tFTPPut": 1,
+          "tFTPRename": 2,
+          "tFileArchive": 2,
+          "tFileCopy": 3,
+          "tFileDelete": 2,
+          "tFileExist": 1,
+          "tFileInputDelimited": 16,
+          "tFileInputExcel": 1,
+          "tFileInputMSXML": 1,
+          "tFileInputXML": 1,
+          "tFileList": 3,
+          "tFileOutputDelimited": 18,
+          "tFileOutputXML": 1,
+          "tFilterRow": 6,
+          "tFlowToIterate": 1,
+          "tForeach": 1,
+          "tInfiniteLoop": 1,
+          "tIterateToFlow": 2,
+          "tJoin": 1,
+          "tLogRow": 10,
+          "tLoop": 1,
+          "tMsgBox": 1,
+          "tMysqlInput": 8,
+          "tMysqlOutput": 1,
+          "tMysqlRow": 1,
+          "tNormalize": 1,
+          "tReplace": 1,
+          "tReplicate": 2,
+          "tSampleRow": 2,
+          "tSetGlobalVar": 1,
+          "tSleep": 1,
+          "tSortRow": 1
+        },
+        "links": 66,
+        "row_links": {
+          "FILTER": 6,
+          "FLOW": 44,
+          "ITERATE": 10,
+          "LOOKUP": 1,
+          "REJECT": 1
+        },
+        "triggers": {
+          "RUN_IF": 2,
+          "SUBJOB_OK": 2
+        },
+        "data_actions": {
+          "INSERT_OR_UPDATE": 1
+        },
+        "elt_joins": {},
+        "tmap_inputs": 0,
+        "tmap_outputs": 0,
+        "tmap_expressions": 0,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 49,
+          "jobs": 49
+        }
+      }
+    }
+  },
+  "societe-orion": {
+    "commit": "07837e5f876c8d8b97c78cb7525b4db85e2d2ad2",
+    "projects": {
+      "ORION_PROJECT": {
+        "items": {
+          "businessProcess": 1,
+          "code": 9,
+          "metadata": 3,
+          "process": 5,
+          "sqlPatterns": 56
+        },
+        "jobs": 5,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 31,
+        "component_types": {
+          "tAccessInput": 20,
+          "tFileInputExcel": 1,
+          "tMap": 5,
+          "tMysqlOutput": 5
+        },
+        "links": 26,
+        "row_links": {
+          "FLOW": 10,
+          "LOOKUP": 16
+        },
+        "triggers": {},
+        "data_actions": {
+          "INSERT": 5
+        },
+        "elt_joins": {},
+        "tmap_inputs": 21,
+        "tmap_outputs": 5,
+        "tmap_expressions": 72,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 5,
+          "jobs": 5
+        }
+      }
+    }
+  },
+  "world-bank-talend": {
+    "commit": "52da7b0966795dd20cec67e961bc4b2c964fff71",
+    "projects": {
+      "WORLD_BANK_ECONOMIC_DATA_PIPELINE": {
+        "items": {
+          "process": 8,
+          "sqlPatterns": 68
+        },
+        "jobs": 8,
+        "joblets": 0,
+        "joblet_uses": 0,
+        "components": 36,
+        "component_types": {
+          "HTTPClient": 8,
+          "tExtractJSONFields": 8,
+          "tLogRow": 8,
+          "tMSSqlOutput": 4,
+          "tMap": 4,
+          "tReplicate": 4
+        },
+        "links": 28,
+        "row_links": {
+          "FLOW": 28
+        },
+        "triggers": {},
+        "data_actions": {
+          "INSERT": 4
+        },
+        "elt_joins": {},
+        "tmap_inputs": 4,
+        "tmap_outputs": 4,
+        "tmap_expressions": 16,
+        "elt_inputs": 0,
+        "elt_outputs": 0,
+        "elt_expressions": 0,
+        "elt_filters": 0,
+        "job_items_anywhere": {
+          "items": 8,
+          "jobs": 8
+        }
+      }
+    }
+  }
+}
