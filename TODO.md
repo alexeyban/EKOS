@@ -7460,4 +7460,10 @@ translation in the extension (D1); fixtures fetched by commit hash, never vendor
 - [x] Measure the conventions on the BIRD PostgreSQL / MySQL suites (Haiku, tune, $1.15 of $2):
   PostgreSQL +5.6 (70.2 → 75.8, CI excludes 0); MySQL +1.5 (72.2 → 73.7, not shown) after the integer
   cast became the engine's own (`SIGNED`; MySQL refuses `CAST(x AS INTEGER)`)
-- [ ] Read why MySQL gains less, question by question (15 flip right, 12 wrong)
+- [x] Read why MySQL gains less (RFC 0277 §6.1): not from the notes (net +5 PostgreSQL, +2–3 MySQL);
+  the gap is in flips no note explains, about one standard deviation of Haiku's resampling noise;
+  MySQL's K2 already answered several (it compares text with numbers numerically). The integer
+  cast did not cause the first −1.5 (repairs fixed it)
+- [ ] Convention notes: say that a format's exceptions need their own test (`High Grade` `'K'`; on
+  MySQL a failed cast is silently 0), and that a twin is not a synonym (prefer the named table)
+- [ ] Repeat runs per arm before reading an engine difference of under ~3 points

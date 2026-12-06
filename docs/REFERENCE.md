@@ -1413,7 +1413,9 @@ are taken from the dialect reference, so each example runs on the engine.
 
 Measured with Haiku 5.5 on the 198 tune questions (K2 against K2 with conventions): SQLite
 74.7% → 79.3%, PostgreSQL 70.2% → 75.8% (the interval excludes zero), MySQL 72.2% → 73.7% (no
-difference shown). A note's cast is the engine's own: MySQL gets `CAST(x AS SIGNED)` (RFC 0277).
+difference shown). The notes help about equally on both servers (net +5 and +2–3 questions);
+the rest of the gap is within Haiku's run-to-run noise. A note's cast is the engine's own: MySQL
+gets `CAST(x AS SIGNED)` (RFC 0277 §6).
 
 **The data's conventions on a live database (RFC 0277).** `ekos profile run` reads the same
 conventions from a `[[databases]]` entry (signal `conventions`, by default for `profile = "p2"`;

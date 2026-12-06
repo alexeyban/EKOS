@@ -171,10 +171,54 @@ cast type (`INTEGER_CAST`, `MYSQL_INTEGER_CAST`). The bench picks it from the su
 live path is unchanged: it reads no MySQL database, and every engine it does read accepts
 `INTEGER`. SQLite and PostgreSQL prompts are byte for byte the same.
 
-With the engine's own cast, MySQL gains 1.5 points. The interval includes zero, so no difference
-is shown. 173 of the re-run's 447 calls were served from the LLM cache: they were the questions
-whose prompts held no integer note, so their requests were byte-identical to the first run's.
-The same three questions (30, 211, 226) flip to right; 15 flip to right and 12 to wrong in all.
-Why MySQL gains less than SQLite and PostgreSQL, question by question, is left open (`TODO.md`).
+With the engine's own cast, MySQL gains 1.5 points, and the interval includes zero. 173 of the
+re-run's 447 calls were byte-identical to the first run's and were served from the LLM cache.
+
+### 6.1 Why MySQL gains less (2026-12-06, from the reports; $0)
+
+**It does not gain less from the notes.** Count the questions whose outcome flipped and whose new
+answer uses something only a note states that the K2 answer lacks (a cast of text, `TRIM`, a grain
+filter such as `rtype = 'S'`, a placeholder test, a ties shape):
+
+| | PostgreSQL | MySQL |
+|---|---|---|
+| Gains using a note | 7 (30, 34, 43, 48, 211, 226, 437) | 5 (15, 30, 43, 211, 226) |
+| Losses using a note | 2 (41, 42: a cast of `High Grade` / `Low Grade`, which also hold `'K'`) | 2 (41, the same cast; 48, grain filter right but `LIKE '%Provision 2%'` wrong) + 1 (29: the twin note moved the answer to `schools.FundingType`) |
+| Net from the notes | +5 | +2 to +3 |
+| Other flips, right / wrong | 13 / 7 | 10 / 10 |
+| Total | +11 (+5.6 points) | +3 (+1.5 points) |
+
+**Most of the gap is resampling.** Most of the gap is in the flips no note explains: +6 on
+PostgreSQL and 0 on MySQL.
+- Haiku does not give the same answer twice. The two MySQL runs with conventions differ in one
+  word of the prompt (`INTEGER` / `SIGNED`), and still disagree on 18 of the 109 questions whose
+  SQL changed.
+- At that rate, a paired comparison of two identical cells over 198 questions has about 33
+  discordant questions. The net then varies by about ±6 questions (±3 points) from noise alone.
+- The difference between the two engines' gains (8 questions) is about one standard deviation of
+  that noise.
+- Telling a real engine effect of that size apart would need several runs per arm.
+
+**MySQL's K2 already answered some of what the notes fix.** 11 of PostgreSQL's 20 gains were
+already right on MySQL without notes. Three of them use a note on PostgreSQL (34, 48, 437). Part of
+this is the engine.
+- MySQL converts text to a number when it compares it with one (`'10' > 9` is numeric).
+  PostgreSQL raises an error, and SQLite compares as text.
+- So a "numbers stored as text" note has less to fix on MySQL. K2 answers with a numeric cast:
+  PostgreSQL 59, MySQL 39.
+
+**The `CAST(x AS INTEGER)` note did not cause the first run's −1.5.** None of that run's final
+answers kept `AS INTEGER`, because the repair round turned MySQL's syntax error into a working
+cast. The fix is still right: it saves those repair rounds (260 → 249 in total), and a note should
+not teach a failing form. But the 3-point difference between the two MySQL runs is within the
+noise above.
+
+**What the notes do wrong, on both engines.** These are the follow-ups (`TODO.md`):
+1. **Exceptions are not a filter.** "Text holding whole numbers (also `'K'`, `'P'`)" led to
+   `CAST(x AS SIGNED) <= 8` (41, and 42 for `Low Grade`). On MySQL a failed cast is silently 0, so the exceptions come
+   in unnoticed. The note could say that the exceptions need their own test.
+2. **A twin is not a synonym.** The twin note moved question 29 from the table the question
+   names to its twin, whose values differ on some rows. The note could say to prefer the table
+   that holds the attribute's own name.
 
 **Spend:** $1.15 (PostgreSQL $0.48, MySQL $0.66 over three runs) of the $2 approved, on `ANTHROPIC_API_KEY`.
