@@ -111,8 +111,8 @@ RFC 0027), Talend projects (a directory holding `talend.project` — jobs, compo
 connections and schemas as `Talend*` objects, `tRunJob` calls, SQL folded from Java strings, each job's data
 components in the Transformation IR, joblets inlined (as Studio saves them), column lineage per target column back
 through tMap, aggregates, joins, ELT maps (SQL run in the database) and jobs — tables, files and `tBufferOutput` — to
-the first source; items-export
-`.zip` files read in place; passwords redacted, including in component JSON settings; `ekos talend assess` — a
+the first source; job items outside `process/` read by their root element (`TALEND007` when items yield no
+job); items-export `.zip` files read in place; passwords redacted, including in component JSON settings; `ekos talend assess` — a
 migration assessment of probable defects, copies, environment ties, unused items, clone clusters and migration
 order —, `talend/` pages in the estate documentation, and `ekos talend explain` / the read-only MCP tool `ekos_talend_explain` for one job or component as recovered — RFC 0262–0265, 0268), Python/PySpark source (real AST parsing, DataFrame chains recovered into the
 Transformation IR — RFC 0038/0040), Rust source (real AST parsing, real function-call graph —

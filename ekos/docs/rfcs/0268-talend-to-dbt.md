@@ -456,18 +456,20 @@ written under more than one target schema in the package, every such model's ali
 A table written in one schema keeps its plain alias: no other package changes.
 
 New gate `gates::one_relation_per_model`, after every other rule: among enabled models, two with the same
-`(schema, alias)` (or the same name when no alias) ⇒ the later by model name is disabled, «`X` is also the
-relation of `Y`». It should never fire after the rule above; it exists so that a future layout bug disables a model
+`(schema, alias)` (or the same name when no alias) ⇒ the later by model name is disabled, «builds the same
+relation as `Y`». It should never fire after the rule above; it exists so that a future layout bug disables a model
 instead of breaking the project.
 
 **D3 — YAML null.** `_sources.yml` writes `- name: null` for a file whose name folded to `null` (AODN: the context
 variable `url` defaults to the text `null`), and YAML reads it as no name. Two changes:
 
-- One quoting helper, `yaml::scalar`, for every name and description this crate writes in YAML (sources,
-  model YAML, tests); a name is always quoted.
-- A file name that does not fold — incomplete, empty, or the text `null` — is not a source: the file input is a
-  gap «the file name `…` has no value at design time» and a question «which file does `<component>` read?». Its
-  readers follow by the usual rules.
+- Every name this crate writes in YAML (sources, models, key columns) is double-quoted (`yaml_name`, JSON's
+  string syntax). Descriptions were already quoted.
+- A file name with no value at design time — empty, the text `null`, or only unset `context.` variables — is
+  not a source: the file input is a gap «the file name `…` has no value at design time» and a question «which
+  file does `<component>` read?». Its readers follow by the usual rules. A name with a run-time hole
+  (`globalMap.get(…)`, `System.getenv(…)`) still names something a reviewer can map and stays a source (built:
+  narrower than first written, so that packages that already parse lose nothing).
 
 **Tests first.** Two writers of `DIM_X` in schemas `STG` and `ODS` ⇒ aliases `stg__dim_x` / `ods__dim_x`, and a
 single writer keeps `dim_x`; the gate disables a planted duplicate; a file input with `FILENAME = context.missing`

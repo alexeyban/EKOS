@@ -7476,8 +7476,10 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   causes, `dbt parse` gate on the lakehouse's own project files, `compare`), `corpus.toml` (29 projects,
   full commits, licences), `scripts/corpus-fetch.sh`; EKOS `talend-fixtures.sh --corpus` +
   `talend-census.py --corpus` → `evals/talend/corpus-census.json` (D4 oracle: Cookbook 79 jobs)
-- [ ] S2: D1–D4, the Pentaho «no input» message, and D5 (Pentaho models name `group: gold`, which no
-  generated file defines); empty `known-dbt-parse-failures.txt`; Cookbook 79 jobs without `relay`
+- [x] S2 (2026-12-07, devlog_376; lakehouse devlog_33): D1 shared cascade in `etl-dbt`, D2 schema in
+  the alias + relation gate, D3 quoted YAML names + file names without a value are questions, D4 `Role::Unplaced`
+  + `TALEND007`, D5 Dagster group in `meta`, «no input» split three ways; every corpus package passes `dbt parse`
+  (Talend 99/99, Pentaho 13/13 ×2), ratchet list empty, `relay` gone, Talend 2 048 / 3 520
 - [ ] S3 C1 file inputs (RFC 0279) · S4 C2 any engine as a source (0280) · S5 `etl-verify` (0281)
 - [ ] S6 Pentaho runner (0282) · S7 Talend coverage (0283) · S8 Talend Linux runner (0284)
 - [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
