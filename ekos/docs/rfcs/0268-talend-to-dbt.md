@@ -1,6 +1,6 @@
 # RFC 0268 — Talend jobs to dbt: layout, idioms, gates, differential run, console
 
-**Status:** Accepted (2026-11-22)
+**Status:** Accepted (2026-11-22); amended 2026-12-06 (RFC 0278 S2, D2 and D3) — accepted 2026-12-07
 **Umbrella:** RFC 0262 (Slice 3; plan Parts V.4–V.7 and VI). **Builds on:** RFC 0266 (shared IR), RFC 0267
 (lowering), RFC 0204 (Pentaho → dbt layout), RFC 0190 (the lakehouse plan).
 **Code:** `ekos-lakehouse` — new crates `etl-dbt` (moved from `pentaho-dbt`) and `talend-dbt`; `talend-rel` and
@@ -445,6 +445,34 @@ in the sandbox stays **not verified by execution**, with the reason.
     - `qwen2.5-coder:3b`: 0 of 7 gaps passed the checks; it wrote Java names into SQL.
     - `glm-4.7-flash`: 2 of fixture C's 5 passed. It refused, correctly, a `tJavaFlex` that counts across rows.
   - **Nothing unchecked was accepted.**
+
+## Amendment (2026-12-06, RFC 0278 S2): one relation per model, quoted YAML
+
+**D2 — two models, one relation.** Gold models land in schema `gold_talend` with `alias = slug(table)`. The alias
+check is keyed by the target's *source* schema, so `STG.DIM_SUPPLIER` and `ODS.DIM_SUPPLIER` (fixture E; also
+`DIM_MATERIAL`) both become `gold_talend.dim_supplier`, and dbt refuses the project. Rule: when one table name is
+written under more than one target schema in the package, every such model's alias keeps the schema:
+`stg__dim_supplier`, `ods__dim_supplier` (decided before any model is written, so it does not depend on order).
+A table written in one schema keeps its plain alias: no other package changes.
+
+New gate `gates::one_relation_per_model`, after every other rule: among enabled models, two with the same
+`(schema, alias)` (or the same name when no alias) ⇒ the later by model name is disabled, «`X` is also the
+relation of `Y`». It should never fire after the rule above; it exists so that a future layout bug disables a model
+instead of breaking the project.
+
+**D3 — YAML null.** `_sources.yml` writes `- name: null` for a file whose name folded to `null` (AODN: the context
+variable `url` defaults to the text `null`), and YAML reads it as no name. Two changes:
+
+- One quoting helper, `yaml::scalar`, for every name and description this crate writes in YAML (sources,
+  model YAML, tests); a name is always quoted.
+- A file name that does not fold — incomplete, empty, or the text `null` — is not a source: the file input is a
+  gap «the file name `…` has no value at design time» and a question «which file does `<component>` read?». Its
+  readers follow by the usual rules.
+
+**Tests first.** Two writers of `DIM_X` in schemas `STG` and `ODS` ⇒ aliases `stg__dim_x` / `ods__dim_x`, and a
+single writer keeps `dim_x`; the gate disables a planted duplicate; a file input with `FILENAME = context.missing`
+and one with a context default `null` ⇒ no source entry, one question each; a description holding `: ` and `#`
+round-trips through a YAML parser. Corpus: fixture E and the three AODN packages pass `dbt parse`.
 
 ## Exit (phase 1)
 

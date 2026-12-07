@@ -1,6 +1,6 @@
 # RFC 0264 — Talend in the ledger: objects, relationships, Transformation IR, column references
 
-**Status:** Accepted (2026-11-20); Phase 1 shipped 2026-11-21; Phase 2 (column lineage, joblets) amended 2026-11-21
+**Status:** Accepted (2026-11-20); Phase 1 shipped 2026-11-21; Phase 2 (column lineage, joblets) amended 2026-11-21; job items outside `process/` amended 2026-12-06 (RFC 0278 S2, D4) — accepted 2026-12-07
 **Umbrella:** RFC 0262 · **Model:** RFC 0263 · **Plan:** Part II
 
 ## Pass
@@ -180,6 +180,43 @@ input no link brings, is a gap with its text — never a guess. Quoted identifie
 amendment; fixture E has none.
 
 The job's `reads` / `writes` include ELT tables, so ELT jobs join `ColumnFeeds` like any other.
+
+## Amendment (2026-12-06, RFC 0278 S2 — D4): job items wherever they lie
+
+**Problem.** `role(path)` reads a job only under `process/`. A project exported by hand or flattened (Packt's
+*Talend Open Studio Cookbook*: `chapter2/…_0.1.item` beside `talend.project`) reads as 0 jobs with no
+diagnostic. EKOS's census (`evals/talend/corpus-census.json`, `job_items_anywhere`) counts 79 job items there by
+their root element, 79 distinct jobs. The S1 harness re-lays 79 `chapter*Completed` items under `process/` to
+measure them at all (`relay = true`).
+
+**Rule.** An `.item` whose path matches no repository folder of `item_role` gets the new role `Role::Unplaced`
+(`"unplaced"`, text kept). `read_project` reads it by its root element, which is what Studio itself trusts:
+
+| Root element | Read as | Folder |
+|---|---|---|
+| `talendfile:ProcessType` | a job | the item's directory as written (`chapter2`), not stripped of a first segment |
+| `JobletProcess` (inside the `xmi:XMI` envelope) | a joblet | the same |
+| anything else | counted under `not_read["unplaced"]`, no diagnostic | — |
+
+Its `.properties` beside it is already `Role::Properties`, so ids, labels and versions come as for `process/`.
+Known folders keep their path rule: a `ProcessType` under `process_mr/` (out of scope) stays out of scope, and an
+`Unplaced` item never overrides a `process/` item of the same name and version (both are read; versions are per
+folder, so two folders never merge).
+
+**Diagnostic `TALEND007`.** A project with at least one `.item` file and 0 jobs and 0 joblets read gets
+`TALEND007` «N items, 0 jobs: is this a Talend repository export?». A reader that finds nothing says so.
+
+**Zip exports.** Already read since phase 1 (the observer reads an items-export `.zip` holding `talend.project` in
+place). The Cookbook's `cookbookTalendJobs.zip` holds data files, no items, and stays unread: nothing changes.
+
+**Tests first.** A unit test with `chapter2/j_0.1.item` (+ `.properties`) and a `ProcessType` root ⇒ 1 job, folder
+`chapter2`; an unplaced connection item ⇒ `not_read["unplaced"] = 1`; a project with two non-job items and no
+job ⇒ `TALEND007`; `roles_follow_the_project_layout` gains the `Unplaced` rows. Gated corpus test (new,
+`EKOS_TALEND_CORPUS`): every corpus project's job count equals `job_items_anywhere.jobs` in
+`corpus-census.json` — the Cookbook 79, the others unchanged.
+
+**Lakehouse.** The `ekos-talend` pin moves to the commit with this change; `corpus-eval` drops `relay`
+(field, code and the Cookbook's `relay = true`).
 
 ## Registry and guards
 

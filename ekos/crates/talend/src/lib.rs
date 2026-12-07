@@ -15,7 +15,8 @@
 //!   names it by id cannot be resolved);
 //! - `TALEND004`: the project has no `talend.project`;
 //! - `TALEND005`: a link into or out of a joblet use whose port cannot be chosen (expansion);
-//! - `TALEND006`: joblet nesting deeper than [`joblet::MAX_DEPTH`], or a joblet that uses itself.
+//! - `TALEND006`: joblet nesting deeper than [`joblet::MAX_DEPTH`], or a joblet that uses itself;
+//! - `TALEND007`: the project holds `.item` files and no job or joblet was read from them.
 
 pub mod assess;
 pub mod catalogue;
@@ -79,6 +80,9 @@ pub enum Role {
     SqlPattern,
     /// A folder v1 does not read (see [`OUT_OF_SCOPE_FOLDERS`]): counted.
     OutOfScope,
+    /// An `.item` outside every repository folder (a flattened export): read by its root element
+    /// — a job, a joblet, or counted (RFC 0264 amendment, RFC 0278 D4).
+    Unplaced,
     /// Anything else (settings, screenshots, indexes).
     Other,
 }
@@ -98,6 +102,7 @@ impl Role {
             Self::Properties => "properties",
             Self::SqlPattern => "sql_pattern",
             Self::OutOfScope => "out_of_scope",
+            Self::Unplaced => "unplaced",
             Self::Other => "other",
         }
     }
@@ -141,7 +146,7 @@ fn item_role(parts: &[&str]) -> Role {
         ["code", "routines", ..] => Role::Routine,
         ["sqlPatterns", ..] => Role::SqlPattern,
         [top, ..] if OUT_OF_SCOPE_FOLDERS.contains(top) => Role::OutOfScope,
-        _ => Role::Other,
+        _ => Role::Unplaced,
     }
 }
 
@@ -157,6 +162,18 @@ pub fn read_project(root: &str, files: &[ProjectFile]) -> Project {
     sorted.sort_by(|a, b| a.path.cmp(&b.path));
     for file in sorted {
         read_file(file, &properties, &mut project);
+    }
+    let items = files
+        .iter()
+        .filter(|f| f.path.ends_with(".item") && role(&f.path) != Role::Other)
+        .count();
+    if items > 0 && project.jobs.is_empty() && project.joblets.is_empty() {
+        diagnose(
+            &mut project,
+            "TALEND007",
+            root,
+            &format!("{items} items, 0 jobs: is this a Talend repository export?"),
+        );
     }
     if project.label.is_empty() && project.technical_label.is_empty() {
         diagnose(
@@ -241,6 +258,13 @@ fn read_file(file: &ProjectFile, properties: &BTreeMap<String, Properties>, proj
             count(project, path.split('/').next().unwrap_or_default());
             Ok(())
         }
+        Role::Unplaced => match job::process_root(&file.text) {
+            Some(joblet) => read_job(file, props, project, joblet),
+            None => {
+                count(project, "unplaced");
+                Ok(())
+            }
+        },
         Role::Properties | Role::Other => Ok(()),
     };
     if let Err(e) = result {
@@ -278,6 +302,14 @@ fn read_job(
             "job item without a .properties file",
         ),
     }
+    // A flattened export: the directory the item lies in is its folder, whatever the
+    // `.properties` remembers, so copies of one job in two folders stay two jobs.
+    if role(&file.path) == Role::Unplaced {
+        job.folder = file
+            .path
+            .rsplit_once('/')
+            .map_or(String::new(), |(dir, _)| dir.to_string());
+    }
     if joblet {
         project.joblets.push(job);
     } else {
@@ -303,10 +335,20 @@ fn version_key(version: &str) -> Vec<u64> {
     version.split('.').map(|p| p.parse().unwrap_or(0)).collect()
 }
 
+/// Which versions are one job: same id (else name); an unplaced item's folder is part of it.
+fn latest_key(job: &Job) -> String {
+    let id = job.id.clone().unwrap_or_else(|| job.name.clone());
+    if role(&job.path) == Role::Unplaced {
+        format!("{}/{id}", job.folder)
+    } else {
+        id
+    }
+}
+
 fn mark_latest(jobs: &mut [Job]) {
     let mut best: BTreeMap<String, Vec<u64>> = BTreeMap::new();
     for job in jobs.iter() {
-        let key = job.id.clone().unwrap_or_else(|| job.name.clone());
+        let key = latest_key(job);
         let v = version_key(&job.version);
         let entry = best.entry(key).or_insert_with(|| v.clone());
         if v > *entry {
@@ -314,7 +356,7 @@ fn mark_latest(jobs: &mut [Job]) {
         }
     }
     for job in jobs.iter_mut() {
-        let key = job.id.clone().unwrap_or_else(|| job.name.clone());
+        let key = latest_key(job);
         job.latest = best.get(&key) == Some(&version_key(&job.version));
     }
 }
@@ -371,6 +413,78 @@ mod tests {
         assert_eq!(role("process_mr/spark_0.1.item"), Role::OutOfScope);
         assert_eq!(role("joblets/common/jlAudit_0.1.item"), Role::Joblet);
         assert_eq!(role("poms/jobs/process/x_0.1.item"), Role::Other);
+        // RFC 0264 amendment (D4): an item outside the repository folders is read by its root.
+        assert_eq!(role("chapter2/j_0.1.item"), Role::Unplaced);
+        assert_eq!(role("j_0.1.item"), Role::Unplaced);
+        assert_eq!(role("chapter2/j_0.1.properties"), Role::Properties);
+        assert!(Role::Unplaced.keeps_text());
+    }
+
+    #[test]
+    fn a_job_item_outside_process_is_read_by_its_root_element() {
+        let files = vec![
+            file("talend.project", PROJECT),
+            file("chapter2/j_0.1.item", &job_item(None)),
+            file("chapter2/j_0.1.properties", &props("_j", "j", "0.1", "")),
+            // The same job copied into a second folder: a second job, not a version of the first.
+            file("chapter2Completed/j_0.1.item", &job_item(None)),
+            file(
+                "chapter2Completed/j_0.1.properties",
+                &props("_j", "j", "0.1", ""),
+            ),
+            file(
+                "connections/c_0.1.item",
+                r#"<xmi:XMI xmlns:xmi="http://www.omg.org/XMI"><x/></xmi:XMI>"#,
+            ),
+        ];
+        let project = read_project("cookbook", &files);
+        assert!(project.diagnostics.is_empty(), "{:?}", project.diagnostics);
+        let jobs: Vec<_> = project
+            .jobs
+            .iter()
+            .map(|j| (j.folder.as_str(), j.name.as_str(), j.latest))
+            .collect();
+        assert_eq!(
+            jobs,
+            vec![("chapter2", "j", true), ("chapter2Completed", "j", true)]
+        );
+        assert_eq!(project.not_read.get("unplaced"), Some(&1));
+    }
+
+    #[test]
+    fn an_unplaced_joblet_is_a_joblet() {
+        let joblet = r#"<xmi:XMI xmlns:xmi="http://www.omg.org/XMI" xmlns:talendfile="platform:/resource/org.talend.model/model/TalendFile.xsd"><talendfile:JobletProcess/></xmi:XMI>"#;
+        let project = read_project(
+            "p",
+            &[
+                file("talend.project", PROJECT),
+                file("lib/jl_0.1.item", joblet),
+            ],
+        );
+        assert_eq!(project.joblets.len(), 1);
+        assert_eq!(project.joblets[0].folder, "lib");
+        assert!(project.jobs.is_empty());
+    }
+
+    #[test]
+    fn items_and_no_job_is_a_diagnostic() {
+        let other = r#"<xmi:XMI xmlns:xmi="http://www.omg.org/XMI"><x/></xmi:XMI>"#;
+        let project = read_project(
+            "p",
+            &[
+                file("talend.project", PROJECT),
+                file("context/c_0.1.item", other),
+                file("misc/x_0.1.item", other),
+            ],
+        );
+        let codes: Vec<_> = project
+            .diagnostics
+            .iter()
+            .map(|d| d.code.as_str())
+            .collect();
+        assert!(codes.contains(&"TALEND007"), "{codes:?}");
+        let empty = read_project("p", &[file("talend.project", PROJECT)]);
+        assert!(empty.diagnostics.is_empty(), "no item, nothing to say");
     }
 
     #[test]

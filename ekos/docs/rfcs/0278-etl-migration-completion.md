@@ -207,6 +207,18 @@ Every difference has a cause:
   fourth Pentaho failure, breadboard, is D1 like the other three, and
   tranSMART-ETL's directory symlink was followed by the Rust walk but not by `to_pg.py`. Neither walk follows links.
 
+## Amendment (2026-12-06, S2): what `compare` calls a regression after a package starts parsing
+
+S2 fixes packages that `dbt parse` refused. Making one parse disables models that read a disabled one (D1) and
+turns unfoldable file names into gaps (D3), so the package has fewer enabled models or translated components
+than before. Those numbers counted models dbt would not load: the old package delivered nothing. Rule: when a
+project's old `dbt_parse` is `fail` and its new one is `pass`, fewer enabled models or translated components are
+listed under `other` with both numbers, not under `regressions`. Every other drop is still a regression, and a
+package that still fails gets no exception.
+
+S2's exit: every corpus package passes `dbt parse` (Talend 99, Pentaho 13 + 13), `known-dbt-parse-failures.txt`
+is empty, the Cookbook reads 79 jobs without `relay`, and `compare` against the S1 scoreboard has no regression.
+
 ## Not in this RFC
 
 - No translator change: S1 measures only. The four known `dbt parse` failures stay until S2.

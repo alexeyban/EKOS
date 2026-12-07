@@ -14,6 +14,24 @@ use crate::xml::{attr, attr_bool, attr_string, children, column, line, xsi_type}
 /// Studio's line style for a lookup row link (`EConnectionType.FLOW_REF`).
 const LOOKUP_LINE_STYLE: &str = "8";
 
+/// Whether an item's root is a process: `Some(false)` a job (`ProcessType`), `Some(true)` a
+/// joblet (`JobletProcess`, bare or inside an `xmi:XMI` envelope), `None` anything else.
+pub(crate) fn process_root(text: &str) -> Option<bool> {
+    let doc = Document::parse(text).ok()?;
+    let top = doc.root_element();
+    let root = if top.tag_name().name() == "XMI" {
+        top.children()
+            .find(|c| matches!(c.tag_name().name(), "ProcessType" | "JobletProcess"))?
+    } else {
+        top
+    };
+    match root.tag_name().name() {
+        "ProcessType" => Some(false),
+        "JobletProcess" => Some(true),
+        _ => None,
+    }
+}
+
 /// Reads a job item. `path` is relative to the project root; name, version and folder come from
 /// it, and the caller overlays what the `.properties` file says.
 pub(crate) fn parse_job(path: &str, text: &str) -> Result<Job, String> {
