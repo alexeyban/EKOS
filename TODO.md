@@ -7484,7 +7484,15 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   `kettle-rel::files`, `pentaho_files` sources with the landing spec, Kettle's text conversion in SQL (execution
   test on Trino); Pentaho pg 2 495 → 3 452 translated, TPC-DI 85 %, «file inputs not translated» 0
 - [ ] S10 must also fix: TPC-DI `MarketingNameplate` (JavaScript) generates SQL that does not parse as Trino
-- [ ] S4 C2 any engine as a source (0280) · S5 `etl-verify` (0281)
+- [x] S4 C2 any engine as a source (RFC 0280, 2026-12-07, devlog_378; lakehouse devlog_35): `SqlEngine`,
+  `SourceMap` + `[[extensions.lakehouse.etl-sources]]`, `source_sql.rs` per engine (PostgreSQL, MySQL, SQL Server,
+  Oracle; core for Snowflake/H2) checked live through Trino `system.query`; Pentaho native 2 071 → 3 562, MARLO-BI
+  1.3 % → 56 %; fixed RFC 0204's `concat` / `greatest` / `least` and `rtrim` on tabs
+- [ ] Follow-up (RFC 0280): silver model names that include the source when two lakehouse sources land one table
+  (breadboard's JD Edwards tables via Oracle and SQL Server); Oracle rows of the execution test (not run)
+- [ ] Follow-up: a gold model whose target columns have no known type prints `SELECT  FROM …` (Trino gate disables
+  it; breadboard 31) — name the reason instead
+- [ ] S5 `etl-verify` (0281)
 - [ ] S6 Pentaho runner (0282) · S7 Talend coverage (0283) · S8 Talend Linux runner (0284)
 - [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)
