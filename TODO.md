@@ -7480,7 +7480,11 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   the alias + relation gate, D3 quoted YAML names + file names without a value are questions, D4 `Role::Unplaced`
   + `TALEND007`, D5 Dagster group in `meta`, «no input» split three ways; every corpus package passes `dbt parse`
   (Talend 99/99, Pentaho 13/13 ×2), ratchet list empty, `relay` gone, Talend 2 048 / 3 520
-- [ ] S3 C1 file inputs (RFC 0279) · S4 C2 any engine as a source (0280) · S5 `etl-verify` (0281)
+- [x] S3 C1 file inputs (RFC 0279, 2026-12-07, devlog_377; lakehouse devlog_34): `SourceQuery::File`,
+  `kettle-rel::files`, `pentaho_files` sources with the landing spec, Kettle's text conversion in SQL (execution
+  test on Trino); Pentaho pg 2 495 → 3 452 translated, TPC-DI 85 %, «file inputs not translated» 0
+- [ ] S10 must also fix: TPC-DI `MarketingNameplate` (JavaScript) generates SQL that does not parse as Trino
+- [ ] S4 C2 any engine as a source (0280) · S5 `etl-verify` (0281)
 - [ ] S6 Pentaho runner (0282) · S7 Talend coverage (0283) · S8 Talend Linux runner (0284)
 - [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)
