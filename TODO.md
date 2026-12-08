@@ -7497,6 +7497,13 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   generator from the IR + `lakehouse talend gen-inputs`; fixture B report unchanged on the new crate
 - [ ] Follow-up (RFC 0281): reasons for fixture B's 3 surviving mutants (a person writes them); path coverage per
   hop needs S6/S8 runners; generated inputs for a database source (CSV writer exists, no runner loads it yet)
-- [ ] S6 Pentaho runner (0282) · S7 Talend coverage (0283) · S8 Talend Linux runner (0284)
+- [x] S6 Pentaho runner (RFC 0282, 2026-12-08, devlog_380; lakehouse devlog_37): PDI CE in a Docker sandbox
+  (owner-supplied zip), `pentaho verify | gen-inputs | plan-verify`, harness shared with Talend (fixture B
+  identical); SICONV 4 equal / 6 differ / 1 n.v., TPC-DI 5 / 1 / 2, samples 2 of 2 equal; five translation bugs
+  found and fixed (dimension min/max dates, unknown member, lookup default '0', `parse_datetime` zone)
+- [ ] Follow-up (RFC 0282, S10): null business keys and duplicate keys in one load (Kettle DimensionLookup vs
+  dbt snapshot); target table column types not applied (TPC-DI `dimtime`: integer rounding, `time` columns);
+  customer packages in a VM; TPC-DI on DIGen data; run 2 for Pentaho; JSON / YAML / Excel / XML generated inputs
+- [ ] S7 Talend coverage (0283) · S8 Talend Linux runner (0284)
 - [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)
