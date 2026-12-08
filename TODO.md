@@ -7492,7 +7492,11 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   (breadboard's JD Edwards tables via Oracle and SQL Server); Oracle rows of the execution test (not run)
 - [ ] Follow-up: a gold model whose target columns have no known type prints `SELECT  FROM …` (Trino gate disables
   it; breadboard 31) — name the reason instead
-- [ ] S5 `etl-verify` (0281)
+- [x] S5 `etl-verify` (RFC 0281, 2026-12-08, devlog_379; lakehouse devlog_36): engine-neutral comparer, per-column
+  differences, explicit tolerances, mutation check (fixture B 8/11 killed, own and generated inputs), test-data
+  generator from the IR + `lakehouse talend gen-inputs`; fixture B report unchanged on the new crate
+- [ ] Follow-up (RFC 0281): reasons for fixture B's 3 surviving mutants (a person writes them); path coverage per
+  hop needs S6/S8 runners; generated inputs for a database source (CSV writer exists, no runner loads it yet)
 - [ ] S6 Pentaho runner (0282) · S7 Talend coverage (0283) · S8 Talend Linux runner (0284)
 - [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)
