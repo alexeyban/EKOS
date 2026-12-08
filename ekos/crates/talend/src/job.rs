@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use roxmltree::{Document, Node};
 
-use crate::catalogue::classify;
+use crate::catalogue::{classify, jdbc_engine};
 use crate::model::{
     Component, ConnectorSchema, ContextGroup, ContextVar, EltInput, EltMap, EltOutput, Job, Link,
     LinkKind, Mapper, MapperEntry, MapperInput, MapperOutput, Param, Trigger, TriggerKind,
@@ -159,7 +159,13 @@ fn component(doc: &Document, node: &Node) -> Component {
         logical: classified.logical,
         engine: classified
             .engine
-            .or_else(|| elt_engine(classified.category, &params)),
+            .or_else(|| elt_engine(classified.category, &params))
+            .or_else(|| {
+                component_type
+                    .starts_with("tJDBC")
+                    .then(|| jdbc_engine(text("URL").as_deref(), text("DRIVER_CLASS").as_deref()))
+                    .flatten()
+            }),
         label: text("LABEL").filter(|l| !l.is_empty()),
         schemas: children(node, "metadata").map(|m| schema(&m)).collect(),
         mapper: children(node, "nodeData")

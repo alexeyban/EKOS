@@ -121,6 +121,7 @@ const ENGINES: &[(&str, &str)] = &[
     ("MySQL", "mysql"),
     ("Hive", "hive"),
     ("DB2", "db2"),
+    ("JDBC", "jdbc"),
     ("DB", "generic"),
 ];
 
@@ -311,6 +312,9 @@ fn classify_db(component_type: &str, db_type: Option<&str>) -> Option<Classified
         db_type
             .map(|t| t.trim_matches('"').to_ascii_lowercase())
             .filter(|t| !t.is_empty())
+    } else if engine == "jdbc" {
+        // The URL names the engine; the caller reads it (`jdbc_engine`).
+        None
     } else {
         Some(engine.to_string())
     };
@@ -319,6 +323,75 @@ fn classify_db(component_type: &str, db_type: Option<&str>) -> Option<Classified
         logical: logical.to_string(),
         engine,
     })
+}
+
+/// JDBC sub-protocols → engine, longest first (EKOS RFC 0283 C3).
+const JDBC_PROTOCOLS: &[(&str, &str)] = &[
+    ("jtds:sqlserver", "mssql"),
+    ("jtds:sybase", "sybase"),
+    ("postgresql", "postgresql"),
+    ("sqlserver", "mssql"),
+    ("snowflake", "snowflake"),
+    ("redshift", "redshift"),
+    ("teradata", "teradata"),
+    ("informix-sqli", "informix"),
+    ("vertica", "vertica"),
+    ("mariadb", "mysql"),
+    ("oracle", "oracle"),
+    ("sqlite", "sqlite"),
+    ("mysql", "mysql"),
+    ("hive2", "hive"),
+    ("db2", "db2"),
+];
+
+/// JDBC driver classes → engine, for a URL that does not name its sub-protocol.
+const JDBC_DRIVERS: &[(&str, &str)] = &[
+    ("org.postgresql.Driver", "postgresql"),
+    ("com.mysql.jdbc.Driver", "mysql"),
+    ("com.mysql.cj.jdbc.Driver", "mysql"),
+    ("org.mariadb.jdbc.Driver", "mysql"),
+    ("com.microsoft.sqlserver.jdbc.SQLServerDriver", "mssql"),
+    ("net.sourceforge.jtds.jdbc.Driver", "mssql"),
+    ("oracle.jdbc.OracleDriver", "oracle"),
+    ("oracle.jdbc.driver.OracleDriver", "oracle"),
+    ("net.snowflake.client.jdbc.SnowflakeDriver", "snowflake"),
+    ("com.amazon.redshift.jdbc.Driver", "redshift"),
+    ("com.teradata.jdbc.TeraDriver", "teradata"),
+    ("com.ibm.db2.jcc.DB2Driver", "db2"),
+    ("org.sqlite.JDBC", "sqlite"),
+];
+
+/// The engine a generic JDBC component reaches, from its `URL` and `DRIVER_CLASS` parameters as
+/// written (Java expressions). Only the leading string literal of each is read, so
+/// `"jdbc:mysql://" + context.host` names MySQL and `context.url` names nothing here: the
+/// lakehouse folds context defaults, EKOS never guesses a run-time value. An unknown
+/// sub-protocol is no engine.
+pub fn jdbc_engine(url: Option<&str>, driver_class: Option<&str>) -> Option<String> {
+    let lead = |s: &str| -> Option<String> {
+        let rest = s.trim_start().strip_prefix('"')?;
+        let end = rest.find('"').unwrap_or(rest.len());
+        Some(rest[..end].trim().to_string())
+    };
+    if let Some(e) = url.and_then(lead).and_then(|u| jdbc_url_engine(&u)) {
+        return Some(e);
+    }
+    let d = driver_class.and_then(lead)?;
+    JDBC_DRIVERS
+        .iter()
+        .find(|(class, _)| *class == d)
+        .map(|(_, e)| (*e).to_string())
+}
+
+/// The engine a JDBC URL's sub-protocol names (`jdbc:postgresql://…` → `postgresql`).
+pub fn jdbc_url_engine(url: &str) -> Option<String> {
+    let rest = url.trim().strip_prefix("jdbc:")?.to_ascii_lowercase();
+    JDBC_PROTOCOLS
+        .iter()
+        .find(|(p, _)| {
+            rest.strip_prefix(p)
+                .is_some_and(|r| r.starts_with(':') || r.starts_with('/') || r.starts_with('@'))
+        })
+        .map(|(_, e)| (*e).to_string())
 }
 
 fn engine_id(name: &str) -> Option<String> {
@@ -353,6 +426,63 @@ mod tests {
         assert_eq!(
             classify("tPostgresPlusRow", None).engine.as_deref(),
             Some("postgresplus")
+        );
+    }
+
+    #[test]
+    fn generic_jdbc_components_are_database_components_whose_url_names_the_engine() {
+        let c = classify("tJDBCInput", None);
+        assert_eq!(
+            (c.category, c.logical.as_str()),
+            (Category::Input, "db_input")
+        );
+        assert_eq!(c.engine, None);
+        assert_eq!(classify("tJDBCOutput", None).logical, "db_output");
+        assert_eq!(
+            classify("tJDBCConnection", None).category,
+            Category::Connection
+        );
+        assert_eq!(classify("tJDBCSP", None).logical, "db_sp");
+        let e = |u: &str, d: &str| jdbc_engine(Some(u), Some(d));
+        assert_eq!(
+            e("\"jdbc:postgresql://h:5432/db?x=1\"", "\"\"").as_deref(),
+            Some("postgresql")
+        );
+        assert_eq!(
+            e("\"jdbc:mysql://\" + context.host", "").as_deref(),
+            Some("mysql")
+        );
+        assert_eq!(
+            e("\"jdbc:jtds:sqlserver://h\"", "").as_deref(),
+            Some("mssql")
+        );
+        assert_eq!(
+            e("\"jdbc:oracle:thin:@h:1521:x\"", "").as_deref(),
+            Some("oracle")
+        );
+        assert_eq!(e("\"jdbc:mariadb://h\"", "").as_deref(), Some("mysql"));
+        // The URL names nothing; the driver does.
+        assert_eq!(
+            e("context.url", "\"org.postgresql.Driver\"").as_deref(),
+            Some("postgresql")
+        );
+        // Neither names an engine the catalogue knows, or the value is only known at run time.
+        assert_eq!(e("\"jdbc:\"", "\"\""), None);
+        assert_eq!(
+            e(
+                "\"jdbc:jstels:mdb:\" + context.url",
+                "\"jstels.jdbc.mdb.MDBDriver2\""
+            ),
+            None
+        );
+        assert_eq!(
+            e("context.ovirtEngineDbJdbcConnection", "context.driver"),
+            None
+        );
+        assert_eq!(e("\"jdbc:postgresqlx://h\"", ""), None);
+        assert_eq!(
+            jdbc_url_engine("jdbc:snowflake://acct.snowflakecomputing.com/?db=X").as_deref(),
+            Some("snowflake")
         );
     }
 

@@ -31,7 +31,7 @@ mod xml;
 
 use std::collections::BTreeMap;
 
-pub use catalogue::{Category, classify};
+pub use catalogue::{Category, classify, jdbc_engine, jdbc_url_engine};
 pub use java::{Folded, fold, qualified_refs};
 pub use model::*;
 pub use resolve::{Call, ContextValue, ResolvedJob, RuntimeContext};
