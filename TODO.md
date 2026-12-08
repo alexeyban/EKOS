@@ -7504,6 +7504,15 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
 - [ ] Follow-up (RFC 0282, S10): null business keys and duplicate keys in one load (Kettle DimensionLookup vs
   dbt snapshot); target table column types not applied (TPC-DI `dimtime`: integer rounding, `time` columns);
   customer packages in a VM; TPC-DI on DIGen data; run 2 for Pentaho; JSON / YAML / Excel / XML generated inputs
-- [ ] S7 Talend coverage (0283) · S8 Talend Linux runner (0284)
+- [x] S7 Talend coverage (RFC 0283, 2026-12-08, devlog_381; lakehouse devlog_38): generic JDBC components
+  (engine from the URL / driver, a context default marked `rewritten`), custom routines inlined from their
+  source (guards, locals, one return, rethrowing `try`; Calendar truncation, FastDateParser, Date millis) and
+  checked against the routine's own Java in a JDK container, multi-statement `tDBRow` split in order; oVirt
+  21 % → 87 %, Talend 2 048 → 2 368; fixed: queries with no table name read through no connection,
+  `StringHandling.CHANGE` lowered as a plain replace
+- [ ] Follow-up (RFC 0283): `Float.parseFloat` needs a 32-bit `real` type in `etl-expr`; `StringHandling.COUNT`
+  (overlapping matches), `String.format`; a `StringBuilder` loop (AODN `rpad`, `convertToTitleCase`); oVirt's
+  history-database queries checked live and its jobs run end to end (S8)
+- [ ] S8 Talend Linux runner (0284)
 - [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)

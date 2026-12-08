@@ -49,7 +49,7 @@ What the corpus actually holds, measured for this RFC:
 
 **EKOS `catalogue.rs`.** `JDBC` joins `ENGINES` as a generic family (like `DB`): `tJDBCInput` → `db_input`,
 `tJDBCOutput` → `db_output`, `tJDBCRow` → `db_row`, `tJDBCConnection/Commit/Rollback/Close` → connection
-components; `tJDBCSP` stays unknown (a stored-procedure call, out of scope). The engine is decided by a new pure
+components; `tJDBCSP` is `db_sp` like every engine's stored-procedure call, which is not lowered. The engine is decided by a new pure
 `jdbc_engine(url, driver_class) -> Option<String>`: the JDBC sub-protocol of a literal URL (`jdbc:postgresql:`,
 `jdbc:mysql:`, `jdbc:mariadb:`, `jdbc:sqlserver:`, `jdbc:jtds:sqlserver:`, `jdbc:oracle:`, `jdbc:snowflake:`, …),
 else the driver class (`org.postgresql.Driver`, …). Anything else (`jdbc:jstels:mdb:`, `jdbc:` alone) is no engine.
@@ -104,13 +104,14 @@ results must be equal. Gated on Docker (`EKOS_RFC0283_JAVA=1`), like the other l
 
 ### C5 — multi-statement SQL (lakehouse)
 
-`statement()` splits the parsed statements and lowers each as its own `Op::Statement` node, named
-`<component>__<n>` and chained in order (each depends on the previous), so the hook order RFC 0268 places stays the
-component's order. Rules:
+`statement()` splits the parsed statements and lowers each as its own `Op::Statement` node of the component, in
+the component's order, each noting "statement i of n of the component, run in this order", so the hook order
+RFC 0268 places stays the component's order. Rules:
 
 - each statement is lowered as a single one is today; the component's fidelity is the worst of its parts, and the
   first statement that cannot be lowered makes the component a gap naming it ("statement 2 of 3: …");
-- maintenance statements that change no rows (`ANALYZE`/`ANALYSE`, `VACUUM`) are dropped with a note;
+- maintenance statements that change no rows (`ANALYZE`/`ANALYSE`, `VACUUM`) are dropped with a note — before
+  parsing, at top-level `;` found by the SQL tokenizer, because the parser does not read PostgreSQL's `ANALYZE t`;
 - a `SELECT` whose result nothing reads is dropped with a note; one that has a row link out stays a gap (a
   `tDBRow` propagating a result set is a different component mode);
 - splitting is by the parser, never by `;` in text (a `;` inside a string literal stays).
@@ -152,6 +153,48 @@ the scoreboard checks them. Running whole oVirt jobs is S8's runner.
 | `dbt parse` Talend | 99 / 99 | 99 / 99 |
 | fixture B `talend verify` | equal | byte-identical report |
 | Java differential suite | — | every lowered routine and function equal |
+
+## Result (2026-12-08, devlog_381; lakehouse devlog_38)
+
+| Measure | Before | After | Bar |
+|---|---|---|---|
+| oVirt DWH translated | 81 / 389 (21 %) | **339 / 390 (87 %)** | ≥ 70 % — met |
+| "N statements in one component" | 55 | **0** | 0 — met |
+| custom routine "not in the catalogue" | 109 | **0** | 0 — met |
+| Talend total | 2 048 / 3 520 | **2 368 / 3 521** (+320) | higher, `compare` clean — met |
+| `dbt parse` Talend / Pentaho / Pentaho pg | 99 / 13 / 13 | 99 / 13 / 13 | unchanged — met |
+| fixture B–E round-trip pins | — | unchanged | met |
+| Java differential suite | — | 58 values over 10 calls, all equal | met |
+| system / JDK routine gaps | 73 | 16, each naming its reason | only `getFirstName` and `getDate` — **not met** |
+
+What remains, each with its reason in the report:
+
+- `ArgoUtils.makePoint` (75 uses): "it returns a `Geometry`, which the lakehouse has no type for";
+- `ArgoUtils.parseArgoDate` in AODN's `ARGO` copy (4): its `try` catches every exception and returns null — not the
+  same function as the parse, so not inlined; `Utility.sha256Digest` (2) the same; `Capitalize.convertToTitleCase`
+  (2) builds a `StringBuilder`;
+- `Float.parseFloat` (8): a 32-bit float, which the expression types do not have (a double rounds differently) —
+  needs a `real` type in `etl-expr`; `StringHandling.COUNT` (1) counts overlapping matches;
+  `TalendDate.getDate` (3) is the clock (RFC 0285); `String.format` (1); `getFirstName` (3) is random;
+- `ExternalValidations` (1) is a class from an external jar the Cookbook imports, not a routine.
+
+**Found on the way, fixed:**
+
+1. *A database input with a query and no table name read through no connection.* Its tables were never listed, so
+   the engine fell back to PostgreSQL and the lakehouse source to the project's own. A MySQL query was rewritten as
+   PostgreSQL text (three in Getting Started now carry MySQL's collation note), and AODN's generic `tDBInput` views
+   were "read through no connection" (12 gold models of one project enabled now). The tables a query names
+   (common table expressions left out) now carry the component's connection.
+2. *`StringHandling.CHANGE` was lowered to a plain `replace`*, but Talend's body is `String.replaceAll`, a regular
+   expression. `CHANGE` and `EREPLACE` now lower only with a literal pattern and replacement free of regular
+   expression characters; anything else is a gap saying so. No corpus or fixture use changed.
+3. *An Access file read over JDBC came out `exact` with no engine* (AODN, `jdbc:jstels:mdb:`). It is a gap naming
+   the URL.
+
+**Not done here, and why.** The live check of oVirt's history-database queries in PostgreSQL (§Measuring) is not
+run: its tables come from `packaging/dbscripts`, but the engine-database views are in another repository, and a
+query check on empty tables proves little. Running oVirt's jobs end to end is S8's runner, which needs the headless
+build; oVirt is proposed as S8's second project when RFC 0284 is written.
 
 ## Decisions (2026-12-08, owner)
 
