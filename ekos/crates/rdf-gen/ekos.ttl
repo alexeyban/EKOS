@@ -368,6 +368,9 @@ ekos:TalendRoutine a rdfs:Class ;
 ekos:TalendSchema a rdfs:Class ;
 	rdfs:label "TalendSchema" ;
 	rdfs:comment "(project, item path) — RFC 0264; repository schemas, names recur across metadata folders" .
+ekos:TalendTranslation a rdfs:Class ;
+	rdfs:label "TalendTranslation" ;
+	rdfs:comment "(project, model, translation hash) — RFC 0287; one per translated model plus one per report, as PentahoTranslation (written by the ekos-lakehouse extension)" .
 ekos:Technology a rdfs:Class ;
 	rdfs:label "Technology" ;
 	rdfs:comment "RFC 0042 — deterministic id from the technology name, so cross-analyzer instances share an id and never reach the merge path at all" .
@@ -389,6 +392,9 @@ ekos:Trigger a rdfs:Class ;
 ekos:Unknown a rdfs:Class ;
 	rdfs:label "Unknown" ;
 	rdfs:comment "An object whose kind was not determined." .
+ekos:VerificationRun a rdfs:Class ;
+	rdfs:label "VerificationRun" ;
+	rdfs:comment "(engine, project, run manifest hash) — RFC 0287; a differential run's hashes and per-table results, never a row value (written by the ekos-lakehouse extension)" .
 ekos:VerifiedQuery a rdfs:Class ;
 	rdfs:label "VerifiedQuery" ;
 	rdfs:comment "source path — RFC 0276 verified_query_analyzer; a question and the SQL a person checked, one file under queries/ each" .

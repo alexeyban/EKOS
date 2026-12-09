@@ -582,6 +582,18 @@ prefixes constantly",
         structurally_keyed: true,
         note: "(package, step or model, translation run) — RFC 0200; one per translated item per run (written by the ekos-lakehouse extension)",
     },
+    // RFC 0287 — verification runs and Talend translations, written by the ekos-lakehouse
+    // extension; the evidence pack reads only these.
+    CustomKind {
+        name: "TalendTranslation",
+        structurally_keyed: true,
+        note: "(project, model, translation hash) — RFC 0287; one per translated model plus one per report, as PentahoTranslation (written by the ekos-lakehouse extension)",
+    },
+    CustomKind {
+        name: "VerificationRun",
+        structurally_keyed: true,
+        note: "(engine, project, run manifest hash) — RFC 0287; a differential run's hashes and per-table results, never a row value (written by the ekos-lakehouse extension)",
+    },
     CustomKind {
         name: "ProjectSummary",
         structurally_keyed: true,
