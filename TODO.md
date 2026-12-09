@@ -7522,5 +7522,16 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
 - [ ] Follow-up (RFC 0284): the ambiguous `lk.rowN__x` column in oVirt's `tMap` lookup SQL; a table written by
   two outputs (oVirt's configuration tables: append + closing rows) as one model; oVirt run 2; fixtures C and D
   through the code generator need the libraries their components name and a Studio of their patch level
-- [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
+- [x] S9 orchestration (RFC 0285, 2026-12-09, devlog_383; lakehouse devlog_40): `Expr::Var` + the `ekos_var`
+  macro (typed literals, refuses a value not of its kind; checked against real dbt + Trino), every Talend context
+  variable a model reads is the dbt var `context__x`, Kettle `${VAR}` / Get variables / System info / Block until;
+  fidelity `orchestrated`; `orchestration/<package>.yml`; daily and dynamic Dagster partitions (`dagster/etl.py`);
+  `talend land` / `talend check-built`; fixture B's ODS jobs run as a daily-partitioned Dagster asset on Iceberg,
+  both partitions equal model for model to `talend verify`. Found by running: Iceberg reserves `$path` (landed
+  column now `ekos_file`); dbt's check snapshots version every row when `check_cols` are upper case
+- [ ] Follow-up (RFC 0285): `tFlowToIterate` over a relational subjob as a join; Kettle rows from/to result and
+  Set variables between transformations; `globalMap.put` of a computed value (resolution `computed`); file names
+  a Kettle variable builds (transmart's `${DATA_LOCATION}/${FILENAME}`, 577 gaps) as a dynamic partition;
+  a key sensor for dynamic partitions
+- [ ] S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)
