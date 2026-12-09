@@ -7541,5 +7541,12 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
 - [ ] Follow-up (RFC 0286): Kettle JavaScript compatibility mode (43 gaps; fixture: script-values-mod plugin samples);
   Json input from a field (needs a fixture with plain paths); tExtractJSONFields; validator error fields;
   group_concat(DISTINCT …) ordered by another expression (20)
-- [ ] S11 evidence pack (0287)
+- [x] S11 evidence pack (RFC 0287, 2026-12-09, devlog_385; lakehouse devlog_42): `VerificationRun` and
+  `TalendTranslation` facts (hashes, per-table results, control, mutation score, tool versions; never a row value),
+  human-only `lakehouse migration answer` / `sign-off` (stale when the translation or its runs change),
+  `lakehouse migration evidence` → evidence.html + evidence.json + manifest.json from ledger facts only; «proven
+  by execution» only with a passing run and control. Packs byte-identical on rerun: oVirt DWH 0/16, fixture B
+  1/14, Packt 3/49, Kettle samples 11/127
+- [ ] Follow-up (RFC 0287, with S12): wiki upload of the pack; console Talend/Pentaho evidence tab; MCP tool;
+  PDF; RFC 0214's licence gate for source text instead of `--with-source-text`
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)

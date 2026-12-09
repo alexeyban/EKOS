@@ -69,8 +69,8 @@ This is what the pack's mapping, questions and lineage read.
 | `lakehouse migration answer <engine> <project> <job>:<component> --question <kind> --text "…" [--as <name>]` | `LakehouseApproval` with `record: "answer"` | the question as asked, the answer, who and when |
 | `lakehouse migration sign-off <engine> <project> <job> --role <role> [--as <name>]` | `LakehouseApproval` with `record: "sign-off"` | the job's `VerificationRun` ids and the translation hash it signs |
 
-- Both are catalogue class `review`, so the console forces the reviewer to the person signed in. MCP never
-  reaches them, and they go into `review_guard::HUMAN_ONLY` through the extension's list.
+- Both are catalogue class `review`, so the console forces the reviewer to the person signed in. No MCP tool
+  reaches them (the extension's MCP tools are read-only).
 - A sign-off goes **stale** when the job's latest verification or translation hash differs from the one signed.
   The pack shows it as stale, never as signed. Validity is computed on read, as RFC 0213 does.
 
@@ -136,3 +136,37 @@ All three are S12 (RFC 0288), with `migrate run`.
 | PDF | **HTML and JSON only** in S11; the HTML has print CSS, so a browser's print makes the PDF |
 | Answers and sign-off | **as described**: `LakehouseApproval` records through human-only `lakehouse migration answer` / `sign-off` |
 | Packs | **oVirt DWH** (the exit check) plus **fixture B, Packt «Getting started» and the Pentaho samples** |
+
+## Result (2026-12-09)
+
+Built in ekos-lakehouse `078edba` (devlog_42) and EKOS `a9afc036` (the two registry rows).
+
+- **Facts:**
+  - `talend verify` and `pentaho verify` record a `VerificationRun` at their end, keyed by the run's manifest
+    hash, with the dbt side hashed in the comparison harness;
+  - `talend translate` and both verify commands record their translation;
+  - `lakehouse migration answer` / `sign-off` record a person's decisions as `LakehouseApproval`.
+- **The pack:** `lakehouse migration evidence <engine> <project> --out <dir>` writes `evidence.html`,
+  `evidence.json` and `manifest.json`. The page is one file with no script or external asset, and has print
+  styles. Source text needs `--with-source-text`: the operator states the right to publish it, instead of the
+  licence detection of RFC 0214.
+
+| Pack | Proven by execution | Byte-identical on rerun |
+|---|---|---|
+| oVirt DWH (exit check) | 0 of 16 jobs; 12 migrated, each with why it is not proven; 4 not migrated | yes |
+| Fixture B (`--locale fr_FR`) | 1 of 14 (`jGenerateCalendar`); the two ODS jobs differ on run 2 (their own refused statements) | yes |
+| Packt «Getting started» | 3 of 49 | yes |
+| Kettle samples (S10 probes) | 11 of 127 transformations, from 19 equal probes | yes |
+
+- **Answers and sign-off:** an answer and a sign-off were recorded on fixture B and shown in its pack. An
+  answer to a question the translation does not ask is refused.
+- **Unit tests:**
+  - «proven» requires a passing run and control;
+  - two runs give the same bytes, with no external reference;
+  - a sign-off goes stale when the runs change;
+  - an answer closes its question;
+  - no row value reaches a `VerificationRun` (planted values);
+  - the dbt row hash ignores row order.
+
+Not done here, for S12 (RFC 0288): upload to wikis, the console tab, an MCP tool, and the PDF.
+
