@@ -7513,6 +7513,14 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
 - [ ] Follow-up (RFC 0283): `Float.parseFloat` needs a 32-bit `real` type in `etl-expr`; `StringHandling.COUNT`
   (overlapping matches), `String.format`; a `StringBuilder` loop (AODN `rpad`, `convertToTitleCase`); oVirt's
   history-database queries checked live and its jobs run end to end (S8)
-- [ ] S8 Talend Linux runner (0284)
+- [x] S8 Talend Linux runner (RFC 0284, 2026-12-09, devlog_382; lakehouse devlog_39): `scripts/talend-sandbox/`
+  `build.py` (built jar → classes → the Studio's generated Java compiled offline), `run.py` (Docker, job in the
+  database's network namespace, no route out), `compare_runs.py`, `codegen.py` (the Studio's code generator
+  headless, `docker/verify/talend-codegen`); `talend build-inventory` / `plan-verify`; fixture B verifies without
+  the VM (252/252 dumps equal to the VM run, also from Java generated from `.item` files only); oVirt runs one
+  pass on generated data, no enabled model compared yet (5 two-writer tables, 3 ambiguous lookups, 1 upstream)
+- [ ] Follow-up (RFC 0284): the ambiguous `lk.rowN__x` column in oVirt's `tMap` lookup SQL; a table written by
+  two outputs (oVirt's configuration tables: append + closing rows) as one model; oVirt run 2; fixtures C and D
+  through the code generator need the libraries their components name and a Studio of their patch level
 - [ ] S9 orchestration (0285) · S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)
