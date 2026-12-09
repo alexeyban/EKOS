@@ -120,3 +120,34 @@ Built in ekos-lakehouse `c802bef` (devlog_43).
 **Part B** (next): MySQL in the Pentaho sandbox, source tables from the queries, the runner started by
 `migrate run`, and the CCAFS pack in `docs/demos/`.
 
+## Result, Part B (2026-12-09)
+
+Built in ekos-lakehouse `3a4b6c7` (devlog_44). This completes RFC 0278's slice plan: three public pilot packs are
+in ekos-lakehouse `docs/demos/`.
+
+- **MySQL sandbox:** the Pentaho runner runs a connection whose `engine` is `mysql` against a throwaway
+  `mysql:8.4`. Its settings go into the manifest, Connector/J is pinned by SHA-256 and mounted into PDI, and
+  every database operation is per engine. `plan-verify` proposes each connection with its engine.
+- **Tables from the ETL itself:** `gen-inputs --create` puts each table in its connection's database with a
+  `create.sql` in that engine's dialect. The columns come from:
+  - the IR's generator;
+  - the SQL text of queries it cannot trace (`sql_fixture.rs`: shared join domains, filter literals and one
+    non-matching value, numeric types where compared with numbers);
+  - the Kettle steps (`kettle_tables.rs`: a Table output that lists no fields, `SELECT *` sources, Dimension
+    lookup/update key, version and dates).
+- **Types to the translation:** `pentaho verify` gives the translation the run's source catalog, so each
+  column is read with the type the sandbox database gave it.
+- **The workflow starts the runner:** `migrate run --sandbox <scripts> [--data <dir>]` (the Part A
+  departure, now built).
+- **CCAFS `cgiar_result_dashboard`** (no schema, no data, 214 transformations):
+  - all 194 transformations of its eleven cubes ran, and 129 ran to their end;
+  - 32 failures call a stored function of MARLO's own database that the repository does not contain;
+  - 22 tables are equal, 18 differ, and 22 of 214 transformations are proven by execution;
+  - 17 of the 18 differences are one translator defect, a type 1 dimension that receives a repeated key in one
+    load, recorded as a follow-up;
+  - the pack is byte-identical on rerun.
+- **Earlier verifications re-checked, none regressed:** Kettle samples (both runs), SICONV and TPC-DI. TPC-DI
+  builds 62 models where it built 41.
+- **A wrong fix, reverted:** I changed the dimension's open end date to match CCAFS, and SICONV dropped from 4
+  to 2 equal tables. The cause was MySQL rounding `DATETIME`; the sandbox now creates `DATETIME(3)`.
+

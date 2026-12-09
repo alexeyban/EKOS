@@ -7553,5 +7553,10 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   from the ledger and files, resumable, stops where a person acts), blocking questions stop sign-off, MCP
   `ekos_migration_status` / `ekos_migration_evidence`, console Migration tab; oVirt DWH and Kettle samples packs
   published in ekos-lakehouse `docs/demos/`
-- [ ] S12 Part B (RFC 0288): MySQL in the Pentaho sandbox, source tables from the transformations' queries,
-  `migrate run` starting the sandbox runner, the CCAFS `cgiar_result_dashboard` pack in `docs/demos/`
+- [x] S12 Part B (RFC 0288, 2026-12-09, devlog_387; lakehouse devlog_44): MySQL in the Pentaho sandbox,
+  `gen-inputs --create` (tables from the SQL text and the Kettle steps), the run's catalog to the translation,
+  `migrate run --sandbox`; CCAFS pack published (194 transformations run, 22 tables equal, 18 differ)
+- [ ] Follow-up (RFC 0288): a Kettle type 1 dimension (fields «Update») that receives a repeated key in one load
+  keeps one row per key, last value winning; the dbt snapshot versions every repeat (17 CCAFS differences) —
+  needs a decision on arrival order; the source database's own functions (MARLO's `is_QA_ready`) as stubs only
+  with a person's definition; Talend `migrate run --sandbox` with generated data (catalog + `gen-inputs.sh`)
