@@ -7549,4 +7549,9 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   1/14, Packt 3/49, Kettle samples 11/127
 - [ ] Follow-up (RFC 0287, with S12): wiki upload of the pack; console Talend/Pentaho evidence tab; MCP tool;
   PDF; RFC 0214's licence gate for source text instead of `--with-source-text`
-- [ ] S12 `lakehouse migrate run` + pilot packs (0288)
+- [x] S12 Part A (RFC 0288, 2026-12-09, devlog_386; lakehouse devlog_43): `lakehouse migrate run|status` (steps derived
+  from the ledger and files, resumable, stops where a person acts), blocking questions stop sign-off, MCP
+  `ekos_migration_status` / `ekos_migration_evidence`, console Migration tab; oVirt DWH and Kettle samples packs
+  published in ekos-lakehouse `docs/demos/`
+- [ ] S12 Part B (RFC 0288): MySQL in the Pentaho sandbox, source tables from the transformations' queries,
+  `migrate run` starting the sandbox runner, the CCAFS `cgiar_result_dashboard` pack in `docs/demos/`
