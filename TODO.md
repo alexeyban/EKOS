@@ -7533,5 +7533,13 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   Set variables between transformations; `globalMap.put` of a computed value (resolution `computed`); file names
   a Kettle variable builds (transmart's `${DATA_LOCATION}/${FILENAME}`, 577 gaps) as a dynamic partition;
   a key sensor for dynamic partitions
-- [ ] S10 semi-structured + expression tail (0286) · S11 evidence pack (0287)
+- [x] S10 semi-structured + expression tail (RFC 0286, 2026-12-09, devlog_384; lakehouse devlog_41): `Op::Unnest`;
+  Kettle Split field to rows, Field splitter, Row (de)normaliser, Data validator (valid rows), Generate random value;
+  Talend tNormalize / tDenormalize / tExtractDelimitedFields; MySQL group_concat and CONCAT. **Probes**: the sandbox
+  captures one step's rows (Kettle: an added Text file output in its copy; Talend: the job's own delimited file) and
+  verify compares them; samples 19/20 equal, Packt 3/3, group_concat 5/5 against MySQL. Pentaho 5 611 → 5 950
+- [ ] Follow-up (RFC 0286): Kettle JavaScript compatibility mode (43 gaps; fixture: script-values-mod plugin samples);
+  Json input from a field (needs a fixture with plain paths); tExtractJSONFields; validator error fields;
+  group_concat(DISTINCT …) ordered by another expression (20)
+- [ ] S11 evidence pack (0287)
 - [ ] S12 `lakehouse migrate run` + pilot packs (0288)
