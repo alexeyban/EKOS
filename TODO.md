@@ -7556,7 +7556,13 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
 - [x] S12 Part B (RFC 0288, 2026-12-09, devlog_387; lakehouse devlog_44): MySQL in the Pentaho sandbox,
   `gen-inputs --create` (tables from the SQL text and the Kettle steps), the run's catalog to the translation,
   `migrate run --sandbox`; CCAFS pack published (194 transformations run, 22 tables equal, 18 differ)
-- [ ] Follow-up (RFC 0288): a Kettle type 1 dimension (fields «Update») that receives a repeated key in one load
-  keeps one row per key, last value winning; the dbt snapshot versions every repeat (17 CCAFS differences) —
-  needs a decision on arrival order; the source database's own functions (MARLO's `is_QA_ready`) as stubs only
-  with a person's definition; Talend `migrate run --sandbox` with generated data (catalog + `gen-inputs.sh`)
+- [x] RFC 0289 (2026-12-10, devlog_388; lakehouse devlog_45): a Kettle dimension keeps one row per key, the
+  last repeat in the order the transformation states (Sort rows, a source `ORDER BY`, carried through steps
+  that keep it); with no stated order `verify` reports `order_dependent`, never equal, and the pack never
+  counts it as proven. Also fixed: a null key is a dimension row of its own, Kettle's unknown member only with
+  a first row. CCAFS 22 equal / 18 differ → 23 / 15 order-dependent / 2; SICONV 4 / 6 → 9 / 1 / 0
+- [ ] Follow-up (RFC 0288): the source database's own functions (MARLO's `is_QA_ready`) as stubs only with a
+  person's definition; Talend `migrate run --sandbox` with generated data (catalog + `gen-inputs.sh`)
+- [ ] Follow-up (RFC 0289): a type 2 field that changes between repeats of a key in one load (Kettle writes a
+  version per change, CCAFS `dim_tags`); Talend's SCD components; Kettle's case-insensitive sort; CCAFS
+  `stg_trainees_2018_fact` (not a dimension) unexplained
