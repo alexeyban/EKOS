@@ -7562,7 +7562,11 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   counts it as proven. Also fixed: a null key is a dimension row of its own, Kettle's unknown member only with
   a first row. CCAFS 22 equal / 18 differ → 23 / 15 order-dependent / 2; SICONV 4 / 6 → 9 / 1 / 0
 - [ ] Follow-up (RFC 0288): the source database's own functions (MARLO's `is_QA_ready`) as stubs only with a
-  person's definition; Talend `migrate run --sandbox` with generated data (catalog + `gen-inputs.sh`)
+  person's definition
+- [x] RFC 0290 (2026-12-10, devlog_389; lakehouse devlog_46): Talend `migrate run --sandbox` with generated data
+  (`run.py --catalog` → `talend gen-inputs --plan --root` → runner); `gen-inputs.sh` now calls the command;
+  plan value `create_in`; runner root = the observed directory. oVirt from an empty workspace in one call, same
+  result as `ovirt-r11` (0 of 16 proven: every table blocked by RFC 0284's translation follow-ups)
 - [ ] Follow-up (RFC 0289): a type 2 field that changes between repeats of a key in one load (Kettle writes a
   version per change, CCAFS `dim_tags`); Talend's SCD components; Kettle's case-insensitive sort; CCAFS
   `stg_trainees_2018_fact` (not a dimension) unexplained
