@@ -142,11 +142,19 @@ fn an_included_tree_is_composed_and_its_stale_pages_go_on_the_next_run() {
         "the included home's numbers are on the composed home"
     );
 
+    // A page the standalone estate layout left in the same directory goes too.
+    std::fs::create_dir_all(out.join("data-model")).unwrap();
+    std::fs::write(
+        out.join("data-model/old.md"),
+        "---\ntitle: \"old\"\nekos_estate_version: 3\n---\n\n# old\n",
+    )
+    .unwrap();
     // A hand-written page stays; a composed page no longer produced goes.
     std::fs::write(out.join("notes.md"), "# mine\n").unwrap();
     std::fs::remove_file(lh.join("extra/odd.md")).unwrap();
     let text = generate(&ws, &out, &["--include", &include]);
-    assert!(text.contains("1 removed"), "{text}");
+    assert!(text.contains("2 removed"), "{text}");
+    assert!(!out.join("data-model").exists());
     assert!(out.join("notes.md").exists());
     assert!(!out.join("architecture/other/extra/odd.md").exists());
 }

@@ -151,13 +151,13 @@ pub fn write_pages(out: &Path, pages: &[estate::EstatePage]) -> Result<Written> 
         .iter()
         .map(|p| (p.path.clone(), p.body.clone()))
         .collect();
-    write_files(out, &files, MARKER)
+    write_files(out, &files, &[MARKER])
 }
 
 /// Write `(path, text)` files under `out`: manual sections are carried over, an unchanged file is
 /// not rewritten, and a Markdown page no longer produced is deleted only when its front matter
-/// carries `marker` (a hand-written page, or another generator's, is never touched).
-pub fn write_files(out: &Path, files: &[(String, String)], marker: &str) -> Result<Written> {
+/// carries one of `markers` (a hand-written page, or another generator's, is never touched).
+pub fn write_files(out: &Path, files: &[(String, String)], markers: &[&str]) -> Result<Written> {
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     let mut w = Written::default();
     let mut produced = BTreeSet::new();
@@ -204,7 +204,7 @@ pub fn write_files(out: &Path, files: &[(String, String)], marker: &str) -> Resu
                 .chars()
                 .take(400)
                 .collect();
-            if head.starts_with("---") && head.contains(marker) {
+            if head.starts_with("---") && markers.iter().any(|m| head.contains(m)) {
                 std::fs::remove_file(&path)?;
                 w.removed.push(rel);
             }

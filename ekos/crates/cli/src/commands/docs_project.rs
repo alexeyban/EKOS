@@ -11,14 +11,18 @@ use super::docs_estate;
 use anyhow::{Context, Result};
 use ekos_compiler_core::EkosConfig;
 use ekos_docs_gen::compose::{self, ComposeInput, SignOff, SourcePage};
-use ekos_docs_gen::profile::{GENERATORS, Level, Profile};
+/// The profile level (`auto`, `must`, `should`, `enterprise`), for an extension calling [`generate`].
+pub use ekos_docs_gen::profile::Level;
+use ekos_docs_gen::profile::{GENERATORS, Profile};
 use ekos_semantic::review::SignState;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// The front-matter key only composed pages carry; deletion keys on it.
-const MARKER: &str = "ekos_docs_profile:";
+/// The front-matter keys deletion keys on: the composer's own, and the standalone estate's — the
+/// same generator's pages, so a tree first written by `--layout estate` (the lakehouse step 2's
+/// `docs/estate`) loses its old root-level pages instead of publishing them beside `source/`.
+const MARKERS: &[&str] = &["ekos_docs_profile:", "ekos_estate_version:"];
 
 /// Under the state directory: the latest composition — where, how many pages, the coverage.
 pub const RECORD: &str = "docs/data-project.json";
@@ -190,7 +194,7 @@ pub fn generate(
         .iter()
         .map(|p| (p.path.clone(), p.text.clone()))
         .collect();
-    let w = docs_estate::write_files(output, &files, MARKER)?;
+    let w = docs_estate::write_files(output, &files, MARKERS)?;
 
     let record = serde_json::json!({
         "output": crate::home::canonical_dir(output)
