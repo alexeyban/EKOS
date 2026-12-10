@@ -530,6 +530,44 @@ pub(super) fn codes_section(m: &Model, name: &str, t: &KirObject) -> String {
     b
 }
 
+/// RFC 0293: the values code names for each coded column of a table (lower-case column →
+/// `(value, meaning)`), meanings through the licence gate. Code literals only, never a data value.
+pub(super) fn coded_values(
+    m: &Model,
+    name: &str,
+    t: &KirObject,
+) -> BTreeMap<String, Vec<(String, Option<String>)>> {
+    let mut out: BTreeMap<String, Vec<(String, Option<String>)>> = BTreeMap::new();
+    for o in m.passport.codes.get(&tkey(name)).into_iter().flatten() {
+        if custom(o) != Some("EnumMeaning") {
+            continue;
+        }
+        let (Some(col), Some(value)) = (prop(o, "column"), prop(o, "value")) else {
+            continue;
+        };
+        let label = prop(o, "label").filter(|l| !l.trim().is_empty());
+        let by_person = o
+            .properties
+            .get("meanings")
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+            .and_then(|b| b.get("source"))
+            .and_then(Value::as_str)
+            == Some("testimony");
+        let meaning = if by_person {
+            label.map(plain)
+        } else if Model::sources_of(o).is_empty() {
+            m.text(t, label)
+        } else {
+            m.text(o, label)
+        };
+        out.entry(col.to_ascii_lowercase())
+            .or_default()
+            .push((value.to_string(), meaning));
+    }
+    out
+}
+
 fn status_words(o: &KirObject) -> String {
     match prop(o, "status").unwrap_or("hypothesis") {
         "edited" => "confirmed (edited)".into(),

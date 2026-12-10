@@ -16,6 +16,7 @@
 //! RFC 0254 §3.6 adds the analyst's sections to each table page (the *source passport*,
 //! [`passport`]).
 
+mod models;
 mod passport;
 mod talend;
 
@@ -28,7 +29,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Bump when the output of [`build`] changes for the same input.
-pub const ESTATE_VERSION: u32 = 3;
+pub const ESTATE_VERSION: u32 = 4;
 
 /// Where a table stands in the RFC 0213 scope review.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1684,6 +1685,10 @@ fn home(m: &Model, counts: &[(&str, String)]) -> EstatePage {
     b.push_str(&passport::source_engines_section(m.input.objects));
     b.push_str("\n## Contents\n\n");
     for (path, title) in [
+        (models::CONCEPTUAL, "Conceptual data model"),
+        (models::LOGICAL, "Logical data model"),
+        (models::PHYSICAL, "Physical data model"),
+        (models::DICTIONARY, "Data dictionary"),
         ("data-model/index.md", "Data model"),
         ("glossary/index.md", "Glossary"),
         ("lifecycles/index.md", "Document lifecycles"),
@@ -1770,6 +1775,7 @@ pub fn build(input: &EstateInput<'_>) -> Vec<EstatePage> {
     let mut pages = Vec::new();
     let summary = area_pages(&m, &mut pages);
     pages.push(data_model_index(&m, &summary));
+    let entities = models::pages(&m, &mut pages);
     let terms = glossary_pages(&m, &mut pages);
     let (lc, docs) = lifecycle_page(&m);
     pages.push(lc);
@@ -1783,6 +1789,7 @@ pub fn build(input: &EstateInput<'_>) -> Vec<EstatePage> {
         ("tables", m.tables.len().to_string()),
         ("tables in scope", in_scope.to_string()),
         ("functional areas", summary.len().to_string()),
+        ("business entities (conceptual model)", entities.to_string()),
         ("foreign keys", m.fks.len().to_string()),
         ("application-model tables", m.model_tables.len().to_string()),
         ("document types with a lifecycle", docs.to_string()),
@@ -1981,6 +1988,160 @@ mod tests {
             "{}",
             page.body
         );
+    }
+
+    /// RFC 0293: a header with its lines, a translation table, a column every table carries and a
+    /// code list, through the three model levels and the dictionary.
+    #[test]
+    fn the_model_pages_collapse_lines_drop_translations_and_state_conventions() {
+        let cols = |names: &[(&str, &str, bool)]| {
+            json!(
+                names
+                    .iter()
+                    .map(|(n, t, nn)| json!({"name": n, "data_type": t, "not_null": nn}))
+                    .collect::<Vec<_>>()
+            )
+        };
+        let table = |name: &str, pk: &str, extra: &[(&str, &str, bool)]| {
+            let mut c = vec![
+                (pk, "NUMBER(10,0)", true),
+                ("CREATED", "TIMESTAMP(6)", true),
+            ];
+            c.extend_from_slice(extra);
+            obj(
+                ObjectKind::Table,
+                name,
+                json!({"source": "code", "dialect": "oracle", "primary_key": [pk], "columns": cols(&c)}),
+            )
+        };
+        let order = table(
+            "C_ORDER",
+            "C_ORDER_ID",
+            &[
+                ("C_BPARTNER_ID", "NUMBER(10,0)", false),
+                ("DOCSTATUS", "CHAR(2)", true),
+                ("GRANDTOTAL", "NUMBER", false),
+            ],
+        );
+        let line = table(
+            "C_ORDERLINE",
+            "C_ORDERLINE_ID",
+            &[
+                ("C_ORDER_ID", "NUMBER(10,0)", true),
+                ("M_PRODUCT_ID", "NUMBER(10,0)", false),
+            ],
+        );
+        let bp = table(
+            "C_BPARTNER",
+            "C_BPARTNER_ID",
+            &[("ISACTIVE", "CHAR(1)", true)],
+        );
+        let product = table("M_PRODUCT", "M_PRODUCT_ID", &[]);
+        let warehouse = table("M_WAREHOUSE", "M_WAREHOUSE_ID", &[]);
+        let trl = table("AD_ELEMENT_TRL", "AD_ELEMENT_TRL_ID", &[]);
+        let model = obj(
+            ObjectKind::Custom("ModelTable".into()),
+            "C_ORDER",
+            json!({"source": "code", "table_name": "C_ORDER", "columns": {"C_BPARTNER_ID": {"business_name": "Business Partner"}}}),
+        );
+        let codes = obj(
+            ObjectKind::Custom("EnumMeaning".into()),
+            "C_ORDER.DOCSTATUS=CO",
+            json!({"source": "code", "table": "C_ORDER", "column": "DOCSTATUS", "value": "CO", "label": "Completed"}),
+        );
+        let fk = |from: &KirObject, to: &KirObject, desc: &str| {
+            let mut r = KirRelationship::new(RelationshipKind::ForeignKey, from.id, to.id);
+            r.id = KirId(uuid_for("fk", desc));
+            r.properties.insert("fk_desc".into(), json!(desc));
+            r
+        };
+        let rels = vec![
+            fk(&line, &order, "C_ORDERLINE.C_ORDER_ID → C_ORDER.C_ORDER_ID"),
+            fk(
+                &order,
+                &bp,
+                "C_ORDER.C_BPARTNER_ID → C_BPARTNER.C_BPARTNER_ID",
+            ),
+            fk(
+                &line,
+                &product,
+                "C_ORDERLINE.M_PRODUCT_ID → M_PRODUCT.M_PRODUCT_ID",
+            ),
+        ];
+        let objects = vec![order, line, bp, product, warehouse, trl, model, codes];
+        let scope = BTreeMap::from([(
+            "ad_element_trl".to_string(),
+            ScopeEntry {
+                in_scope: true,
+                class: "translation".into(),
+                decided: true,
+            },
+        )]);
+        let licences = BTreeMap::from([("code".to_string(), "GPL-2.0".to_string())]);
+        let pages = build(&EstateInput {
+            objects: &objects,
+            relationships: &rels,
+            scope: &scope,
+            subjects: &[],
+            licences: &licences,
+            provenance: &Provenance::default(),
+            current_conflicts: None,
+            max_er_tables: 30,
+            integrity: None,
+            passport: &PassportInput::default(),
+        });
+
+        let concept = body(&pages, "conceptual-model.md");
+        assert!(concept.contains("| entities | 4 |"), "{concept}");
+        assert!(concept.contains("`C_ORDERLINE` → `C_ORDER`"), "{concept}");
+        assert!(
+            concept.contains("Left out by class: translation 1."),
+            "{concept}"
+        );
+        assert!(
+            concept.contains("C_BPARTNER ||--o{ C_ORDER : \"Business Partner\""),
+            "{concept}"
+        );
+        assert!(
+            concept.contains("M_PRODUCT ||--o{ C_ORDER : \"M_PRODUCT_ID\""),
+            "a line's key belongs to its header's entity: {concept}"
+        );
+        assert!(!concept.contains("AD_ELEMENT_TRL {"), "{concept}");
+
+        let logical = body(&pages, "logical-model.md");
+        assert!(
+            logical.contains("`CREATED`"),
+            "the column every table has is a convention: {logical}"
+        );
+        let c = body(&pages, "logical-model/c.md");
+        assert!(
+            c.contains("identifier C_BPARTNER_ID FK \"Business Partner\""),
+            "{c}"
+        );
+        assert!(c.contains("code DOCSTATUS"), "{c}");
+        assert!(c.contains("amount GRANDTOTAL"), "{c}");
+        assert!(c.contains("flag ISACTIVE"), "{c}");
+        assert!(!c.contains(" CREATED"), "conventions are not repeated: {c}");
+        assert!(
+            c.contains("C_BPARTNER |o--o{ C_ORDER"),
+            "a nullable key: {c}"
+        );
+        assert!(
+            c.contains("C_ORDER ||--o{ C_ORDERLINE"),
+            "a mandatory key: {c}"
+        );
+        assert!(
+            c.contains("#codes)"),
+            "coded columns link to the codes: {c}"
+        );
+
+        let dict = body(&pages, "data-dictionary/c.md");
+        assert!(dict.contains("`CO` = Completed"), "{dict}");
+        assert!(dict.contains("→ [C_BPARTNER]"), "{dict}");
+        assert!(dict.contains("| Business Partner |"), "{dict}");
+        let phy = body(&pages, "physical-model.md");
+        assert!(phy.contains("| `number` | "), "{phy}");
+        assert!(body(&pages, "index.md").contains("conceptual-model.md"));
     }
 
     #[test]

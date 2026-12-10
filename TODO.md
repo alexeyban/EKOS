@@ -7594,8 +7594,9 @@ with a coverage page. Default level `auto`.
   lakehouse-docs into staging and calls the composer with `--include lakehouse-docs=<dir>`; Pagila renders as
   one tree; the three publishers publish it unchanged (952 pages, iDempiere + the Pagila fixture as pipeline; a real
   Pagila project end to end is still to do)
-- [ ] RFC 0293 — modeling levels (conceptual / logical / physical, source and target), data dictionaries,
-  dimensional model, history strategy, naming conventions
+- [x] RFC 0293 (2026-12-10, devlog_392; lakehouse devlog_49) — modeling levels (conceptual / logical / physical, source and target), data dictionaries,
+  dimensional model, history strategy, naming conventions. iDempiere + Pagila fixture: all 11 generated, Must 2 → 8 of
+  20, 61 diagrams render with mmdc; a real Pagila pipeline end to end still to do
 - [ ] RFC 0294 — STM, transformation specs (`TR-nnn`), lineage levels, pipeline catalog, business rules,
   requirements (`REQ` from the user, `CON` by default), stable ids
 - [ ] RFC 0296 — four-level classification, RACI ownership, DQ rules in standard form, ADR files, risk and

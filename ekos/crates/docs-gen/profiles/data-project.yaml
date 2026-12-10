@@ -103,14 +103,15 @@ artifacts:
     owner_role: Data Architect
     path: source/conceptual-model.md
     purpose: Business entities of the source and how they relate, without attributes or keys.
-    fill: { pending: RFC 0293 }
+    fill: { generator: estate }
   - id: DM-SRC-LOG
     title: Source logical data model
     priority: must
     owner_role: Data Architect
     path: source/logical-model.md
     purpose: Entities, attributes, relationships and cardinality of the source, independent of the engine.
-    fill: { pending: RFC 0293 }
+    covers: ["source/logical-model/**"]
+    fill: { generator: estate }
   - id: DM-SRC-PHY
     title: Source physical data model
     priority: must
@@ -119,14 +120,15 @@ artifacts:
     purpose: Tables, engine types, keys and constraints of the source as the database states them.
     review_subject: scope
     covers: ["source/data-model/**", "source/er-diagram.md", "source/tables/**"]
-    fill: { pending: RFC 0293 }
+    fill: { generator: estate }
   - id: DM-SRC-DICT
     title: Source data dictionary
     priority: must
     owner_role: Data Steward
     path: source/data-dictionary.md
     purpose: Every source column with its business name, meaning and allowed values.
-    fill: { pending: RFC 0293 }
+    covers: ["source/data-dictionary/**"]
+    fill: { generator: estate }
   - id: SRC-LOGIC
     title: Source logic
     priority: should
@@ -177,7 +179,7 @@ artifacts:
     path: target/conceptual-model.md
     purpose: Business entities the lakehouse delivers and how they relate.
     requires: [lakehouse-docs]
-    fill: { pending: RFC 0293 }
+    fill: { generator: lakehouse-docs }
   - id: DM-TGT-LOG
     title: Target logical data model
     priority: must
@@ -185,7 +187,7 @@ artifacts:
     path: target/logical-model.md
     purpose: Silver and gold entities, attributes and relationships, independent of the engine.
     requires: [lakehouse-docs]
-    fill: { pending: RFC 0293 }
+    fill: { generator: lakehouse-docs }
   - id: DM-TGT-DIM
     title: Dimensional model
     priority: should
@@ -193,7 +195,7 @@ artifacts:
     path: target/gold/dimensional-model.md
     purpose: Gold models classified as facts and dimensions, with the rule that classified them.
     requires: [lakehouse-docs]
-    fill: { pending: RFC 0293 }
+    fill: { generator: lakehouse-docs }
   - id: DM-TGT-SCD
     title: History strategy
     priority: should
@@ -201,7 +203,7 @@ artifacts:
     path: target/history-strategy.md
     purpose: Per model, how history is kept (none, snapshot / SCD2, append-only), with key and validity columns.
     requires: [lakehouse-docs]
-    fill: { pending: RFC 0293 }
+    fill: { generator: lakehouse-docs }
   - id: PR-TR
     title: Transformation specifications
     priority: must
@@ -219,7 +221,7 @@ artifacts:
     purpose: Bronze, silver and gold tables as built, with types, keys, partitions and tests.
     requires: [lakehouse-docs]
     covers: ["target/**"]
-    fill: { pending: RFC 0293 }
+    fill: { generator: lakehouse-docs }
 
   # ── lineage ────────────────────────────────────────────────────────────────────────────────
   - id: PR-STM
@@ -335,7 +337,8 @@ artifacts:
     owner_role: Data Architect
     path: architecture/naming-conventions.md
     purpose: The conventions the generators apply and the objects that break them.
-    fill: { pending: RFC 0293 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: ADR
     title: Architecture decision records
     priority: must
@@ -384,7 +387,7 @@ artifacts:
     path: governance/data-dictionary.md
     purpose: Every target column with its meaning, allowed values, source mapping and classification.
     requires: [lakehouse-docs]
-    fill: { generator: lakehouse-docs, missing: "business meaning, allowed values, transformation and classification per column (RFC 0293)" }
+    fill: { generator: lakehouse-docs }
   - id: GOV-PII
     title: PII and masking
     priority: should

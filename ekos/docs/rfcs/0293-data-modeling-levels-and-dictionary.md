@@ -1,6 +1,7 @@
 # RFC 0293: Data modeling levels and data dictionary
 
 **Status:** Accepted (2026-12-10, owner: "start work"; proposed 2026-12-08 as 0282, renumbered — 0281–0286 were taken by the ETL-verify series)
+**Status of the work:** built 2026-12-10 (EKOS devlog_392, ekos-lakehouse devlog_49): all eleven artifacts generated on iDempiere + the Pagila fixture.
 **Umbrella:** RFC 0292. **Builds on:** RFC 0214 / 0254 (estate, passport), RFC 0213 (scope review), RFC 0208 (silver
 ER, data dictionary).
 **Code:** EKOS `docs-gen::estate` (source side). ekos-lakehouse `tools/lakehouse-docs` (target side).
@@ -100,3 +101,27 @@ columns, schema per layer), plus the objects that break them.
 On iDempiere (PostgreSQL), all four source Must artifacts are *generated*. On Pagila, all target Must artifacts
 are *generated*. A golden test shows the conceptual collapse on the estate fixture. The no-values test covers
 both dictionaries.
+
+## Implementation notes (2026-12-10)
+
+Decisions taken while building it, against the text above:
+
+- **No window names.** The ledger's application model (`ModelTable`) has column business names but no table or
+  window name, so a conceptual entity is named after its table.
+- **Audit columns are measured, not listed.** A column is stated once as a convention when at least half of the
+  in-scope tables (and at least five) carry it: `CREATED`, `UPDATEDBY`, `AD_CLIENT_ID`, … on iDempiere, `_ekos_*`
+  on the target. No engine- or product-specific list.
+- **Cardinality** is drawn parent → child: the parent side `||` when the key column is mandatory, `|o` when it may
+  be empty; the child side `o|` when the key is the child's whole primary key (1:1), else `o{`.
+- **Large areas.** A conceptual model above 40 entities is an area-to-area overview plus one diagram per area
+  (the 40 best-connected entities each). A logical area diagram is capped at `[docs-estate] max-er-tables`. A
+  dictionary area is split into pages of about 1,000 columns at table boundaries (iDempiere's largest page was
+  850 KB, now 185 KB).
+- **Physical model.** EKOS's catalog readers record no indexes, partitions or tablespaces; the page says so
+  rather than leaving columns empty. The target side says the same of partitioning and sort order.
+- **Gold typing.** A column of a composite grain (`month`) keeps its own type; a gold column with no declared type
+  takes its single source column's type, and its sources' names count for amount/quantity (`revenue` =
+  `sum(payment.amount)` → amount).
+- **Dimensional override** is the mart definition's front matter `kind: fact | dimension`.
+- **Version skew.** When a generator writes an artifact's detail pages but not the artifact's own page (an older
+  lakehouse-docs), the composer keeps the detail as a stand-in (*partial*) instead of dropping it.

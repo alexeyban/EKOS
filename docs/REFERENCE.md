@@ -1176,6 +1176,29 @@ be built come in RFCs 0293–0297 (modeling levels and dictionaries, STM and tra
 governance and ADRs, a machine-readable twin and `ekos docs check`). On iDempiere: 1,128 pages in 80 s, or 1,169 with
 a lakehouse-docs tree, no broken link among 18,640.
 
+**Data models and dictionaries (RFC 0293).** The source has a conceptual model (`source/conceptual-model.md`), a
+logical one, a physical one and a data dictionary, and so does the target when lakehouse-docs is included. The
+`--layout estate` set has the source pages too.
+- **Conceptual model:** the business entities. Tables the scope review classes as translation, log, config or
+  transient are left out, a `…LINE` table folds into its header, and foreign keys become one relationship per
+  entity pair, named after the key column's business name.
+- **Logical model:** one diagram per functional area. Each attribute has a logical type (identifier, flag, code,
+  timestamp, date, amount, quantity, number, text), and cardinality comes from the key column's nullability and
+  uniqueness. Columns most tables carry are listed once as a convention.
+- **Physical model:** engine types and declared constraints per area. Indexes and partitions are said to be not
+  recorded.
+- **Data dictionary:** one row per column, a page per area (about 1,000 columns each). Allowed values come only
+  from code lists, yes/no columns, check constraints and references, never from data.
+
+On the target side, lakehouse-docs adds:
+- the dimensional model (fact, dimension or other by rule; a mart's `kind:` overrides it);
+- the history strategy (bronze loads, snapshots as SCD2);
+- naming conventions, with the objects that break them;
+- a dictionary with logical types, allowed values and each column's transformation.
+
+On iDempiere with the Pagila fixture as pipeline, all eleven are generated, Must coverage goes from 2 to 8 of 20, and
+all 61 diagrams render.
+
 ### Oracle as a lakehouse source (RFC 0216)
 
 [EKOS Lakehouse](https://github.com/alexeyban/ekos-lakehouse) reads Oracle as well as PostgreSQL. In

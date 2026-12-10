@@ -399,6 +399,14 @@ fn decide<'a>(
                 Some(m) => d(State::Partial, Some(a.path.clone()), Some(m.clone())),
                 None => d(State::Generated, Some(a.path.clone()), None),
             }
+        } else if let Some(p) = first_cover.clone() {
+            // An older generator (or one with less to say) wrote the detail but not the page:
+            // the detail stays, standing in.
+            d(
+                State::Partial,
+                Some(p),
+                Some(format!("{g} wrote no {}", a.path)),
+            )
         } else {
             d(
                 State::Missing,
@@ -1032,6 +1040,10 @@ mod tests {
         }
     }
 
+    /// RFC 0293: the estate's model and dictionary pages.
+    const MODEL_PAGES: &str = "conceptual-model.md logical-model.md logical-model/c.md \
+        physical-model.md data-dictionary.md data-dictionary/c.md";
+
     fn estate() -> Vec<SourcePage> {
         vec![
             page(
@@ -1069,6 +1081,13 @@ mod tests {
                 "none. Gone: [old](../gone.md)",
             ),
         ]
+        .into_iter()
+        .chain(
+            MODEL_PAGES
+                .split_whitespace()
+                .map(|p| page("estate", p, p, "model")),
+        )
+        .collect()
     }
 
     fn lakehouse() -> Vec<SourcePage> {
@@ -1182,20 +1201,23 @@ mod tests {
         assert_eq!(state(&c, "BUS-OVW"), State::Manual);
         assert!(get(&c, "business/index.md").contains("<!-- ekos:manual id=\"bus-ovw.body\" -->"));
         // A signed-off subject approves; a covered page makes a pending artifact partial.
-        assert_eq!(state(&c, "DM-SRC-PHY"), State::Partial);
-        let phy = c
+        assert_eq!(state(&c, "DM-SRC-PHY"), State::Approved);
+        let src = c
             .coverage
             .artifacts
             .iter()
-            .find(|r| r.id == "DM-SRC-PHY")
+            .find(|r| r.id == "DA-SRC")
             .unwrap();
+        assert_eq!(src.state, State::Partial);
         assert_eq!(
-            phy.page.as_deref(),
-            Some("source/data-model/index.md"),
-            "the stand-in is the covered index, not the first table page"
+            src.page.as_deref(),
+            Some("source/overview.md"),
+            "the stand-in is the first cover's page"
         );
         assert_eq!(state(&c, "SRC-LOGIC"), State::Generated);
-        assert_eq!(state(&c, "DM-SRC-LOG"), State::Missing);
+        assert_eq!(state(&c, "DM-SRC-LOG"), State::Generated);
+        assert_eq!(state(&c, "DM-SRC-DICT"), State::Generated);
+        assert_eq!(state(&c, "DM-SRC-CON"), State::Generated);
         assert!(c.coverage.unclaimed.is_empty());
         assert!(
             get(&c, "source/findings/index.md").contains("Gone: old\n"),
@@ -1220,7 +1242,7 @@ mod tests {
             "external links stay"
         );
         assert!(order.contains("doc_id: DM-SRC-PHY\n"));
-        assert!(order.contains("status: partial\n"));
+        assert!(order.contains("status: approved\n"));
         assert!(order.contains("last_updated: 2026-12-08T09:00:00Z\n"));
         assert!(order.contains("ledger_commit: 0123456789ab\n"));
         assert!(order.contains("ekos_docs_profile: data-project@1\n"));
@@ -1255,7 +1277,19 @@ mod tests {
             State::Partial,
             "column lineage stands in"
         );
-        assert_eq!(state(&c, "DM-TGT-DICT"), State::Partial);
+        assert_eq!(state(&c, "DM-TGT-DICT"), State::Generated);
+        let phy = c
+            .coverage
+            .artifacts
+            .iter()
+            .find(|r| r.id == "DM-TGT-PHY")
+            .unwrap();
+        assert_eq!(
+            phy.state,
+            State::Partial,
+            "detail without its page stays, standing in"
+        );
+        assert_eq!(phy.page.as_deref(), Some("target/index.md"));
         assert_eq!(state(&c, "DM-TGT-LOG"), State::Missing);
         assert_eq!(
             c.coverage.unclaimed,
@@ -1389,14 +1423,18 @@ mod tests {
         quality/health.md quality/index.md quality/reconciliation.md source/er-diagram.md \
         source/index.md source/tables/public.address.md target/bronze.md target/gold/index.md \
         target/gold/marts/rentals_by_customer_month.md target/index.md target/silver/er-diagram.md \
-        target/silver/index.md target/silver/tables/public__address.md target/other-models.md";
+        target/silver/index.md target/silver/tables/public__address.md target/other-models.md \
+        target/conceptual-model.md target/logical-model.md target/physical-model.md \
+        target/gold/dimensional-model.md target/history-strategy.md \
+        architecture/naming-conventions.md";
 
     /// Every kind of page the estate (RFC 0214/0254/0265) and the curated summary write.
     const ESTATE_PAGES: &str = "index.md data-model/index.md data-model/c/index.md \
         data-model/c/c_order.md glossary/index.md glossary/b.md glossary/other.md \
         lifecycles/index.md logic/index.md logic/documentno.md history/index.md history/x.md \
         findings/index.md talend/index.md talend/p/index.md talend/p/jobs/ja.md \
-        talend/p/assessment.md";
+        talend/p/assessment.md conceptual-model.md logical-model.md logical-model/c.md \
+        physical-model.md data-dictionary.md data-dictionary/c.md";
     const CURATED_PAGES: &str = "README.md Architecture.md API.md SequenceDiagrams.md";
 
     #[test]
