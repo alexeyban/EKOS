@@ -1607,7 +1607,9 @@ version = "1.8.3"
 dependencies = [
  "ekos-kir",
  "glob",
+ "serde",
  "serde_json",
+ "serde_yaml",
  "uuid",
 ]
 

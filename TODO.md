@@ -7577,3 +7577,29 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
 - [ ] Follow-up (RFC 0289): a type 2 field that changes between repeats of a key in one load (Kettle writes a
   version per change, CCAFS `dim_tags`); Talend's SCD components; Kettle's case-insensitive sort; CCAFS
   `stg_trainees_2018_fact` (not a dimension) unexplained
+
+## RFC 0292–0297 — Data-project documentation profile (2026-12-10)
+
+Proposed 2026-12-08 as 0281–0286 (renumbered: those numbers were the ETL-verify series). One documentation tree
+for a data project, mapped onto the standard deliverables (DAMA-DMBOK, C4, ISO/IEC 11179, OpenLineage, ADRs),
+with a coverage page. Default level `auto`.
+
+- [x] P1 — RFC 0292 (EKOS, 2026-12-10, devlog_391): `profiles/data-project.yaml` + parser/validation; `estate::Layout` path map;
+  `ekos docs generate --layout data-project [--profile] [--include <generator>=<dir>]`; extended front matter
+  (`doc_id`, `purpose`, `owner`, `status`, `version`, `last_updated`, `ledger_commit`); merged home and glossary;
+  `architecture/other/`; `coverage.md` (+ the coverage in `<state>/docs/data-project.json` until RFC 0297's twin
+  choice); byte-identical rerun; slot-coverage + e2e tests. iDempiere 1,128 pages in 80 s, 0 broken links. Also
+  fixed: `render_sequence_diagrams` 363 s → 0.2 s on iDempiere, curated pages differing between runs
+- [ ] P1 — RFC 0292 (ekos-lakehouse): lakehouse-docs `Generated: <today>` → `last_updated`; step 2 runs
+  lakehouse-docs into staging and calls the composer with `--include lakehouse-docs=<dir>`; Pagila renders as
+  one tree; the three publishers publish it unchanged
+- [ ] RFC 0293 — modeling levels (conceptual / logical / physical, source and target), data dictionaries,
+  dimensional model, history strategy, naming conventions
+- [ ] RFC 0294 — STM, transformation specs (`TR-nnn`), lineage levels, pipeline catalog, business rules,
+  requirements (`REQ` from the user, `CON` by default), stable ids
+- [ ] RFC 0296 — four-level classification, RACI ownership, DQ rules in standard form, ADR files, risk and
+  debt registers, metadata page
+- [ ] RFC 0295 — source systems inventory, logical data flow, integration patterns, lifecycle, consumers, C4
+  L1–L3, security, NFR/capacity, runbooks, monitoring, backup/recovery, CI/CD
+- [ ] RFC 0297 — `_model/` twin (`[docs.twin] publish` must be chosen), OpenLineage design-time export,
+  `ekos docs check`

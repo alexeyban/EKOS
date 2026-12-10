@@ -10,7 +10,9 @@ rust-version.workspace = true
 
 [dependencies]
 ekos-kir.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+serde_yaml.workspace = true
 glob.workspace = true
 
 [dev-dependencies]

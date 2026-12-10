@@ -64,6 +64,9 @@ pub struct EkosConfig {
     /// RFC 0214: `[docs-estate]` — source-estate documentation (`ekos docs generate --layout estate`).
     #[serde(default)]
     pub docs_estate: DocsEstateConfig,
+    /// RFC 0292: `[docs]` — the documentation profile's settings.
+    #[serde(default)]
+    pub docs: DocsConfig,
     /// RFC 0253: `[ocr]` — local text recognition of images (standalone files and images embedded
     /// in documents).
     #[serde(default)]
@@ -1126,6 +1129,16 @@ pub struct DocsEstateConfig {
     pub max_er_tables: Option<usize>,
 }
 
+/// RFC 0292: `[docs]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct DocsConfig {
+    /// Owner shown on each page of `--layout data-project`: an artifact id (`DM-SRC-LOG`) or an
+    /// owner role (`Data Architect`) → a person or team. Unnamed artifacts show their role.
+    #[serde(default)]
+    pub owners: std::collections::BTreeMap<String, String>,
+}
+
 /// RFC 0253: `[ocr]` — local OCR (Tesseract). Never a remote model: images stay on the machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
@@ -1645,6 +1658,7 @@ impl Default for EkosConfig {
             tickets: TicketsConfig::default(),
             review: ReviewConfig::default(),
             docs_estate: DocsEstateConfig::default(),
+            docs: DocsConfig::default(),
             ocr: OcrConfig::default(),
             inbox: InboxConfig::default(),
             questions: QuestionsConfig::default(),

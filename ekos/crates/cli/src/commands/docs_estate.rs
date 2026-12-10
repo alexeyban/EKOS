@@ -147,28 +147,39 @@ pub const RECORD: &str = "docs/estate.json";
 
 /// Write `pages` under `out` (RFC 0208's file rules).
 pub fn write_pages(out: &Path, pages: &[estate::EstatePage]) -> Result<Written> {
+    let files: Vec<(String, String)> = pages
+        .iter()
+        .map(|p| (p.path.clone(), p.body.clone()))
+        .collect();
+    write_files(out, &files, MARKER)
+}
+
+/// Write `(path, text)` files under `out`: manual sections are carried over, an unchanged file is
+/// not rewritten, and a Markdown page no longer produced is deleted only when its front matter
+/// carries `marker` (a hand-written page, or another generator's, is never touched).
+pub fn write_files(out: &Path, files: &[(String, String)], marker: &str) -> Result<Written> {
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     let mut w = Written::default();
     let mut produced = BTreeSet::new();
-    for p in pages {
-        let target = out.join(&p.path);
+    for (path, body) in files {
+        let target = out.join(path);
         if let Some(dir) = target.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let old = std::fs::read_to_string(&target).ok();
         let text = match &old {
-            Some(o) => keep_manual(&p.body, o),
-            None => p.body.clone(),
+            Some(o) => keep_manual(body, o),
+            None => body.clone(),
         };
-        if !produced.insert(p.path.clone()) {
-            anyhow::bail!("two estate pages share the path {}", p.path);
+        if !produced.insert(path.clone()) {
+            anyhow::bail!("two pages share the path {path}");
         }
         if old.as_deref() == Some(text.as_str()) {
-            w.unchanged.push(p.path.clone());
+            w.unchanged.push(path.clone());
             continue;
         }
         std::fs::write(&target, text)?;
-        w.written.push(p.path.clone());
+        w.written.push(path.clone());
     }
     let mut stack = vec![out.to_path_buf()];
     let mut dirs = Vec::new();
@@ -193,7 +204,7 @@ pub fn write_pages(out: &Path, pages: &[estate::EstatePage]) -> Result<Written> 
                 .chars()
                 .take(400)
                 .collect();
-            if head.starts_with("---") && head.contains(MARKER) {
+            if head.starts_with("---") && head.contains(marker) {
                 std::fs::remove_file(&path)?;
                 w.removed.push(rel);
             }
@@ -214,7 +225,6 @@ pub fn write_pages(out: &Path, pages: &[estate::EstatePage]) -> Result<Written> 
     Ok(w)
 }
 
-/// `ekos docs generate --layout estate --output <dir>`
 /// RFC 0233: the integrity index as the estate's Findings page shows it — the headline numbers
 /// and the error and warning findings (not reachability notes or coverage gaps).
 fn integrity_summary(index: &super::check::Index) -> estate::IntegritySummary {
@@ -309,7 +319,20 @@ fn passport_input(
     }
 }
 
-pub fn generate(config: &EkosConfig, cwd: &Path, output: &Path) -> Result<()> {
+/// What one estate build read and produced: the pages, and what a composer (RFC 0292) needs
+/// beside them.
+pub struct EstateRun {
+    pub pages: Vec<estate::EstatePage>,
+    pub provenance: Provenance,
+    pub licences: BTreeMap<String, String>,
+    /// Review subject → its sign-off state (RFC 0213).
+    pub signoffs: BTreeMap<String, ekos_semantic::review::SignState>,
+    /// The ledger holds application code (modules, symbols), so a curated architecture applies.
+    pub holds_code: bool,
+}
+
+/// Read the ledger and review state and build the estate pages (nothing is written).
+pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
     let ledger = open_store_read_only(config, cwd).map_err(|e| {
         anyhow::anyhow!("{e}\nRun the pipeline (`ekos build` … `ekos commit`) first.")
     })?;
@@ -378,6 +401,31 @@ pub fn generate(config: &EkosConfig, cwd: &Path, output: &Path) -> Result<()> {
         integrity: integrity.as_ref(),
         passport: &passport,
     });
+    let holds_code = objects.iter().any(|o| {
+        matches!(&o.kind, ekos_kir::ObjectKind::Custom(k)
+            if k.ends_with("Module") || k.ends_with("Symbol") || k == "Crate")
+    });
+    Ok(EstateRun {
+        pages,
+        provenance,
+        licences,
+        signoffs: review
+            .statuses
+            .iter()
+            .map(|s| (s.subject.clone(), s.signoff.clone()))
+            .collect(),
+        holds_code,
+    })
+}
+
+/// `ekos docs generate --layout estate --output <dir>`
+pub fn generate(config: &EkosConfig, cwd: &Path, output: &Path) -> Result<()> {
+    let EstateRun {
+        pages,
+        provenance,
+        licences,
+        ..
+    } = build(config, cwd)?;
     let w = write_pages(output, &pages)?;
     let record = serde_json::json!({
         "output": crate::home::canonical_dir(output)

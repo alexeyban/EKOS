@@ -1184,9 +1184,19 @@ enum DocsCommands {
         /// (README.md/Architecture.md/API.md/SequenceDiagrams.md — RFC 0037, Markdown only), or
         /// "solution-architect" (DependencyRiskReport.md/OnboardingGuide.md/FindingsMemo.md —
         /// RFC 0090, Markdown only), or "estate" (a database estate: areas, tables, glossary,
-        /// lifecycles, logic, history, findings — RFC 0214, publishable to a wiki)
+        /// lifecycles, logic, history, findings — RFC 0214, publishable to a wiki), or
+        /// "data-project" (one tree for a data project, mapped onto the standard deliverables,
+        /// with a coverage page — RFC 0292)
         #[arg(long, default_value = "objects")]
         layout: String,
+        /// --layout data-project: which artifacts are rendered — auto (every Must artifact plus
+        /// every other one EKOS fills from evidence), must, should or enterprise
+        #[arg(long, default_value = "auto")]
+        profile: String,
+        /// --layout data-project: another generator's tree to compose in, as <generator>=<dir>
+        /// (lakehouse-docs). Repeatable
+        #[arg(long = "include", value_name = "GENERATOR=DIR")]
+        include: Vec<String>,
         /// Opt-in: add an LLM-written "Overview" to each page, grounded and citation-validated
         /// via the same pipeline `ekos ask` uses. Shows a token-cost estimate and asks for
         /// confirmation first, unless --yes is also given.
@@ -4530,6 +4540,8 @@ async fn dispatch_docs(
             output,
             format,
             layout,
+            profile,
+            include,
             prose,
             yes,
         } => {
@@ -4537,6 +4549,25 @@ async fn dispatch_docs(
                 crate::commands::docs::resolve_output_dir(&config.output_base(cwd), output);
             let format = crate::commands::docs::Format::parse(&format)?;
             let layout = crate::commands::docs::Layout::parse(&layout)?;
+            if layout == crate::commands::docs::Layout::DataProject {
+                if format != crate::commands::docs::Format::Markdown || prose {
+                    anyhow::bail!(
+                        "--layout data-project writes Markdown only, without --prose (RFC 0292)"
+                    );
+                }
+                let level =
+                    ekos_docs_gen::profile::Level::parse(&profile).map_err(anyhow::Error::msg)?;
+                let includes = include
+                    .iter()
+                    .map(|s| crate::commands::docs_project::parse_include(s))
+                    .collect::<Result<Vec<_>>>()?;
+                return crate::commands::docs_project::generate(
+                    config, cwd, &output, level, &includes,
+                );
+            }
+            if profile != "auto" || !include.is_empty() {
+                anyhow::bail!("--profile and --include apply to --layout data-project only");
+            }
             crate::commands::docs::generate(config, cwd, &output, format, layout, prose, yes).await
         }
     }

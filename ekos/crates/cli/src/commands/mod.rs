@@ -21,6 +21,7 @@ pub mod diagnostics_log;
 pub mod diff;
 pub mod docs;
 pub mod docs_estate;
+pub mod docs_project;
 pub mod doctor;
 pub mod ekl;
 pub mod eval;

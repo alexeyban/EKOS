@@ -16,8 +16,10 @@
 use ekos_kir::{KirEvidence, KirId, KirObject, KirRelationship, ObjectKind, RelationshipKind};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub mod compose;
 pub mod estate;
 mod layer_classification;
+pub mod profile;
 pub use layer_classification::{Layer, LayerOverride, classify_path};
 
 /// One generated documentation page.
@@ -3483,36 +3485,37 @@ pub fn render_sequence_diagrams(
 
     let id_to_node: HashMap<KirId, &KirObject> = nodes.iter().map(|o| (o.id, *o)).collect();
 
-    let mut origins: Vec<&str> = nodes
-        .iter()
-        .map(|o| transform_node_origin(&o.name))
-        .collect();
-    origins.sort();
-    origins.dedup();
+    // Nodes and `FeedsInto` edges grouped by origin in one pass each (both keep their input
+    // order): scanning every relationship once per origin took 6 minutes on iDempiere.
+    let mut by_origin: BTreeMap<&str, Vec<&KirObject>> = BTreeMap::new();
+    for o in &nodes {
+        by_origin
+            .entry(transform_node_origin(&o.name))
+            .or_default()
+            .push(*o);
+    }
+    let mut edges_by_origin: HashMap<&str, Vec<&KirRelationship>> = HashMap::new();
+    for r in relationships.iter().filter(|r| is_feeds_into(&r.kind)) {
+        if let (Some(a), Some(b)) = (id_to_node.get(&r.from), id_to_node.get(&r.to)) {
+            let origin = transform_node_origin(&a.name);
+            if origin == transform_node_origin(&b.name) {
+                edges_by_origin.entry(origin).or_default().push(r);
+            }
+        }
+    }
 
-    for origin in origins {
+    for (origin, origin_nodes) in &by_origin {
+        let origin = *origin;
         out.push_str(&format!("## {origin}\n\n"));
-        let origin_ids: HashSet<KirId> = nodes
-            .iter()
-            .filter(|o| transform_node_origin(&o.name) == origin)
-            .map(|o| o.id)
-            .collect();
+        let origin_ids: HashSet<KirId> = origin_nodes.iter().map(|o| o.id).collect();
 
         out.push_str("```mermaid\nsequenceDiagram\n");
-        for node in nodes
-            .iter()
-            .filter(|o| transform_node_origin(&o.name) == origin)
-        {
+        for node in origin_nodes {
             out.push_str(&sequence_participant_line(node));
         }
 
-        let edges: Vec<&KirRelationship> = relationships
-            .iter()
-            .filter(|r| {
-                is_feeds_into(&r.kind) && origin_ids.contains(&r.from) && origin_ids.contains(&r.to)
-            })
-            .collect();
-        for edge in &edges {
+        let edges: &[&KirRelationship] = edges_by_origin.get(origin).map_or(&[], Vec::as_slice);
+        for edge in edges {
             let (Some(_), Some(to_node)) = (id_to_node.get(&edge.from), id_to_node.get(&edge.to))
             else {
                 continue;

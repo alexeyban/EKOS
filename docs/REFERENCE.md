@@ -1149,6 +1149,33 @@ Sections appear only when there is something to say:
    out), and notes from people (RFC 0247).
 7. **Open questions** — the table's questions with their computed status and who they are with now.
 
+### Data-project documentation (RFC 0292)
+
+`ekos docs generate --layout data-project --output docs` composes one documentation tree for a data project and maps
+it onto the deliverables a data or solution architect expects (DAMA-DMBOK, C4, ISO/IEC 11179, OpenLineage, ADRs).
+The tree keeps the lakehouse-docs sections (`business/`, `architecture/`, `source/`, `target/`, `lineage/`,
+`quality/`, `governance/`, `operations/`): the source estate goes under `source/` (its home becomes
+`source/overview.md`), the curated architecture's summary pages go under `architecture/application/` when the ledger
+holds application code, and another generator's tree comes in with `--include lakehouse-docs=<dir>`. The two homes
+and the two glossaries are merged into `index.md` and `business/glossary.md`. Every relative link is rewritten to its
+target's new place, and a page that no artifact claims is kept under `architecture/other/` and counted.
+
+The profile (`crates/docs-gen/profiles/data-project.yaml`) lists every standard artifact with an id, a priority
+(must, should, enterprise), an owner role and how it is filled. Each page gets front matter: `doc_id`, `purpose`,
+`owner` (from `[docs] owners`, by artifact id or role), `status` (generated, partial, manual, approved — approved
+needs a valid RFC 0213 sign-off of the artifact's review subject), `version`, `last_updated` (the ledger's commit
+time, so a rerun on the same ledger writes nothing) and `ledger_commit`. `coverage.md` lists every artifact with its
+state and what is missing, under a headline such as *Must: 2 of 20 generated, 10 partial, 8 missing*. The same data
+is recorded in `.ekos/docs/data-project.json` for the console.
+
+`--profile auto` (the default) renders every Must artifact plus every other one EKOS fills from evidence. A purely
+manual artifact above Must is listed as *available with `--profile should`* (or `enterprise`). `must`, `should`
+and `enterprise` select a fixed level. A requested manual artifact is rendered as a page with a notes section for its
+owner. Manual sections survive regeneration, and a page someone adds by hand is never touched. The artifacts still to
+be built come in RFCs 0293–0297 (modeling levels and dictionaries, STM and transformation specs, C4 and operations,
+governance and ADRs, a machine-readable twin and `ekos docs check`). On iDempiere: 1,128 pages in 80 s, or 1,169 with
+a lakehouse-docs tree, no broken link among 18,640.
+
 ### Oracle as a lakehouse source (RFC 0216)
 
 [EKOS Lakehouse](https://github.com/alexeyban/ekos-lakehouse) reads Oracle as well as PostgreSQL. In

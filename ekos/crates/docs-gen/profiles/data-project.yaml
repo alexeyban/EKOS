@@ -1,0 +1,531 @@
+# RFC 0292: the data-project documentation profile.
+#
+# The only place that maps the standard deliverables (DAMA-DMBOK, C4, ISO/IEC 11179, OpenLineage,
+# ADRs) onto the documentation tree. A page is claimed by the first artifact whose `path` equals it
+# or whose `covers` glob matches it, in the order written here (broad globs last); a page nothing
+# claims goes to `architecture/other/` and is counted on the coverage page.
+#
+# fill:
+#   generator: <name>          the page at `path` comes from that generator
+#   missing: <text>            ... and it is partial: what it still lacks
+#   pending: <RFC>             no builder yet; a page `covers` matches makes it partial meanwhile
+#   manual: true               a person writes it; a requested one is rendered as a stub
+#   composer: home|glossary|coverage   the composer builds it
+#   fallback: manual           when the generator is absent, render a stub instead
+# requires: generators that must be present, else the artifact is "not applicable".
+# frame: true                  a page of the tree itself (home, coverage), not a standard artifact.
+
+name: data-project
+version: 1
+
+placement:
+  - { generator: estate, from: "index.md", to: "source/overview.md" }
+  - { generator: estate, from: "glossary/index.md", merge: glossary }
+  - { generator: estate, from: "**", to: "source/{path}" }
+  - { generator: curated, from: "**", to: "architecture/application/{path}" }
+  - { generator: lakehouse-docs, from: "index.md", merge: home }
+  - { generator: lakehouse-docs, from: "business/glossary.md", merge: glossary }
+  - { generator: lakehouse-docs, from: "**", to: "{path}" }
+
+sections:
+  - { dir: business, title: Business }
+  - { dir: architecture, title: Architecture }
+  - { dir: source, title: Source }
+  - { dir: target, title: Target }
+  - { dir: lineage, title: Lineage }
+  - { dir: quality, title: Data quality }
+  - { dir: governance, title: Governance }
+  - { dir: operations, title: Operations }
+
+artifacts:
+  # ── frame ──────────────────────────────────────────────────────────────────────────────────
+  - id: HOME
+    title: Home
+    frame: true
+    priority: must
+    owner_role: Data Architect
+    path: index.md
+    purpose: What this documentation covers, the numbers at a glance and where everything is.
+    fill: { composer: home }
+  - id: COVERAGE
+    title: Documentation coverage
+    frame: true
+    priority: must
+    owner_role: Data Architect
+    path: coverage.md
+    purpose: Which standard deliverables exist, which are partial, missing or need a person.
+    fill: { composer: coverage }
+
+  # ── business ───────────────────────────────────────────────────────────────────────────────
+  - id: BUS-OVW
+    title: Business overview
+    priority: must
+    owner_role: Data Owner
+    path: business/index.md
+    purpose: Purpose, scope, owners, consumers and KPIs of the data product.
+    fill: { generator: lakehouse-docs, fallback: manual }
+  - id: BUS-GLOSS
+    title: Glossary
+    priority: must
+    owner_role: Data Steward
+    path: business/glossary.md
+    purpose: Business terms, from the source application model and the target marts, and where each is implemented.
+    review_subject: glossary
+    covers: ["source/glossary/**"]
+    fill: { composer: glossary }
+  - id: PR-BR
+    title: Business rules
+    priority: should
+    owner_role: Business Analyst
+    path: business/business-rules.md
+    purpose: Rules with business meaning, where each is implemented and where it is checked.
+    fill: { pending: RFC 0294 }
+  - id: BUS-REQ
+    title: Requirements and implemented constraints
+    priority: should
+    owner_role: Business Analyst
+    path: business/requirements.md
+    purpose: Stated requirements (REQ) and the constraints the systems already enforce (CON).
+    fill: { pending: RFC 0294 }
+
+  # ── source ─────────────────────────────────────────────────────────────────────────────────
+  - id: DA-SRC
+    title: Source systems inventory
+    priority: must
+    owner_role: Data Architect
+    path: source/systems.md
+    purpose: Every source system with its technology, data, connection, refresh, volume and limitations.
+    covers: ["source/overview.md", "source/index.md"]
+    fill: { pending: RFC 0295 }
+  - id: DM-SRC-CON
+    title: Source conceptual data model
+    priority: should
+    owner_role: Data Architect
+    path: source/conceptual-model.md
+    purpose: Business entities of the source and how they relate, without attributes or keys.
+    fill: { pending: RFC 0293 }
+  - id: DM-SRC-LOG
+    title: Source logical data model
+    priority: must
+    owner_role: Data Architect
+    path: source/logical-model.md
+    purpose: Entities, attributes, relationships and cardinality of the source, independent of the engine.
+    fill: { pending: RFC 0293 }
+  - id: DM-SRC-PHY
+    title: Source physical data model
+    priority: must
+    owner_role: Data Architect
+    path: source/physical-model.md
+    purpose: Tables, engine types, keys and constraints of the source as the database states them.
+    review_subject: scope
+    covers: ["source/data-model/**", "source/er-diagram.md", "source/tables/**"]
+    fill: { pending: RFC 0293 }
+  - id: DM-SRC-DICT
+    title: Source data dictionary
+    priority: must
+    owner_role: Data Steward
+    path: source/data-dictionary.md
+    purpose: Every source column with its business name, meaning and allowed values.
+    fill: { pending: RFC 0293 }
+  - id: SRC-LOGIC
+    title: Source logic
+    priority: should
+    owner_role: Data Architect
+    path: source/logic/index.md
+    purpose: Routines, views and triggers of the source and what they read and write.
+    covers: ["source/logic/**"]
+    fill: { generator: estate }
+  - id: SRC-LIFE
+    title: Document lifecycles
+    priority: should
+    owner_role: Business Analyst
+    path: source/lifecycles/index.md
+    purpose: The document types with a lifecycle and the actions their classes implement.
+    covers: ["source/lifecycles/**"]
+    fill: { generator: estate }
+  - id: SRC-HIST
+    title: Source schema history
+    priority: should
+    owner_role: Data Architect
+    path: source/history/index.md
+    purpose: The migration scripts that shaped the source schema, change by change.
+    covers: ["source/history/**"]
+    fill: { generator: estate }
+  - id: SRC-FIND
+    title: Source findings
+    priority: should
+    owner_role: Data Architect
+    path: source/findings/index.md
+    purpose: Conflicts between sources and integrity findings in the source code and schema.
+    review_subject: conflicts
+    covers: ["source/findings/**"]
+    fill: { generator: estate }
+  - id: SRC-TALEND
+    title: Recovered Talend jobs
+    priority: should
+    owner_role: Data Engineer
+    path: source/talend/index.md
+    purpose: Talend projects, jobs and their assessment, as recovered from the repository.
+    covers: ["source/talend/**"]
+    fill: { generator: estate }
+
+  # ── target ─────────────────────────────────────────────────────────────────────────────────
+  - id: DM-TGT-CON
+    title: Target conceptual data model
+    priority: should
+    owner_role: Data Architect
+    path: target/conceptual-model.md
+    purpose: Business entities the lakehouse delivers and how they relate.
+    requires: [lakehouse-docs]
+    fill: { pending: RFC 0293 }
+  - id: DM-TGT-LOG
+    title: Target logical data model
+    priority: must
+    owner_role: Data Architect
+    path: target/logical-model.md
+    purpose: Silver and gold entities, attributes and relationships, independent of the engine.
+    requires: [lakehouse-docs]
+    fill: { pending: RFC 0293 }
+  - id: DM-TGT-DIM
+    title: Dimensional model
+    priority: should
+    owner_role: Data Architect
+    path: target/gold/dimensional-model.md
+    purpose: Gold models classified as facts and dimensions, with the rule that classified them.
+    requires: [lakehouse-docs]
+    fill: { pending: RFC 0293 }
+  - id: DM-TGT-SCD
+    title: History strategy
+    priority: should
+    owner_role: Data Architect
+    path: target/history-strategy.md
+    purpose: Per model, how history is kept (none, snapshot / SCD2, append-only), with key and validity columns.
+    requires: [lakehouse-docs]
+    fill: { pending: RFC 0293 }
+  - id: PR-TR
+    title: Transformation specifications
+    priority: must
+    owner_role: Data Engineer
+    path: target/transformations/index.md
+    purpose: One specification per transformation, with type, numbered logic steps, rules and error handling.
+    requires: [lakehouse-docs]
+    covers: ["target/transformations/**"]
+    fill: { pending: RFC 0294 }
+  - id: DM-TGT-PHY
+    title: Target physical data model
+    priority: must
+    owner_role: Data Engineer
+    path: target/physical-model.md
+    purpose: Bronze, silver and gold tables as built, with types, keys, partitions and tests.
+    requires: [lakehouse-docs]
+    covers: ["target/**"]
+    fill: { pending: RFC 0293 }
+
+  # ── lineage ────────────────────────────────────────────────────────────────────────────────
+  - id: PR-STM
+    title: Source-to-target mapping
+    priority: must
+    owner_role: Data Engineer
+    path: lineage/source-to-target-mapping.md
+    purpose: One row per target column - source, expression, type conversion, defaults, null handling, rules.
+    requires: [lakehouse-docs]
+    covers: ["lineage/column-lineage.md"]
+    fill: { pending: RFC 0294 }
+  - id: PR-LIN
+    title: Lineage
+    priority: must
+    owner_role: Data Engineer
+    path: lineage/index.md
+    purpose: Lineage at system, dataset and column level, source to gold.
+    requires: [lakehouse-docs]
+    covers: ["lineage/**"]
+    fill: { generator: lakehouse-docs, missing: "system-level lineage (RFC 0294)" }
+
+  # ── architecture ───────────────────────────────────────────────────────────────────────────
+  - id: DA-FLOW
+    title: Logical data flow
+    priority: must
+    owner_role: Data Architect
+    path: architecture/data-flow.md
+    purpose: Sources to bronze, silver, gold and consumers, without product names.
+    fill: { pending: RFC 0295 }
+  - id: DA-INT
+    title: Integration patterns
+    priority: should
+    owner_role: Data Architect
+    path: architecture/integration-patterns.md
+    purpose: The load patterns in use, with delivery guarantees, rerun behaviour and deleted-row handling.
+    fill: { pending: RFC 0295 }
+  - id: DA-LIFE
+    title: Data lifecycle
+    priority: should
+    owner_role: Data Architect
+    path: architecture/data-lifecycle.md
+    purpose: Retention, history and deletion handling per layer.
+    fill: { pending: RFC 0295 }
+  - id: DA-CONS
+    title: Consumers
+    priority: should
+    owner_role: Data Owner
+    path: architecture/consumers.md
+    purpose: Dashboards, exports and applications that read the data, and what they read.
+    fill: { pending: RFC 0295 }
+  - id: SA-C4-1
+    title: System context (C4 level 1)
+    priority: must
+    owner_role: Solution Architect
+    path: architecture/system-context.md
+    purpose: The data product, the people who use it and the systems around it.
+    fill: { pending: RFC 0295 }
+  - id: SA-C4-2
+    title: Containers (C4 level 2)
+    priority: must
+    owner_role: Solution Architect
+    path: architecture/containers.md
+    purpose: The deployed services with technology, version and purpose.
+    fill: { pending: RFC 0295 }
+  - id: SA-C4-3
+    title: Components (C4 level 3)
+    priority: must
+    owner_role: Solution Architect
+    path: architecture/components.md
+    purpose: The components of the platform and the application code, and their responsibilities.
+    covers: ["architecture/index.md", "architecture/application/Architecture.md", "architecture/application/**"]
+    fill: { pending: RFC 0295 }
+  - id: SA-DEPL
+    title: Deployment
+    priority: should
+    owner_role: Solution Architect
+    path: architecture/deployment.md
+    purpose: Where each container runs and how it is deployed.
+    fill: { pending: RFC 0295 }
+  - id: SA-SEC
+    title: Security architecture
+    priority: must
+    owner_role: Security Architect
+    path: architecture/security.md
+    purpose: Identity and access, secrets, encryption and masking, agent write limits.
+    fill: { pending: RFC 0295 }
+  - id: SA-STACK
+    title: Technology stack
+    priority: should
+    owner_role: Solution Architect
+    path: architecture/technology-stack.md
+    purpose: Every technology in use with its version.
+    fill: { pending: RFC 0295 }
+  - id: SA-NFR
+    title: Non-functional requirements
+    priority: must
+    owner_role: Solution Architect
+    path: architecture/nfr.md
+    purpose: ISO/IEC 25010 characteristics with their target and what is measured.
+    requires: [lakehouse-docs]
+    covers: ["operations/sla.md"]
+    fill: { pending: RFC 0295 }
+  - id: SA-CAP
+    title: Capacity
+    priority: should
+    owner_role: Solution Architect
+    path: architecture/capacity.md
+    purpose: Row counts and growth per table; compute and storage.
+    fill: { pending: RFC 0295 }
+  - id: REF-NAMING
+    title: Naming conventions
+    priority: should
+    owner_role: Data Architect
+    path: architecture/naming-conventions.md
+    purpose: The conventions the generators apply and the objects that break them.
+    fill: { pending: RFC 0293 }
+  - id: ADR
+    title: Architecture decision records
+    priority: must
+    owner_role: Solution Architect
+    path: architecture/decisions/index.md
+    purpose: One record per decision - context, decision, alternatives, rationale, consequences, status.
+    covers: ["architecture/decisions.md", "architecture/decisions/**"]
+    fill: { pending: RFC 0296 }
+  - id: RISK
+    title: Risk register
+    priority: should
+    owner_role: Solution Architect
+    path: architecture/decisions/risks.md
+    purpose: Risks from findings, open questions, conflicts and failing critical rules, with their evidence.
+    fill: { pending: RFC 0296 }
+  - id: DEBT
+    title: Technical debt register
+    priority: enterprise
+    owner_role: Solution Architect
+    path: architecture/decisions/tech-debt.md
+    purpose: Broken references, dead code, cycles and quality metrics below their target.
+    fill: { pending: RFC 0296 }
+  - id: ROADMAP
+    title: Roadmap
+    priority: enterprise
+    owner_role: Data Owner
+    path: architecture/decisions/roadmap.md
+    purpose: What comes next for the data product, and when.
+    fill: { manual: true }
+
+  # ── quality ────────────────────────────────────────────────────────────────────────────────
+  - id: DQ-RULES
+    title: Data quality rules
+    priority: must
+    owner_role: Data Steward
+    path: quality/data-quality-rules.md
+    purpose: Every rule with id, dimension, threshold, severity, kind and last result.
+    covers: ["quality/**"]
+    fill: { pending: RFC 0296 }
+
+  # ── governance ─────────────────────────────────────────────────────────────────────────────
+  - id: DM-TGT-DICT
+    title: Target data dictionary
+    priority: must
+    owner_role: Data Steward
+    path: governance/data-dictionary.md
+    purpose: Every target column with its meaning, allowed values, source mapping and classification.
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs, missing: "business meaning, allowed values, transformation and classification per column (RFC 0293)" }
+  - id: GOV-PII
+    title: PII and masking
+    priority: should
+    owner_role: Data Protection Officer
+    path: governance/pii-and-security.md
+    purpose: Personal data found, how each column is masked and who approved it.
+    review_subject: pii
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
+  - id: GOV-CLASS
+    title: Data classification
+    priority: should
+    owner_role: Data Protection Officer
+    path: governance/data-classification.md
+    purpose: Public, Internal, Confidential or Restricted per column, table and source.
+    fill: { pending: RFC 0296 }
+  - id: GOV-OWN
+    title: Data ownership
+    priority: should
+    owner_role: Data Owner
+    path: governance/data-ownership.md
+    purpose: Responsible, accountable, consulted and informed per functional area and dataset.
+    fill: { pending: RFC 0296 }
+  - id: GOV-ACL
+    title: Access control
+    priority: should
+    owner_role: Security Architect
+    path: governance/access-control.md
+    purpose: Which role may read which dataset.
+    fill: { manual: true }
+  - id: GOV-META
+    title: Metadata management
+    priority: should
+    owner_role: Data Architect
+    path: governance/metadata.md
+    purpose: How technical, business, operational and lineage metadata are kept, and the machine-readable exports.
+    covers: ["governance/**"]
+    fill: { pending: RFC 0296 }
+  - id: ENT-MDM
+    title: Master data management
+    priority: enterprise
+    owner_role: Data Owner
+    path: governance/master-data.md
+    purpose: Master data domains, their golden sources and how they are matched.
+    fill: { manual: true }
+  - id: ENT-GOVF
+    title: Governance framework
+    priority: enterprise
+    owner_role: Data Owner
+    path: governance/framework.md
+    purpose: Roles, forums and policies that govern the data.
+    fill: { manual: true }
+  - id: ENT-PIA
+    title: Privacy impact assessment
+    priority: enterprise
+    owner_role: Data Protection Officer
+    path: governance/privacy-impact.md
+    purpose: Processing of personal data, its legal basis, risks and mitigations.
+    fill: { manual: true }
+  - id: ENT-COMP
+    title: Compliance mapping
+    priority: enterprise
+    owner_role: Data Protection Officer
+    path: governance/compliance.md
+    purpose: Which regulation applies to which dataset, and the control that meets it.
+    fill: { manual: true }
+  - id: ENT-MAT
+    title: Maturity assessment
+    priority: enterprise
+    owner_role: Data Owner
+    path: governance/maturity.md
+    purpose: Where the data practice stands per DAMA knowledge area.
+    fill: { manual: true }
+
+  # ── operations ─────────────────────────────────────────────────────────────────────────────
+  - id: PR-CAT
+    title: Pipeline catalog
+    priority: should
+    owner_role: Data Engineer
+    path: operations/pipeline-catalog.md
+    purpose: Every job with schedule, inputs, outputs, owner, freshness SLA and recorded runs.
+    fill: { pending: RFC 0294 }
+  - id: PR-ERR
+    title: Error handling
+    priority: should
+    owner_role: Data Engineer
+    path: operations/error-handling.md
+    purpose: Rejected and quarantined records, warnings and behaviour on test failure, per pipeline.
+    fill: { pending: RFC 0294 }
+  - id: OPS-MON
+    title: Monitoring
+    priority: should
+    owner_role: Platform Engineer
+    path: operations/monitoring.md
+    purpose: What is monitored, the thresholds and where alerts go.
+    fill: { pending: RFC 0295 }
+  - id: OPS-RB
+    title: Runbooks
+    priority: should
+    owner_role: Platform Engineer
+    path: operations/runbooks/index.md
+    purpose: One runbook per pipeline - run time, freshness, retries, idempotency, recovery.
+    requires: [lakehouse-docs]
+    covers: ["operations/runbook.md", "operations/runbooks/**"]
+    fill: { pending: RFC 0295 }
+  - id: OPS-BR
+    title: Backup and recovery
+    priority: should
+    owner_role: Platform Engineer
+    path: operations/backup-recovery.md
+    purpose: The recovery mechanisms that exist and the commands that restore.
+    fill: { pending: RFC 0295 }
+  - id: OPS-DR
+    title: Disaster recovery
+    priority: enterprise
+    owner_role: Platform Engineer
+    path: operations/disaster-recovery.md
+    purpose: RTO, RPO and the scenarios the platform is designed to survive.
+    fill: { manual: true }
+  - id: OPS-CICD
+    title: CI/CD
+    priority: should
+    owner_role: Platform Engineer
+    path: operations/ci-cd.md
+    purpose: The workflows that build, test and deploy the pipeline.
+    fill: { pending: RFC 0295 }
+  - id: OPS-CHG
+    title: Changes
+    priority: should
+    owner_role: Data Engineer
+    path: operations/schema-changes.md
+    purpose: Source schema changes detected at run time and the pipeline's change log.
+    requires: [lakehouse-docs]
+    covers: ["operations/changelog.md"]
+    fill: { generator: lakehouse-docs }
+  - id: OPS-IDX
+    title: Operations overview
+    priority: should
+    owner_role: Platform Engineer
+    path: operations/index.md
+    purpose: How the pipeline is run, watched and recovered.
+    requires: [lakehouse-docs]
+    covers: ["operations/**"]
+    fill: { generator: lakehouse-docs }
