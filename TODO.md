@@ -7569,7 +7569,11 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   result as `ovirt-r11` (0 of 16 proven: every table blocked by RFC 0284's translation follow-ups)
 - [x] RFC 0291 (2026-12-10, devlog_390; lakehouse devlog_47): Pentaho models built by dbt on Iceberg through Dagster
   (`pentaho repo | land | check-built`, `ccafs-iceberg.sh`); CCAFS: all 151 tables give the in-memory verify's result
-- [ ] Pentaho → dbt → Iceberg demo: article + ekos.dev page + narrated YouTube video (CCAFS, fresh run)
+- [x] Pentaho → dbt → Iceberg demo (2026-12-10): narrated video (11:27, local `~/PycharmProjects/ekos-pentaho-iceberg-demo`),
+  article `ekos-article-pentaho-dbt-iceberg.md` + teaser, ekos.dev page `/pentaho-to-dbt-iceberg/` (site commit 6eb0181,
+  not deployed); fresh CCAFS run reproduced RFC 0291's numbers. Publishing (YouTube, Medium/LinkedIn, deploy) is the owner's
+- [ ] Follow-up (demo): Kettle recovery keeps a trailing `;` in a Table input's source name
+  (`results_dashboard_powb_milestones_info;`), so curated docs' lineage links no table for it
 - [ ] Follow-up (RFC 0289): a type 2 field that changes between repeats of a key in one load (Kettle writes a
   version per change, CCAFS `dim_tags`); Talend's SCD components; Kettle's case-insensitive sort; CCAFS
   `stg_trainees_2018_fact` (not a dimension) unexplained
