@@ -7567,6 +7567,9 @@ Plan: `docs/plans/talend-pentaho-completion-plan.md`. RFCs 0279–0288 reserved,
   (`run.py --catalog` → `talend gen-inputs --plan --root` → runner); `gen-inputs.sh` now calls the command;
   plan value `create_in`; runner root = the observed directory. oVirt from an empty workspace in one call, same
   result as `ovirt-r11` (0 of 16 proven: every table blocked by RFC 0284's translation follow-ups)
+- [x] RFC 0291 (2026-12-10, devlog_390; lakehouse devlog_47): Pentaho models built by dbt on Iceberg through Dagster
+  (`pentaho repo | land | check-built`, `ccafs-iceberg.sh`); CCAFS: all 151 tables give the in-memory verify's result
+- [ ] Pentaho → dbt → Iceberg demo: article + ekos.dev page + narrated YouTube video (CCAFS, fresh run)
 - [ ] Follow-up (RFC 0289): a type 2 field that changes between repeats of a key in one load (Kettle writes a
   version per change, CCAFS `dim_tags`); Talend's SCD components; Kettle's case-insensitive sort; CCAFS
   `stg_trainees_2018_fact` (not a dimension) unexplained
