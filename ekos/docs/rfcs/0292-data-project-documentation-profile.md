@@ -184,7 +184,7 @@ Checked against the code before P1:
 | Phase | Content | Done when |
 |---|---|---|
 | P1 | manifest, composer, combined tree, front matter, merged home and glossary, coverage page | iDempiere and Pagila render as one tree; every existing page has a slot; the three publishers publish it unchanged; a rerun is byte-identical |
-| P1 (EKOS) | **done 2026-12-10 (devlog_391)** — the lakehouse side (step 2 runs lakehouse-docs into staging and composes with `--include`; `Generated:` → `last_updated`) is still open | |
+| P1 | **done 2026-12-10** — EKOS devlog_391 (`fa7b644d`, `b5c9bbe9`: the composer also clears the standalone estate's pages); ekos-lakehouse devlog_48 (`1420c76`: step 2 stages lakehouse-docs and composes; pipeline commit date instead of the run date; the three publishers take the tree unchanged) | |
 | P2+ | the child RFCs, in the order 0293 → 0294 → 0296 → 0295 → 0297 | see each RFC |
 
 ## Testing

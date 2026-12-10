@@ -7590,9 +7590,10 @@ with a coverage page. Default level `auto`.
   `architecture/other/`; `coverage.md` (+ the coverage in `<state>/docs/data-project.json` until RFC 0297's twin
   choice); byte-identical rerun; slot-coverage + e2e tests. iDempiere 1,128 pages in 80 s, 0 broken links. Also
   fixed: `render_sequence_diagrams` 363 s → 0.2 s on iDempiere, curated pages differing between runs
-- [ ] P1 — RFC 0292 (ekos-lakehouse): lakehouse-docs `Generated: <today>` → `last_updated`; step 2 runs
+- [x] P1 — RFC 0292 (ekos-lakehouse, 2026-12-10, lakehouse devlog_48, `1420c76`): lakehouse-docs `Generated: <today>` → pipeline commit date; step 2 runs
   lakehouse-docs into staging and calls the composer with `--include lakehouse-docs=<dir>`; Pagila renders as
-  one tree; the three publishers publish it unchanged
+  one tree; the three publishers publish it unchanged (952 pages, iDempiere + the Pagila fixture as pipeline; a real
+  Pagila project end to end is still to do)
 - [ ] RFC 0293 — modeling levels (conceptual / logical / physical, source and target), data dictionaries,
   dimensional model, history strategy, naming conventions
 - [ ] RFC 0294 — STM, transformation specs (`TR-nnn`), lineage levels, pipeline catalog, business rules,
