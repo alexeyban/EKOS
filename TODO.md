@@ -7597,8 +7597,14 @@ with a coverage page. Default level `auto`.
 - [x] RFC 0293 (2026-12-10, devlog_392; lakehouse devlog_49) — modeling levels (conceptual / logical / physical, source and target), data dictionaries,
   dimensional model, history strategy, naming conventions. iDempiere + Pagila fixture: all 11 generated, Must 2 → 8 of
   20, 61 diagrams render with mmdc; a real Pagila pipeline end to end still to do
-- [ ] RFC 0294 — STM, transformation specs (`TR-nnn`), lineage levels, pipeline catalog, business rules,
-  requirements (`REQ` from the user, `CON` by default), stable ids
+- [x] RFC 0294 (2026-12-11, devlog_393; lakehouse devlog_50) — STM per layer pair, transformation specs (`TR-nnn`,
+  steps rendered from the SQL AST), system-level lineage, pipeline catalog, error handling, business rules (`BR`),
+  requirements (`REQ` from a file, `CON` by default), stable ids in `_ekos/ids.json`. iDempiere + Pagila fixture: all
+  seven generated, Must 8 → 11 of 20, 39,801 links, 0 broken; 0 of 10 specifications partial
+- [ ] Follow-up (found by RFC 0294's publisher run): the curated `SequenceDiagrams.md` of iDempiere holds 33,576
+  diagrams in 13.6 MB — cap or split it in the data-project layout (the publishers now take it; nobody can read it)
+- [ ] Follow-up (RFC 0294): requirements from ledger documents tagged as requirements; specifications straight from
+  the recovered Pentaho/Talend IR (today: from their dbt translations)
 - [ ] RFC 0296 — four-level classification, RACI ownership, DQ rules in standard form, ADR files, risk and
   debt registers, metadata page
 - [ ] RFC 0295 — source systems inventory, logical data flow, integration patterns, lifecycle, consumers, C4

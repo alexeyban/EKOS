@@ -79,14 +79,16 @@ artifacts:
     owner_role: Business Analyst
     path: business/business-rules.md
     purpose: Rules with business meaning, where each is implemented and where it is checked.
-    fill: { pending: RFC 0294 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: BUS-REQ
     title: Requirements and implemented constraints
     priority: should
     owner_role: Business Analyst
     path: business/requirements.md
     purpose: Stated requirements (REQ) and the constraints the systems already enforce (CON).
-    fill: { pending: RFC 0294 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
 
   # ── source ─────────────────────────────────────────────────────────────────────────────────
   - id: DA-SRC
@@ -212,7 +214,7 @@ artifacts:
     purpose: One specification per transformation, with type, numbered logic steps, rules and error handling.
     requires: [lakehouse-docs]
     covers: ["target/transformations/**"]
-    fill: { pending: RFC 0294 }
+    fill: { generator: lakehouse-docs }
   - id: DM-TGT-PHY
     title: Target physical data model
     priority: must
@@ -231,8 +233,8 @@ artifacts:
     path: lineage/source-to-target-mapping.md
     purpose: One row per target column - source, expression, type conversion, defaults, null handling, rules.
     requires: [lakehouse-docs]
-    covers: ["lineage/column-lineage.md"]
-    fill: { pending: RFC 0294 }
+    covers: ["lineage/stm/**", "lineage/column-lineage.md"]
+    fill: { generator: lakehouse-docs }
   - id: PR-LIN
     title: Lineage
     priority: must
@@ -241,7 +243,7 @@ artifacts:
     purpose: Lineage at system, dataset and column level, source to gold.
     requires: [lakehouse-docs]
     covers: ["lineage/**"]
-    fill: { generator: lakehouse-docs, missing: "system-level lineage (RFC 0294)" }
+    fill: { generator: lakehouse-docs }
 
   # ── architecture ───────────────────────────────────────────────────────────────────────────
   - id: DA-FLOW
@@ -469,14 +471,16 @@ artifacts:
     owner_role: Data Engineer
     path: operations/pipeline-catalog.md
     purpose: Every job with schedule, inputs, outputs, owner, freshness SLA and recorded runs.
-    fill: { pending: RFC 0294 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: PR-ERR
     title: Error handling
     priority: should
     owner_role: Data Engineer
     path: operations/error-handling.md
     purpose: Rejected and quarantined records, warnings and behaviour on test failure, per pipeline.
-    fill: { pending: RFC 0294 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: OPS-MON
     title: Monitoring
     priority: should

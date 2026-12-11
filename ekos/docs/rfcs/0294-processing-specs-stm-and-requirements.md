@@ -1,6 +1,7 @@
 # RFC 0294: Processing documentation: transformation specs, STM, pipeline catalog, requirements
 
 **Status:** Accepted (2026-12-10, owner: "start work"; proposed 2026-12-08 as 0283, renumbered — 0281–0286 were taken by the ETL-verify series)
+**Status of the work:** built 2026-12-11 (EKOS devlog_393, ekos-lakehouse devlog_50): all seven artifacts generated on iDempiere + the Pagila fixture; Talend/Pentaho specs come from their dbt translations (see the notes).
 **Umbrella:** RFC 0292. **Builds on:** RFC 0208 (column lineage via sqlglot), RFC 0204 / 0266 (Pentaho and Talend
 IR), RFC 0254 (code assumptions), RFC 0213 (sign-off).
 **Code:** ekos-lakehouse `tools/lakehouse-docs` (`lineage.py`, new `specs.py`). EKOS `docs-gen::estate::talend`
@@ -115,3 +116,45 @@ that carry a description. Each rule states where it is implemented and where it 
 Every Pagila gold column has a complete STM row. Every silver and gold model has a TR page, and at most 10 % are
 *partial*. With no requirements file, `business/requirements.md` shows only `CON-*`. With a file, both kinds
 appear and the STM cites them.
+
+## Implementation notes (2026-12-11)
+
+Decisions taken while building it, against the text above:
+
+- **Where the ids live.** `<docs>/_ekos/ids.json`, beside the pages, in a folder the composer and the publishers
+  skip (a leading `_`). Subjects first seen in one run are numbered in sorted order, so a fresh run is
+  deterministic; a subject that disappears keeps its number in the file. A `REQ-nnn` a person wrote is kept
+  when it is free, else the requirement gets the next number and a warning.
+- **STM pages.** `lineage/source-to-target-mapping.md` is a summary (columns and complete rows per layer pair);
+  the rows are on `lineage/stm/{source-to-bronze,bronze-to-silver,silver-to-gold,gold-to-source}.md`, because a
+  real estate has thousands of target columns. A row is *complete* when its source was resolved from the SQL (not
+  by name) and its target type is known. `lineage/column-lineage.md` stays as a short page that points to the
+  mapping, so old links still land. `stm.csv` waits for RFC 0297.
+- **Default and null handling** are read from the expression (`COALESCE(x, literal)`, `NULLIF`), the model's filters
+  (`x IS NOT NULL`), masking (a hash or `NULL`) and the `not_null` test; otherwise "kept as is".
+- **Logic steps** (`steps.py`) are templates over sqlglot's AST: reads and joins, filters (the generated
+  `row_number() … = 1` is "keep the latest row per key", `_ekos_op != 'delete'` is "drop rows deleted in the source"),
+  projections (pass-through grouped, renames, `trim`/`lower`/`cast`/`coalesce`/`nullif`/`date_trunc`/aggregates,
+  a keyed hash as "masked"), grouping, `having`, `qualify`, `distinct`, `limit`, set operations. A node with no
+  template is shown as its SQL and makes the specification *partial*. Pagila: 0 of 10 partial.
+- **Snapshots** get a specification of their own (type *history (SCD)*), from their strategy, key and
+  `updated_at` / `check_cols`.
+- **Pentaho and Talend** specifications are the specifications of their dbt translations (the models outside silver
+  and gold), rendered from the same SQL. A specification straight from the recovered Kettle/Talend IR is not built.
+- **CON vs BR.** Constraints (`CON`) are what the database or the pipeline enforces: the source primary key, NOT NULL
+  columns (one per table), foreign keys, enum labels and check constraints (from the tests generated from them),
+  a mart's grain, each table's load mode, each snapshot. Claims taken from application code (`code-list`,
+  `code-flag`, `code-reference` tests) are business rules (`BR`), as are mart dimensions, measures and filters,
+  glossary terms a mart uses, and tests a person described. Code assumptions from the source passport (RFC 0254)
+  stay on the estate pages: lakehouse-docs does not read the ledger.
+- **Requirements** come from `<pipeline>/docs/requirements.yaml`, `requirements_file` or `requirements = [...]` in
+  `lakehouse-docs.toml`; `implemented_by` names a mart or a column, and a mart's `implements: [REQ-x]` links it too.
+  Documents in the ledger tagged as requirements are not read yet.
+- **Pipeline catalog.** The jobs are what the generated Dagster code defines: the scheduled job `bronze` (bronze
+  loads, `dbt build` for silver, snapshots and gold, translated models, the health asset) and the maintenance job.
+  "Recorded time" is what one collected run shows (median per bronze table, total per dbt selection); a median over
+  many runs needs run history the evidence does not keep.
+- **Error handling.** The generated pipeline has no reject or quarantine table; the page says so and lists what is
+  dropped, masked or changed on the way (lossy types, refused tables, tombstones) and what a failing test of each
+  severity does.
+

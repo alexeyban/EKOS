@@ -1199,6 +1199,31 @@ On the target side, lakehouse-docs adds:
 On iDempiere with the Pagila fixture as pipeline, all eleven are generated, Must coverage goes from 2 to 8 of 20, and
 all 61 diagrams render.
 
+**Processing documentation (RFC 0294).** With lakehouse-docs included, the tree also has:
+- **Source-to-target mapping:** one row per target column, a page per layer pair (source → bronze, bronze →
+  silver, silver → gold) and one from gold back to source. Each row gives the source column, the expression, the
+  type conversion (with the bronze lossiness), the default, how NULLs are handled, the tests on the column and the
+  ids of the rules it carries. `lineage/column-lineage.md` now points there.
+- **Transformation specifications** (`target/transformations/TR-nnn-<model>.md`): one per silver, gold or
+  translated model and per snapshot. Each has its inputs, output, type (deduplication, aggregation, join/conform,
+  filter, standardization, history, pass-through), execution, owner, numbered logic steps rendered from the SQL
+  (*keep the latest row per `customer_id` by `_ekos_loaded_at`*, *`email` masked by a keyed hash*), its rules,
+  error handling and a section for why it exists. A part no template covers is shown as SQL and the specification
+  counts as *partial*.
+- **Lineage at system level:** source system → lakehouse layers → the consumers named in `lakehouse-docs.toml`.
+- **Business rules** (`BR-nnn`): mart dimensions, measures and filters, glossary terms the marts use, claims from
+  application code, and described tests, each with where it is implemented and checked.
+- **Requirements and implemented constraints:** stated requirements (`REQ-nnn`) from
+  `<pipeline>/docs/requirements.yaml` or `lakehouse-docs.toml`, never invented; with none, the page says so and
+  lists only the constraints the systems enforce (`CON-nnn`: keys, NOT NULL, foreign keys, allowed values, grain,
+  load mode, history).
+- **Pipeline catalog** and **error handling:** every scheduled job with inputs, outputs, owner, freshness SLA and
+  its last recorded run; what is dropped, masked or changed on the way and what a failing test does.
+
+The ids are kept in `<docs>/_ekos/ids.json`: a new model gets the next free number and a removed one's number is
+never reused. On iDempiere with the Pagila fixture, all seven artifacts are generated and Must coverage goes from 8
+to 11 of 20.
+
 ### Oracle as a lakehouse source (RFC 0216)
 
 [EKOS Lakehouse](https://github.com/alexeyban/ekos-lakehouse) reads Oracle as well as PostgreSQL. In

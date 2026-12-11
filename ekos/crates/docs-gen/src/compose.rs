@@ -1271,12 +1271,13 @@ mod tests {
         pages.extend(lakehouse());
         let c = run(&pages, Level::Auto);
         assert_eq!(state(&c, "BUS-OVW"), State::Generated);
-        assert_eq!(state(&c, "PR-LIN"), State::Partial);
+        assert_eq!(state(&c, "PR-LIN"), State::Generated);
         assert_eq!(
             state(&c, "PR-STM"),
             State::Partial,
-            "column lineage stands in"
+            "an older lakehouse-docs' column lineage stands in for the mapping"
         );
+        assert_eq!(state(&c, "PR-TR"), State::Missing, "no specification page");
         assert_eq!(state(&c, "DM-TGT-DICT"), State::Generated);
         let phy = c
             .coverage
@@ -1426,7 +1427,11 @@ mod tests {
         target/silver/index.md target/silver/tables/public__address.md target/other-models.md \
         target/conceptual-model.md target/logical-model.md target/physical-model.md \
         target/gold/dimensional-model.md target/history-strategy.md \
-        architecture/naming-conventions.md";
+        architecture/naming-conventions.md lineage/source-to-target-mapping.md \
+        lineage/stm/source-to-bronze.md lineage/stm/gold-to-source.md \
+        target/transformations/index.md target/transformations/TR-001-gold__x.md \
+        business/business-rules.md business/requirements.md operations/pipeline-catalog.md \
+        operations/error-handling.md";
 
     /// Every kind of page the estate (RFC 0214/0254/0265) and the curated summary write.
     const ESTATE_PAGES: &str = "index.md data-model/index.md data-model/c/index.md \
