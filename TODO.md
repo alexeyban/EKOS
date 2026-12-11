@@ -7613,7 +7613,12 @@ with a coverage page. Default level `auto`.
 - [ ] Follow-up (RFC 0296): access control read from Trino / Polaris grants (GOV-ACL is a manual stub);
   classification overrides as review decisions in the ledger (today `[governance.classification]` in
   `lakehouse-docs.toml`); a freshness rule from the SLA when dbt has no freshness test
-- [ ] RFC 0295 — source systems inventory, logical data flow, integration patterns, lifecycle, consumers, C4
-  L1–L3, security, NFR/capacity, runbooks, monitoring, backup/recovery, CI/CD
+- [x] RFC 0295 (2026-12-11, devlog_395; lakehouse devlog_52) — source systems, logical data flow, integration
+  patterns, lifecycle, consumers, C4 L1–L3 (Mermaid C4 from declared compose / Helm / Terraform files), deployment,
+  security, technology stack, NFR, capacity, monitoring, a runbook per pipeline, backup/recovery, CI/CD;
+  `lakehouse runs --json` for run history. iDempiere + Pagila fixture: Must 20 of 20, 39,996 links, 0 broken
+- [ ] Follow-up (RFC 0295): run the local iDempiere demo pipeline with run reports, then `collect`, so its runbook and
+  NFR show measured run times and freshness (its ledger holds no run fact today); an LLM provider in the context
+  diagram from the project's model settings
 - [ ] RFC 0297 — `_model/` twin (`[docs.twin] publish` must be chosen), OpenLineage design-time export,
   `ekos docs check`

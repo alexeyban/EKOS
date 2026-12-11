@@ -1251,6 +1251,28 @@ to 11 of 20.
 Access control and the roadmap stay pages for a person. On iDempiere with the Pagila fixture, Must coverage goes from
 11 to 13 of 20 and every integrity finding of warning or above is in the risk register.
 
+**Solution architecture and operations (RFC 0295).** With lakehouse-docs included, the tree also has:
+- **Source systems:** each source with technology, type, functional areas, connection, refresh, volume (row counts
+  from recorded runs), format, class and known limitations.
+- **Logical data flow** without product names; **integration patterns** the project uses (full refresh, incremental
+  by watermark, delete detection, history snapshots, file landing) with tables, delivery guarantee, error handling,
+  rerun behaviour and hard deletes; **data lifecycle** per layer; **consumers** (declared and the Superset dashboards
+  with the marts they read).
+- **C4 at three levels** in Mermaid's C4 syntax, each with a table of its elements. The containers come from the
+  deployment files the project declares: compose files, Helm values or Terraform in the pipeline repository, or
+  named in `deployment = [...]`. Each container has its technology, version and purpose. With none declared, the
+  page says so and draws nothing.
+- **Deployment, security** (access, secrets by variable name only, masking, agents), **technology stack** with
+  versions and where each comes from, **NFRs** (ISO/IEC 25010 rows, target from `[nfr]` / `[sla]`, measured value
+  from the evidence, plus freshness and reconciliation per bronze table), **capacity** (rows and growth per table).
+- **Operations:** monitoring (signals, thresholds, where alerts go), one runbook per pipeline (run time as median
+  and p95 of recorded runs, retry policy from the Dagster code, idempotency from the load modes, recovery per
+  health state), backup and recovery (Iceberg snapshots and the Trino statements to restore), CI/CD (the workflows
+  in the pipeline repository).
+
+`ekos-lakehouse lakehouse runs --json` lists every recorded run; `lakehouse_docs collect` stores it. On iDempiere with
+the Pagila fixture, all 17 artifacts are generated and Must coverage reaches 20 of 20.
+
 ### Oracle as a lakehouse source (RFC 0216)
 
 [EKOS Lakehouse](https://github.com/alexeyban/ekos-lakehouse) reads Oracle as well as PostgreSQL. In

@@ -1,6 +1,10 @@
 # RFC 0295: Solution architecture and operations documentation
 
 **Status:** Accepted (2026-12-10, owner: "start work"; proposed 2026-12-08 as 0284, renumbered — 0281–0286 were taken by the ETL-verify series)
+**Status of the work:** built 2026-12-11 (EKOS devlog_395, ekos-lakehouse devlog_52): all 17 artifacts generated on
+iDempiere + the Pagila fixture, Must 20 of 20; on the local iDempiere demo the containers page draws all 8 services of
+its stack's compose file with versions. Its ledger holds no recorded run, so measured run times and freshness there
+wait for a run (see the notes).
 **Umbrella:** RFC 0292. **Builds on:** RFC 0208 (architecture, runbook, SLA pages), RFC 0255 (source engines), the
 cloud-deployment work (VM / serverless container / Kubernetes targets), `render_system_context_svg` and
 `render_system_decomposition_svg` in `docs-gen`.
@@ -105,3 +109,46 @@ manual.
 On the local iDempiere demo, `containers.md` draws every service of its compose file with versions. Every
 pipeline has a runbook with a measured run time. NFR shows measured freshness and reconciliation for every
 bronze table.
+
+## Implementation notes (2026-12-11)
+
+Decisions taken while building it, against the text above:
+
+- **All of it is lakehouse-docs** (`lakehouse_docs/solution.py`). EKOS switches the 17 profile entries to
+  `generator: lakehouse-docs`. DA-SRC and SA-C4-3 keep no `requires`: without lakehouse-docs, the estate's source
+  overview and the curated application decomposition they cover keep them *partial* (the RFC 0296 composer rule).
+- **Run history.** The runbooks need a median and p95, which one run per table cannot give. ekos-lakehouse gained
+  `lakehouse runs --json` (class read): every recorded run fact per table and layer. `lakehouse_docs collect` stores
+  it as `runs.json`. A pipeline run's time is wall clock: from the earliest start (report time minus duration) to the
+  latest report among its facts. Percentiles are nearest-rank.
+- **Deployment files.** Compose files, Helm `values.yaml` beside a `Chart.yaml` and Terraform `image = "…"` are found
+  in the pipeline repository (four levels deep), plus any file `deployment = [...]` in `lakehouse-docs.toml` names
+  (relative to the pipeline repository). Technology and purpose come from the image name, then the build context, then
+  the service name, through a fixed table. A service that is built locally shows "built from <context>" as its
+  version. Environment variables are listed **by name only**; names that look like secrets also go to the security page.
+- **C4** is Mermaid's C4 syntax (`C4Context`, `C4Container`, `C4Component`), each followed by a table of the same
+  elements. The table is the fallback: lakehouse-docs is Python and cannot call `render_system_context_svg`. All four
+  diagrams render with mermaid-cli 11.16. Labels drop commas and backticks, because C4 arguments are split on commas.
+- **L3** shows the pipeline repository's parts that exist and the ekos-lakehouse commands acting on them. The source
+  application's own decomposition stays the curated layout's page under `architecture/application/`.
+- **Context diagram:** people from `[[owners]]`, consumers from `[[consumers]]` and the collected Superset dashboards
+  (`lakehouse dashboards status --json`), other systems from `external-systems`. EKOS itself is shown as an external
+  system. No LLM provider is drawn unless `external-systems` names one: lakehouse-docs does not know the model settings.
+- **NFR** rows are ISO/IEC 25010 characteristics plus freshness and correctness. A target comes from `[nfr]` or a
+  matching `[sla]` entry; availability and cost are "not measured" (no uptime probe, no cost data). The per-bronze-table
+  section gives age at collection, health, reconciliation verdict and the planted control.
+- **Capacity:** a full load reports the table's size, so growth is the change between runs. An incremental load
+  reports the rows it appended, which is the growth itself.
+- **Runbooks** are `operations/runbooks/bronze.md` (the load-and-build job) and `maintenance.md`. Maintenance writes no
+  run report, so it says "not measured". The retry policy is read from `dagster/definitions.py`: the generated
+  project has no `RetryPolicy`, so a failed asset waits for the next scheduled run. `operations/runbook.md` stays as a
+  pointer page, like `architecture/decisions.md` in RFC 0296.
+- **Security** moved out of `governance/pii-and-security.md` (its credentials table) and the architecture page's
+  paragraph; both now link to `architecture/security.md`.
+- **Backup and recovery:** Iceberg snapshots and time travel, the Trino statements to list, read and roll back
+  snapshots, the retention read from the generated `maintenance.sql` (`expire_snapshots`), and `lakehouse reload`.
+  RTO, RPO and DR are manual.
+- **On the local iDempiere demo** (`idemsales`), the ledger holds no run fact (`lakehouse runs` and `status` are
+  empty). Its runbook says "no run recorded in the evidence" and its NFR shows no measured freshness, until the
+  pipeline runs with run reports and `collect` is run. The fixture's run history covers this part of "Done when".
+

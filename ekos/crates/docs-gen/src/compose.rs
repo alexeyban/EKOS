@@ -1575,6 +1575,48 @@ mod tests {
         assert_eq!(state(&c, "DQ-RULES"), State::NotApplicable);
     }
 
+    /// RFC 0295: the solution-architecture and operations artifacts come from lakehouse-docs;
+    /// without it, a page another generator wrote under their `covers` keeps them partial.
+    const SOLUTION: [&str; 17] = [
+        "DA-SRC", "DA-FLOW", "DA-INT", "DA-LIFE", "DA-CONS", "SA-C4-1", "SA-C4-2", "SA-C4-3",
+        "SA-DEPL", "SA-SEC", "SA-STACK", "SA-NFR", "SA-CAP", "OPS-MON", "OPS-RB", "OPS-BR",
+        "OPS-CICD",
+    ];
+
+    #[test]
+    fn solution_artifacts_come_from_lakehouse_docs() {
+        let pages: Vec<SourcePage> = LAKEHOUSE_PAGES
+            .split_whitespace()
+            .map(|p| page("lakehouse-docs", p, p, "x"))
+            .chain(estate())
+            .collect();
+        let c = run(&pages, Level::Enterprise);
+        for id in SOLUTION {
+            assert_eq!(state(&c, id), State::Generated, "{id}");
+        }
+        let mut alone = estate();
+        alone.push(page("curated", "Architecture.md", "Architecture", "x"));
+        let c = run(&alone, Level::Enterprise);
+        assert_eq!(
+            state(&c, "DA-SRC"),
+            State::Partial,
+            "the estate's source overview"
+        );
+        assert_eq!(
+            state(&c, "SA-C4-3"),
+            State::Partial,
+            "the curated decomposition"
+        );
+        assert!(c.pages.iter().any(|p| p.path == "source/overview.md"));
+        assert!(
+            c.pages
+                .iter()
+                .any(|p| p.path == "architecture/application/Architecture.md")
+        );
+        assert_eq!(state(&c, "SA-C4-2"), State::NotApplicable);
+        assert_eq!(state(&c, "OPS-RB"), State::NotApplicable);
+    }
+
     /// Every page lakehouse-docs writes for its Pagila fixture (`tools/lakehouse-docs/tests/fixtures`
     /// in ekos-lakehouse, 2026-12-10), plus the conditional `target/other-models.md`.
     const LAKEHOUSE_PAGES: &str = "architecture/decisions.md architecture/index.md business/glossary.md \
@@ -1595,7 +1637,13 @@ mod tests {
         operations/error-handling.md quality/data-quality-rules.md governance/data-classification.md \
         governance/data-ownership.md governance/metadata.md architecture/decisions/index.md \
         architecture/decisions/ADR-001-load-engine.md architecture/decisions/risks.md \
-        architecture/decisions/tech-debt.md";
+        architecture/decisions/tech-debt.md source/systems.md architecture/data-flow.md \
+        architecture/integration-patterns.md architecture/data-lifecycle.md architecture/consumers.md \
+        architecture/system-context.md architecture/containers.md architecture/components.md \
+        architecture/deployment.md architecture/security.md architecture/technology-stack.md \
+        architecture/nfr.md architecture/capacity.md operations/monitoring.md \
+        operations/runbooks/index.md operations/runbooks/bronze.md operations/backup-recovery.md \
+        operations/ci-cd.md";
 
     /// Every kind of page the estate (RFC 0214/0254/0265) and the curated summary write.
     const ESTATE_PAGES: &str = "index.md data-model/index.md data-model/c/index.md \

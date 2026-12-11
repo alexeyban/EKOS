@@ -104,7 +104,7 @@ artifacts:
     path: source/systems.md
     purpose: Every source system with its technology, data, connection, refresh, volume and limitations.
     covers: ["source/overview.md", "source/index.md"]
-    fill: { pending: RFC 0295 }
+    fill: { generator: lakehouse-docs }
   - id: DM-SRC-CON
     title: Source conceptual data model
     priority: should
@@ -258,42 +258,48 @@ artifacts:
     owner_role: Data Architect
     path: architecture/data-flow.md
     purpose: Sources to bronze, silver, gold and consumers, without product names.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: DA-INT
     title: Integration patterns
     priority: should
     owner_role: Data Architect
     path: architecture/integration-patterns.md
     purpose: The load patterns in use, with delivery guarantees, rerun behaviour and deleted-row handling.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: DA-LIFE
     title: Data lifecycle
     priority: should
     owner_role: Data Architect
     path: architecture/data-lifecycle.md
     purpose: Retention, history and deletion handling per layer.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: DA-CONS
     title: Consumers
     priority: should
     owner_role: Data Owner
     path: architecture/consumers.md
     purpose: Dashboards, exports and applications that read the data, and what they read.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: SA-C4-1
     title: System context (C4 level 1)
     priority: must
     owner_role: Solution Architect
     path: architecture/system-context.md
     purpose: The data product, the people who use it and the systems around it.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: SA-C4-2
     title: Containers (C4 level 2)
     priority: must
     owner_role: Solution Architect
     path: architecture/containers.md
     purpose: The deployed services with technology, version and purpose.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: SA-C4-3
     title: Components (C4 level 3)
     priority: must
@@ -301,28 +307,31 @@ artifacts:
     path: architecture/components.md
     purpose: The components of the platform and the application code, and their responsibilities.
     covers: ["architecture/index.md", "architecture/application/Architecture.md", "architecture/application/**"]
-    fill: { pending: RFC 0295 }
+    fill: { generator: lakehouse-docs }
   - id: SA-DEPL
     title: Deployment
     priority: should
     owner_role: Solution Architect
     path: architecture/deployment.md
     purpose: Where each container runs and how it is deployed.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: SA-SEC
     title: Security architecture
     priority: must
     owner_role: Security Architect
     path: architecture/security.md
     purpose: Identity and access, secrets, encryption and masking, agent write limits.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: SA-STACK
     title: Technology stack
     priority: should
     owner_role: Solution Architect
     path: architecture/technology-stack.md
     purpose: Every technology in use with its version.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: SA-NFR
     title: Non-functional requirements
     priority: must
@@ -331,14 +340,15 @@ artifacts:
     purpose: ISO/IEC 25010 characteristics with their target and what is measured.
     requires: [lakehouse-docs]
     covers: ["operations/sla.md"]
-    fill: { pending: RFC 0295 }
+    fill: { generator: lakehouse-docs }
   - id: SA-CAP
     title: Capacity
     priority: should
     owner_role: Solution Architect
     path: architecture/capacity.md
     purpose: Row counts and growth per table; compute and storage.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: REF-NAMING
     title: Naming conventions
     priority: should
@@ -497,7 +507,8 @@ artifacts:
     owner_role: Platform Engineer
     path: operations/monitoring.md
     purpose: What is monitored, the thresholds and where alerts go.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: OPS-RB
     title: Runbooks
     priority: should
@@ -506,14 +517,15 @@ artifacts:
     purpose: One runbook per pipeline - run time, freshness, retries, idempotency, recovery.
     requires: [lakehouse-docs]
     covers: ["operations/runbook.md", "operations/runbooks/**"]
-    fill: { pending: RFC 0295 }
+    fill: { generator: lakehouse-docs }
   - id: OPS-BR
     title: Backup and recovery
     priority: should
     owner_role: Platform Engineer
     path: operations/backup-recovery.md
     purpose: The recovery mechanisms that exist and the commands that restore.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: OPS-DR
     title: Disaster recovery
     priority: enterprise
@@ -527,7 +539,8 @@ artifacts:
     owner_role: Platform Engineer
     path: operations/ci-cd.md
     purpose: The workflows that build, test and deploy the pipeline.
-    fill: { pending: RFC 0295 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: OPS-CHG
     title: Changes
     priority: should
