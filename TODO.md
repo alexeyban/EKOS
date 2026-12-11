@@ -7605,8 +7605,14 @@ with a coverage page. Default level `auto`.
   diagrams in 13.6 MB — cap or split it in the data-project layout (the publishers now take it; nobody can read it)
 - [ ] Follow-up (RFC 0294): requirements from ledger documents tagged as requirements; specifications straight from
   the recovered Pentaho/Talend IR (today: from their dbt translations)
-- [ ] RFC 0296 — four-level classification, RACI ownership, DQ rules in standard form, ADR files, risk and
-  debt registers, metadata page
+- [x] RFC 0296 (2026-12-11, devlog_394; lakehouse devlog_51) — DQ rules in standard form (`DQ-nnn`: dimension,
+  threshold, severity, technical / business, last result), one ADR file per decision, four-level classification,
+  RACI ownership, metadata page; risk and debt registers merged by the composer from both generators; review
+  decisions as ADRs from the estate. iDempiere + Pagila fixture: Must 11 → 13 of 20, all 22 integrity findings in
+  the risk register, 39,933 links, 0 broken
+- [ ] Follow-up (RFC 0296): access control read from Trino / Polaris grants (GOV-ACL is a manual stub);
+  classification overrides as review decisions in the ledger (today `[governance.classification]` in
+  `lakehouse-docs.toml`); a freshness rule from the SLA when dbt has no freshness test
 - [ ] RFC 0295 — source systems inventory, logical data flow, integration patterns, lifecycle, consumers, C4
   L1–L3, security, NFR/capacity, runbooks, monitoring, backup/recovery, CI/CD
 - [ ] RFC 0297 — `_model/` twin (`[docs.twin] publish` must be chosen), OpenLineage design-time export,

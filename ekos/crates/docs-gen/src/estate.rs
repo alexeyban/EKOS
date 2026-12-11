@@ -18,6 +18,7 @@
 
 mod models;
 mod passport;
+mod registers;
 mod talend;
 
 pub use talend::assessment_markdown;
@@ -29,7 +30,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Bump when the output of [`build`] changes for the same input.
-pub const ESTATE_VERSION: u32 = 4;
+pub const ESTATE_VERSION: u32 = 5;
 
 /// Where a table stands in the RFC 0213 scope review.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +51,10 @@ pub struct SubjectLine {
     /// none, valid, stale, revoked
     pub state: String,
     pub signed_by: Option<String>,
+    /// When it was signed (RFC 0296: the decision record's date).
+    pub signed_at: Option<String>,
+    /// Why a stale sign-off no longer holds, or why it was revoked.
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1695,6 +1700,9 @@ fn home(m: &Model, counts: &[(&str, String)]) -> EstatePage {
         ("logic/index.md", "Logic"),
         ("history/index.md", "Schema history"),
         ("findings/index.md", "Findings"),
+        (registers::RISKS, "Risk register"),
+        (registers::DEBT, "Technical debt register"),
+        (registers::DECISIONS, "Review decisions"),
     ] {
         b.push_str(&format!("- {}\n", link("index.md", path, title)));
     }
@@ -1782,6 +1790,7 @@ pub fn build(input: &EstateInput<'_>) -> Vec<EstatePage> {
     let routines = routine_pages(&m, &mut pages);
     let scripts = history_pages(&m, &mut pages);
     pages.push(findings_page(&m));
+    registers::pages(&m, &mut pages);
     let talend_jobs = talend::pages(&m, &mut pages);
     let in_scope = m.tables.keys().filter(|t| m.in_scope(t)).count();
     let open: usize = m.conflicts.values().map(Vec::len).sum();
@@ -2406,6 +2415,118 @@ mod tests {
             "an out-of-scope table's finding is left out"
         );
         assert!(f.contains("95.7% dynamic"));
+    }
+
+    /// RFC 0296: every integrity finding of warning or above is a risk; open questions follow,
+    /// highest priority first; each review subject is a decision record.
+    #[test]
+    fn registers_hold_every_finding_and_subjects_are_decisions() {
+        let q = |text: &str, priority: f64, blocking: bool| {
+            KirObject::new(text, ObjectKind::Custom("OpenQuestion".into()))
+                .with_property("text", json!(text))
+                .with_property("table", json!("orders"))
+                .with_property("priority", json!(priority))
+                .with_property("blocking", json!(blocking))
+        };
+        let o = vec![
+            KirObject::new("orders", ObjectKind::Table).with_property("dialect", json!("postgres")),
+            q("what does status X mean?", 0.4, false),
+            q("is orders.total net or gross?", 0.9, true),
+            q("answered one", 0.99, false),
+        ];
+        let mut passport = PassportInput::default();
+        for (o, status) in o[1..].iter().zip(["open", "open", "answered"]) {
+            passport.questions.insert(
+                o.id.to_string(),
+                passport::QuestionState {
+                    status: status.into(),
+                    addressee: None,
+                },
+            );
+        }
+        let row = |severity: &str, kind: &str, target: &str| IntegrityRow {
+            severity: severity.into(),
+            kind: kind.into(),
+            target: target.into(),
+            location: "src/A.java:3".into(),
+            reason: "why".into(),
+        };
+        let summary = IntegritySummary {
+            computed_at: None,
+            resolution: None,
+            cross_system_resolution: None,
+            cycles: 1,
+            orphans: vec![],
+            reachability: vec![],
+            findings: vec![
+                row("warning", "ReferenceCycle", "A → B"),
+                row("error", "UnresolvedReference", "missing_table"),
+            ],
+        };
+        let subjects = [
+            SubjectLine {
+                subject: "scope".into(),
+                items: 3,
+                blocking: 0,
+                state: "valid".into(),
+                signed_by: Some("ana".into()),
+                signed_at: Some("2026-12-01".into()),
+                note: None,
+            },
+            SubjectLine {
+                subject: "pii".into(),
+                items: 2,
+                blocking: 1,
+                state: "stale".into(),
+                signed_by: Some("bo".into()),
+                signed_at: Some("2026-11-01".into()),
+                note: Some("1 items added, 0 removed, 0 changed since signing".into()),
+            },
+        ];
+        let (lic, prov, scope) = (BTreeMap::new(), Provenance::default(), BTreeMap::new());
+        let pages = build(&EstateInput {
+            objects: &o,
+            relationships: &[],
+            scope: &scope,
+            subjects: &subjects,
+            licences: &lic,
+            provenance: &prov,
+            current_conflicts: None,
+            max_er_tables: 30,
+            integrity: Some(&summary),
+            passport: &passport,
+        });
+        let risks = body(&pages, "findings/risks.md");
+        let lines: Vec<&str> = risks
+            .lines()
+            .filter(|l| l.starts_with("| High") || l.starts_with("| Medium"))
+            .collect();
+        assert_eq!(lines.len(), 4, "{risks}");
+        assert!(
+            lines[0].contains("missing_table"),
+            "an error is High and leads: {risks}"
+        );
+        assert!(
+            lines[1].contains("(blocking): is orders.total net or gross?"),
+            "{risks}"
+        );
+        assert!(lines[2].contains("A → B"), "{risks}");
+        assert!(lines[3].contains("status X"), "{risks}");
+        assert!(!risks.contains("answered one"));
+        let debt = body(&pages, "findings/tech-debt.md");
+        assert!(
+            debt.contains("`ReferenceCycle`") && debt.contains("Module cycles: **1**"),
+            "{debt}"
+        );
+        let index = body(&pages, "review-decisions/index.md");
+        assert!(
+            index.contains("| Accepted | ana on 2026-12-01 |"),
+            "{index}"
+        );
+        let pii = body(&pages, "review-decisions/pii.md");
+        assert!(pii.contains("**Status:** Superseded"), "{pii}");
+        assert!(pii.contains("**Superseded:** 1 items added"), "{pii}");
+        assert!(body(&pages, "index.md").contains("findings/risks.md"));
     }
 
     // ── RFC 0254 §3.6: the source passport ─────────────────────────────────────────────────

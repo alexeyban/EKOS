@@ -17,7 +17,7 @@ pub const DATA_PROJECT: &str = include_str!("../profiles/data-project.yaml");
 pub const GENERATORS: &[&str] = &["estate", "curated", "lakehouse-docs"];
 
 /// Pages the composer itself builds.
-pub const COMPOSERS: &[&str] = &["home", "glossary", "coverage"];
+pub const COMPOSERS: &[&str] = &["home", "glossary", "coverage", "risks", "tech-debt"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -258,7 +258,7 @@ impl Profile {
                 (None, Some(m)) if COMPOSERS.contains(&m.as_str()) => {}
                 _ => {
                     return Err(format!(
-                        "profile: placement {} {} needs one of to or merge (home, glossary)",
+                        "profile: placement {} {} needs one of to or merge (home, glossary, risks, tech-debt)",
                         r.generator, r.from
                     ));
                 }

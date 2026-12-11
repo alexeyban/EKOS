@@ -10,7 +10,8 @@
 #   missing: <text>            ... and it is partial: what it still lacks
 #   pending: <RFC>             no builder yet; a page `covers` matches makes it partial meanwhile
 #   manual: true               a person writes it; a requested one is rendered as a stub
-#   composer: home|glossary|coverage   the composer builds it
+#   composer: home|glossary|coverage|risks|tech-debt   the composer builds it (the merged ones from
+#                              the pages placement merges into it, one section per generator)
 #   fallback: manual           when the generator is absent, render a stub instead
 # requires: generators that must be present, else the artifact is "not applicable".
 # frame: true                  a page of the tree itself (home, coverage), not a standard artifact.
@@ -21,10 +22,15 @@ version: 1
 placement:
   - { generator: estate, from: "index.md", to: "source/overview.md" }
   - { generator: estate, from: "glossary/index.md", merge: glossary }
+  - { generator: estate, from: "findings/risks.md", merge: risks }
+  - { generator: estate, from: "findings/tech-debt.md", merge: tech-debt }
+  - { generator: estate, from: "review-decisions/**", to: "architecture/decisions/{path}" }
   - { generator: estate, from: "**", to: "source/{path}" }
   - { generator: curated, from: "**", to: "architecture/application/{path}" }
   - { generator: lakehouse-docs, from: "index.md", merge: home }
   - { generator: lakehouse-docs, from: "business/glossary.md", merge: glossary }
+  - { generator: lakehouse-docs, from: "architecture/decisions/risks.md", merge: risks }
+  - { generator: lakehouse-docs, from: "architecture/decisions/tech-debt.md", merge: tech-debt }
   - { generator: lakehouse-docs, from: "**", to: "{path}" }
 
 sections:
@@ -348,21 +354,21 @@ artifacts:
     path: architecture/decisions/index.md
     purpose: One record per decision - context, decision, alternatives, rationale, consequences, status.
     covers: ["architecture/decisions.md", "architecture/decisions/**"]
-    fill: { pending: RFC 0296 }
+    fill: { generator: lakehouse-docs }
   - id: RISK
     title: Risk register
     priority: should
     owner_role: Solution Architect
     path: architecture/decisions/risks.md
     purpose: Risks from findings, open questions, conflicts and failing critical rules, with their evidence.
-    fill: { pending: RFC 0296 }
+    fill: { composer: risks }
   - id: DEBT
     title: Technical debt register
     priority: enterprise
     owner_role: Solution Architect
     path: architecture/decisions/tech-debt.md
     purpose: Broken references, dead code, cycles and quality metrics below their target.
-    fill: { pending: RFC 0296 }
+    fill: { composer: tech-debt }
   - id: ROADMAP
     title: Roadmap
     priority: enterprise
@@ -379,7 +385,8 @@ artifacts:
     path: quality/data-quality-rules.md
     purpose: Every rule with id, dimension, threshold, severity, kind and last result.
     covers: ["quality/**"]
-    fill: { pending: RFC 0296 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
 
   # ── governance ─────────────────────────────────────────────────────────────────────────────
   - id: DM-TGT-DICT
@@ -405,14 +412,16 @@ artifacts:
     owner_role: Data Protection Officer
     path: governance/data-classification.md
     purpose: Public, Internal, Confidential or Restricted per column, table and source.
-    fill: { pending: RFC 0296 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: GOV-OWN
     title: Data ownership
     priority: should
     owner_role: Data Owner
     path: governance/data-ownership.md
     purpose: Responsible, accountable, consulted and informed per functional area and dataset.
-    fill: { pending: RFC 0296 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: GOV-ACL
     title: Access control
     priority: should
@@ -427,7 +436,8 @@ artifacts:
     path: governance/metadata.md
     purpose: How technical, business, operational and lineage metadata are kept, and the machine-readable exports.
     covers: ["governance/**"]
-    fill: { pending: RFC 0296 }
+    requires: [lakehouse-docs]
+    fill: { generator: lakehouse-docs }
   - id: ENT-MDM
     title: Master data management
     priority: enterprise

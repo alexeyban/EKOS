@@ -11,6 +11,7 @@ use super::store::open_store_read_only;
 use anyhow::{Context, Result};
 use ekos_compiler_core::EkosConfig;
 use ekos_docs_gen::estate::{self, EstateInput, Provenance, ScopeEntry, SubjectLine};
+use ekos_semantic::review::SignState;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -350,10 +351,30 @@ pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
             blocking: s.blocking,
             state: s.signoff.name().to_string(),
             signed_by: match &s.signoff {
-                ekos_semantic::review::SignState::Valid { signed_by, .. }
-                | ekos_semantic::review::SignState::Stale { signed_by, .. } => {
-                    Some(signed_by.clone())
-                }
+                SignState::Valid { signed_by, .. }
+                | SignState::Stale { signed_by, .. }
+                | SignState::Revoked { signed_by, .. } => Some(signed_by.clone()),
+                SignState::None => None,
+            },
+            signed_at: match &s.signoff {
+                SignState::Valid { signed_at, .. }
+                | SignState::Stale { signed_at, .. }
+                | SignState::Revoked { signed_at, .. } => Some(signed_at.clone()),
+                SignState::None => None,
+            },
+            note: match &s.signoff {
+                SignState::Stale {
+                    added,
+                    removed,
+                    changed,
+                    ..
+                } => Some(format!(
+                    "{} items added, {} removed, {} changed since signing",
+                    added.len(),
+                    removed.len(),
+                    changed.len()
+                )),
+                SignState::Revoked { reason, .. } => Some(reason.clone()),
                 _ => None,
             },
         })

@@ -391,6 +391,13 @@ fn decide<'a>(
         if !generators.contains(g.as_str()) {
             if f.fallback.is_some() {
                 d(State::Manual, Some(a.path.clone()), None)
+            } else if let Some(p) = first_cover.clone() {
+                // Another generator wrote part of it (the source's review decisions under the ADRs).
+                d(
+                    State::Partial,
+                    Some(p),
+                    Some(format!("needs {g} for {}", a.path)),
+                )
             } else {
                 d(State::NotApplicable, None, Some(format!("needs {g}")))
             }
@@ -429,8 +436,8 @@ fn decide<'a>(
         // composer
         let name = f.composer.as_deref().unwrap_or_default();
         let has_input = match name {
-            "glossary" => merged.contains_key("glossary"),
-            _ => true,
+            "home" | "coverage" => true,
+            other => merged.contains_key(other),
         };
         if has_input {
             d(State::Generated, Some(a.path.clone()), None)
@@ -438,7 +445,7 @@ fn decide<'a>(
             d(
                 State::Missing,
                 None,
-                Some("no generator produced a glossary".into()),
+                Some(format!("no generator produced a {name} page")),
             )
         }
     };
@@ -710,24 +717,57 @@ fn stub_pages(input: &ComposeInput<'_>, decided: &[Decided<'_>]) -> Vec<Composed
         .collect()
 }
 
-/// One glossary: the data product's terms, then the source application's.
-fn glossary_page(
+/// (artifact, merge name, (generator, section heading) in order).
+type Merged = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+/// The pages merged into one composer page (the glossary, the risk and technical-debt
+/// registers): one section per generator, the data product's first.
+const MERGED: &[Merged] = &[
+    (
+        "BUS-GLOSS",
+        "glossary",
+        &[
+            ("lakehouse-docs", "Terms of the data product"),
+            ("estate", "Terms of the source application"),
+        ],
+    ),
+    (
+        "RISK",
+        "risks",
+        &[
+            ("lakehouse-docs", "Data product"),
+            ("estate", "Source application"),
+        ],
+    ),
+    (
+        "DEBT",
+        "tech-debt",
+        &[
+            ("lakehouse-docs", "Data product"),
+            ("estate", "Source application"),
+        ],
+    ),
+];
+
+fn merged_page(
     input: &ComposeInput<'_>,
     l: &Layout<'_>,
     by_id: &BTreeMap<&str, &Decided<'_>>,
     moves: &Moves,
+    (id, name, sections): Merged,
 ) -> Option<ComposedPage> {
-    let d = by_id.get("BUS-GLOSS").filter(|d| d.state.rendered())?;
+    let d = by_id.get(id).filter(|d| d.state.rendered())?;
     let path = &d.artifact.path;
-    let srcs = l.merged.get("glossary").cloned().unwrap_or_default();
+    let srcs = l.merged.get(name).cloned().unwrap_or_default();
     let mut body = String::new();
-    for (generator, heading) in [
-        ("lakehouse-docs", "Terms of the data product"),
-        ("estate", "Terms of the source application"),
-    ] {
-        for s in srcs.iter().filter(|s| s.generator == generator) {
+    for (generator, heading) in sections {
+        for s in srcs.iter().filter(|s| s.generator == *generator) {
             let b = rebase(body_of(&s.text), &s.generator, &s.path, path, moves);
-            body.push_str(&format!("## {heading}\n\n{}\n\n", b.trim_end()));
+            body.push_str(&format!("## {heading}\n\n{}\n\n", demote(b.trim_end())));
         }
     }
     Some(composer_page(
@@ -737,6 +777,24 @@ fn glossary_page(
         d,
         body.trim_end(),
     ))
+}
+
+/// A merged page's own headings go one level down, under its generator's section.
+fn demote(body: &str) -> String {
+    let mut fence = false;
+    body.lines()
+        .map(|line| {
+            if line.trim_start().starts_with("```") {
+                fence = !fence;
+            }
+            if !fence && line.starts_with("##") {
+                format!("#{line}")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// 5. The coverage data.
@@ -802,7 +860,11 @@ pub fn compose(input: &ComposeInput<'_>) -> Result<Composed, String> {
 
     let (mut out, not_rendered) = render_placed(input, &layout, &by_id, &moves);
     out.extend(stub_pages(input, &decided));
-    out.extend(glossary_page(input, &layout, &by_id, &moves));
+    out.extend(
+        MERGED
+            .iter()
+            .filter_map(|m| merged_page(input, &layout, &by_id, &moves, *m)),
+    );
 
     let coverage = coverage_of(
         input,
@@ -1414,6 +1476,105 @@ mod tests {
         assert!(get(&c, "source/findings/index.md").contains("last_updated: unknown\n"));
     }
 
+    #[test]
+    fn the_registers_merge_both_sides_and_decisions_are_records() {
+        let mut pages = estate();
+        pages.extend(lakehouse());
+        for (g, path, body) in [
+            (
+                "estate",
+                "findings/risks.md",
+                "Risks.\n\n| severity | risk |\n|---|---|\n| Medium | `ReferenceCycle` a → b |\n\n## Mitigations\n\nx",
+            ),
+            (
+                "estate",
+                "findings/tech-debt.md",
+                "Debt. [Findings](index.md)",
+            ),
+            ("estate", "review-decisions/index.md", "[scope](scope.md)"),
+            (
+                "estate",
+                "review-decisions/scope.md",
+                "- **Status:** Accepted",
+            ),
+            (
+                "lakehouse-docs",
+                "architecture/decisions/risks.md",
+                "| High | Rule DQ-012 fails | [DQ-012](../../quality/data-quality-rules.md) |",
+            ),
+            (
+                "lakehouse-docs",
+                "architecture/decisions/tech-debt.md",
+                "| doc coverage | 4/8 |",
+            ),
+            (
+                "lakehouse-docs",
+                "architecture/decisions/index.md",
+                "[ADR-001](ADR-001-x.md) [risks](risks.md)",
+            ),
+            (
+                "lakehouse-docs",
+                "architecture/decisions/ADR-001-x.md",
+                "- **Status:** Accepted",
+            ),
+            (
+                "lakehouse-docs",
+                "quality/data-quality-rules.md",
+                "| DQ-012 |",
+            ),
+        ] {
+            pages.push(page(g, path, path, body));
+        }
+        let c = run(&pages, Level::Auto);
+        for id in ["RISK", "DEBT", "ADR", "DQ-RULES"] {
+            assert_eq!(state(&c, id), State::Generated, "{id}");
+        }
+        let risks = get(&c, "architecture/decisions/risks.md");
+        let (product, source) = risks.split_once("## Source application").unwrap();
+        assert!(
+            product.contains("## Data product") && product.contains("Rule DQ-012 fails"),
+            "{risks}"
+        );
+        assert!(
+            product.contains("](../../quality/data-quality-rules.md)"),
+            "{risks}"
+        );
+        assert!(source.contains("`ReferenceCycle` a → b"), "{risks}");
+        assert!(
+            source.contains("### Mitigations"),
+            "a merged page's headings go one level down: {risks}"
+        );
+        // The estate's link to its findings page follows that page under source/.
+        assert!(
+            get(&c, "architecture/decisions/tech-debt.md")
+                .contains("](../../source/findings/index.md)")
+        );
+        // The lakehouse index's link to the merged register goes to the composed page.
+        let index = get(&c, "architecture/decisions/index.md");
+        assert!(
+            index.contains("[risks](../../architecture/decisions/risks.md)"),
+            "{index}"
+        );
+        assert!(get(&c, "architecture/decisions/review-decisions/scope.md").contains("Accepted"));
+        assert!(
+            !c.pages.iter().any(|p| p.path == "source/findings/risks.md"),
+            "merged, not placed"
+        );
+        // Without lakehouse-docs, the source's review decisions alone make the ADRs partial.
+        let mut alone = estate();
+        alone.push(page(
+            "estate",
+            "review-decisions/index.md",
+            "Review decisions",
+            "x",
+        ));
+        alone.push(page("estate", "findings/risks.md", "Risk register", "x"));
+        let c = run(&alone, Level::Auto);
+        assert_eq!(state(&c, "ADR"), State::Partial);
+        assert_eq!(state(&c, "RISK"), State::Generated);
+        assert_eq!(state(&c, "DQ-RULES"), State::NotApplicable);
+    }
+
     /// Every page lakehouse-docs writes for its Pagila fixture (`tools/lakehouse-docs/tests/fixtures`
     /// in ekos-lakehouse, 2026-12-10), plus the conditional `target/other-models.md`.
     const LAKEHOUSE_PAGES: &str = "architecture/decisions.md architecture/index.md business/glossary.md \
@@ -1431,7 +1592,10 @@ mod tests {
         lineage/stm/source-to-bronze.md lineage/stm/gold-to-source.md \
         target/transformations/index.md target/transformations/TR-001-gold__x.md \
         business/business-rules.md business/requirements.md operations/pipeline-catalog.md \
-        operations/error-handling.md";
+        operations/error-handling.md quality/data-quality-rules.md governance/data-classification.md \
+        governance/data-ownership.md governance/metadata.md architecture/decisions/index.md \
+        architecture/decisions/ADR-001-load-engine.md architecture/decisions/risks.md \
+        architecture/decisions/tech-debt.md";
 
     /// Every kind of page the estate (RFC 0214/0254/0265) and the curated summary write.
     const ESTATE_PAGES: &str = "index.md data-model/index.md data-model/c/index.md \
@@ -1439,7 +1603,8 @@ mod tests {
         lifecycles/index.md logic/index.md logic/documentno.md history/index.md history/x.md \
         findings/index.md talend/index.md talend/p/index.md talend/p/jobs/ja.md \
         talend/p/assessment.md conceptual-model.md logical-model.md logical-model/c.md \
-        physical-model.md data-dictionary.md data-dictionary/c.md";
+        physical-model.md data-dictionary.md data-dictionary/c.md findings/risks.md \
+        findings/tech-debt.md review-decisions/index.md review-decisions/scope.md";
     const CURATED_PAGES: &str = "README.md Architecture.md API.md SequenceDiagrams.md";
 
     #[test]
@@ -1463,7 +1628,7 @@ mod tests {
         assert_eq!(c.coverage.not_rendered, 0);
         let written = c.pages.len();
         let merged = c.coverage.merged.len();
-        let composer_pages = 3; // home, glossary, coverage
+        let composer_pages = 5; // home, glossary, coverage, risks, tech-debt
         let stubs = c
             .coverage
             .artifacts

@@ -1224,6 +1224,33 @@ The ids are kept in `<docs>/_ekos/ids.json`: a new model gets the next free numb
 never reused. On iDempiere with the Pagila fixture, all seven artifacts are generated and Must coverage goes from 8
 to 11 of 20.
 
+**Governance, data quality and decisions (RFC 0296).** With lakehouse-docs included, the tree also has:
+- **Data-quality rules** (`quality/data-quality-rules.md`): every dbt test, singular test, table reconciliation and
+  `lakehouse check` metric as one rule `DQ-nnn`, with dataset, column, expression, dimension (completeness,
+  uniqueness, validity, consistency, timeliness, accuracy — from the test type), threshold (`warn_if` / `error_if`,
+  else 100 %), severity (a build-failing test Critical, a `warn` test High, a check metric Medium; `[governance.severity]`
+  overrides one), kind (*technical*, or *business* when it checks a `BR`, a claim from code, a described or a singular
+  test) and last result. Failing rules come first.
+- **Decision records** (`architecture/decisions/`): one ADR file per decision — the platform decisions with the plan
+  settings they rest on, one per load pattern listing its tables and their evidence, masking and refused tables —
+  with context, decision, alternatives and rationale (manual), consequences and status. The source's RFC 0213 review
+  subjects are decision records too (`review-decisions/`: Accepted, Superseded with what changed, Deprecated,
+  Proposed). The old `architecture/decisions.md` points to the index.
+- **Risk and technical-debt registers**, one page each, merged from both sides: the data product's failing Critical
+  rules, unhealthy tables, unreviewed personal data and refused tables; the source's reference integrity errors and
+  warnings, conflicts, invalid objects, Talend findings and open questions. Each risk links its evidence and says what
+  depends on it; debt lists integrity findings, cycles, unused objects, check metrics below target and partial
+  specifications. Mitigations are for a person.
+- **Classification** (Public, Internal, Confidential, Restricted) per column, table, silver/gold dataset and source:
+  an approved mask is Restricted, an unreviewed classifier candidate Confidential (*pending review*), the rest the
+  `[governance] default-class`; a person overrides a column with a reason. The data dictionary shows each column's class.
+- **Ownership (RACI)** per functional area and dataset from `[[owners]]` (`scope`, `raci`), with the count of
+  datasets without an accountable owner; **metadata management**: where each kind of metadata is kept, its
+  machine-readable exports and the ISO/IEC 11179 fields of a data element.
+
+Access control and the roadmap stay pages for a person. On iDempiere with the Pagila fixture, Must coverage goes from
+11 to 13 of 20 and every integrity finding of warning or above is in the risk register.
+
 ### Oracle as a lakehouse source (RFC 0216)
 
 [EKOS Lakehouse](https://github.com/alexeyban/ekos-lakehouse) reads Oracle as well as PostgreSQL. In

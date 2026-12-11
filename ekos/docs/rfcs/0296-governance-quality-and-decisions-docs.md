@@ -1,6 +1,8 @@
 # RFC 0296: Governance, data quality and decision records
 
 **Status:** Accepted (2026-12-10, owner: "start work"; proposed 2026-12-08 as 0285, renumbered — 0281–0286 were taken by the ETL-verify series)
+**Status of the work:** built 2026-12-11 (EKOS devlog_394, ekos-lakehouse devlog_51): DQ-RULES, ADR, RISK, DEBT,
+GOV-CLASS, GOV-OWN and GOV-META generated on iDempiere + the Pagila fixture; GOV-ACL and ROADMAP stay manual (see the notes).
 **Umbrella:** RFC 0292. **Builds on:** RFC 0208 (PII register, DQ catalogue, decisions page), RFC 0233 (integrity
 index), RFC 0213 (review decisions and sign-off), RFC 0254 (open questions).
 **Code:** ekos-lakehouse `tools/lakehouse-docs`. EKOS `docs-gen::estate` (findings, integrity).
@@ -97,3 +99,47 @@ and which ISO/IEC 11179 data-element fields the twin carries (RFC 0297).
 On Pagila, every dbt test appears exactly once in DQ-RULES, with a dimension and a severity. `decisions.md` is
 split into ADR files, and the old path redirects. Every iDempiere estate finding with a severity of warning or
 above appears in the risk register.
+
+## Implementation notes (2026-12-11)
+
+Decisions taken while building it, against the text above:
+
+- **DQ rules** (`lakehouse_docs/governance.py`). One rule per dbt test (generic and singular), per source table's
+  reconciliation and per `lakehouse check` metric; ids `DQ-nnn` in the same `<docs>/_ekos/ids.json` as RFC 0294's.
+  Two identical tests on one column get `#2` in their subject, so each still appears once. Dimensions: `not_null` →
+  completeness, `unique` / unique combination → uniqueness, `accepted_values` → validity, `relationships` →
+  consistency, `recency` / `freshness` → timeliness, reconciliation and a singular `reconcile_*` test → accuracy,
+  any other test → validity; check metrics are completeness except drift and lint (consistency). Thresholds are
+  `warn_if` / `error_if` when a test has them, else 100 %. Severity as the RFC says; `[governance.severity]
+  "DQ-007" = "Low"` overrides one. A test is **business** when it checks a `BR` (a mart term's column), comes from
+  application code, was described by a person, or is a singular test; anything else is technical. Pagila has no
+  freshness test, so it has no timeliness rule.
+- **Classification.** Overrides are `[governance.classification]` entries in `lakehouse-docs.toml`, each with a
+  reason, not review decisions in the ledger: lakehouse-docs does not read the ledger. A silver or gold column takes
+  the highest class of its lineage roots, so a masked column stays Restricted (a keyed hash is still personal data).
+  The data dictionary gained a *Class* column. The source's class per table (RFC 0295) is on the classification page.
+- **Ownership.** `[[owners]]` gained `scope` (an area or dataset glob) and `raci` (letters). Without `raci`, a
+  *Data owner* is Accountable and a *Technical owner* Responsible (the roles the example configuration uses); any
+  other role is listed as needing letters.
+- **ADRs.** Platform ADRs keep their old numbers 001–006 (claimed in that order on a first run) and name the plan
+  settings they rest on. Load decisions are one ADR per (mode, delete detection) pattern with every table's evidence.
+  Masking and refused tables are review ADRs. The old `architecture/decisions.md` stays as a one-line page pointing to
+  the index (Markdown has no redirect; the publishers keep it as a page with its own title).
+- **Review decisions** (RFC 0213) come from the estate, not lakehouse-docs: `review-decisions/<subject>.md` per review
+  subject — Accepted while signed, Superseded when stale (with what changed), Deprecated when revoked, Proposed while
+  unsigned — placed under `architecture/decisions/review-decisions/`. `SubjectLine` gained `signed_at` and `note`.
+  Without lakehouse-docs, these pages make ADR *partial* (the composer now treats a covered page as partial when the
+  artifact's generator is absent, instead of not applicable).
+- **Risks and technical debt** have one page per side, merged by the composer like the glossary (composer names
+  `risks` and `tech-debt`; sections *Data product*, then *Source application*; the merged page's own headings go one
+  level down). Source risks: every reference integrity error (High) and warning (Medium), open conflicts grouped by
+  type, invalid database objects, Talend findings by class, open questions (highest priority first; blocking ones
+  High). Data-product risks: failing Critical DQ rules, tables whose health is failing / unverified / late, PII
+  candidates not reviewed, refused tables. Impact: what reads the dataset downstream (`ref` graph), or for a source
+  table the foreign keys into it and the routines that read or write it; an integrity finding names its code
+  location. Debt: integrity findings, cycles and unused objects (source); check metrics below target and partial
+  transformation specifications (data product). Mitigations and the plan are manual sections.
+- **Access control and roadmap** stay manual (stubs): reading grants from Trino or Polaris is the follow-up.
+- **Metadata** lists the stores and exports per kind of metadata and the ISO/IEC 11179 fields each data element
+  carries, with the page that shows each.
+
