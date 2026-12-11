@@ -1137,6 +1137,68 @@ pub struct DocsConfig {
     /// owner role (`Data Architect`) → a person or team. Unnamed artifacts show their role.
     #[serde(default)]
     pub owners: std::collections::BTreeMap<String, String>,
+    /// RFC 0297: `[docs.twin]` — where the machine-readable twin (`_model/`) goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<DocsTwinConfig>,
+}
+
+/// RFC 0297: `[docs.twin]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct DocsTwinConfig {
+    /// `repo`: `_model/` is written beside the pages and stays in the repository (publishers skip
+    /// it); `wiki`: publishers attach it to the wiki; `both`; `none`: not written. Must be chosen
+    /// before `--layout data-project` runs: nothing leaves the repository before then.
+    pub publish: TwinPublish,
+}
+
+/// RFC 0297: where the twin goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TwinPublish {
+    Repo,
+    Wiki,
+    Both,
+    None,
+}
+
+impl TwinPublish {
+    pub const ALL: [TwinPublish; 4] = [Self::Repo, Self::Wiki, Self::Both, Self::None];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Repo => "repo",
+            Self::Wiki => "wiki",
+            Self::Both => "both",
+            Self::None => "none",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.as_str() == s)
+    }
+
+    /// What the choice does, in words (the prompt and the console show it).
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Repo => {
+                "write _model/ beside the pages; it stays in the repository and no wiki receives it"
+            }
+            Self::Wiki => "write _model/ and let the publishers attach it to the wiki",
+            Self::Both => "write _model/, keep it in the repository and attach it to the wiki",
+            Self::None => "write no _model/; `ekos docs check` then checks ledger drift only",
+        }
+    }
+
+    /// `_model/` is written.
+    pub fn writes(self) -> bool {
+        self != Self::None
+    }
+
+    /// The publishers attach `_model/`.
+    pub fn to_wiki(self) -> bool {
+        matches!(self, Self::Wiki | Self::Both)
+    }
 }
 
 /// RFC 0253: `[ocr]` — local OCR (Tesseract). Never a remote model: images stay on the machine.

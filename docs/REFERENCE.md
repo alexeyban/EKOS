@@ -1273,6 +1273,32 @@ Access control and the roadmap stay pages for a person. On iDempiere with the Pa
 `ekos-lakehouse lakehouse runs --json` lists every recorded run; `lakehouse_docs collect` stores it. On iDempiere with
 the Pagila fixture, all 17 artifacts are generated and Must coverage reaches 20 of 20.
 
+**The machine-readable twin and `ekos docs check` (RFC 0297).**
+- **The twin:** `_model/` beside the pages, written from the same model as the pages. It holds:
+  - one YAML per dataset (source, bronze, silver, gold): columns with type, nullability, logical type, class,
+    definition, value domain, rules and inputs, plus steward, registration status, its page and that page's `doc_id`;
+  - `stm.csv`;
+  - `dq-rules.yaml`, `business-rules.yaml`, `requirements.yaml`;
+  - `ids.json`, `coverage.json`;
+  - one OpenLineage RunEvent per job, marked as design-time lineage;
+  - `manifest.json` with every file's SHA-256.
+- **Where it goes** is `[docs.twin] publish` in `ekos.toml`:
+  - `repo` keeps it in the repository and publishers skip it;
+  - `wiki` lets the publishers attach it;
+  - `both` does both;
+  - `none` writes none.
+
+  The first `--layout data-project` run asks, at a terminal, and saves the answer. Without a terminal it stops and
+  names the setting. `ekos docs twin <choice>` sets it, and `--twin` overrides it for one run.
+- **`ekos docs check [--docs <dir>] [--min-must <pct>] [--json]`** reports:
+  - pages whose tables changed since the docs were generated (ledger drift);
+  - hand-edited, missing or extra twin files;
+  - manual sections that name a column a documented table no longer has;
+  - Must coverage below the threshold.
+
+  Any finding exits 1. `ekos-lakehouse lakehouse docs check --live` also compares the source with the documented
+  physical model. The lakehouse's Generate runs the check and the Documentation page shows the result.
+
 ### Oracle as a lakehouse source (RFC 0216)
 
 [EKOS Lakehouse](https://github.com/alexeyban/ekos-lakehouse) reads Oracle as well as PostgreSQL. In

@@ -40,7 +40,134 @@ fn generate(ws: &Path, out: &Path, extra: &[&str]) -> String {
         out.as_str(),
     ];
     args.extend_from_slice(extra);
+    // RFC 0297: a run must know where the twin goes; tests that do not care keep it in the repo.
+    if !extra.contains(&"--twin") {
+        args.extend_from_slice(&["--twin", "repo"]);
+    }
     ok(ws, &args)
+}
+
+fn check(ws: &Path, extra: &[&str]) -> (bool, String) {
+    let mut args = vec!["docs", "check"];
+    args.extend_from_slice(extra);
+    let o = run(ws, &args);
+    (
+        o.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        ),
+    )
+}
+
+/// RFC 0297 "Done when": the check passes on a fresh generation and fails after a hand edit of
+/// a dataset file, after a ledger commit that changes a documented table, and on a manual section
+/// naming a column that is gone; nothing runs before the twin's destination is chosen.
+#[test]
+fn docs_check_passes_fresh_and_fails_on_each_kind_of_drift() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+    let out = dir.path().join("docs");
+    let o_str = out.to_string_lossy().to_string();
+    let base = [
+        "docs",
+        "generate",
+        "--layout",
+        "data-project",
+        "--output",
+        o_str.as_str(),
+    ];
+
+    // Unset and nobody to ask: refused, naming the setting; nothing written.
+    let o = run(&ws, &base);
+    assert!(!o.status.success());
+    assert!(String::from_utf8_lossy(&o.stderr).contains("[docs.twin] publish is not set"));
+    assert!(!out.exists());
+
+    ok(&ws, &["docs", "twin", "repo"]);
+    assert!(
+        std::fs::read_to_string(ws.join("ekos.toml"))
+            .unwrap()
+            .contains("publish = \"repo\"")
+    );
+    ok(&ws, &base);
+    let model = out.join("_model");
+    let store = model.join("datasets/source.store.yaml");
+    let yaml = std::fs::read_to_string(&store).unwrap();
+    assert!(
+        yaml.contains("page: source/data-model/") && yaml.contains("doc_id: "),
+        "{yaml}"
+    );
+    assert!(model.join("coverage.json").is_file() && model.join("manifest.json").is_file());
+    let (passed, text) = check(&ws, &[]);
+    assert!(passed, "{text}");
+    assert!(text.contains("ok: no finding"), "{text}");
+
+    // A hand edit of a dataset file.
+    std::fs::write(&store, yaml.replace("name: store", "name: shop")).unwrap();
+    let (passed, text) = check(&ws, &[]);
+    assert!(!passed && text.contains("edited by hand"), "{text}");
+    ok(&ws, &base);
+    assert!(check(&ws, &[]).0, "a regeneration puts the twin back");
+
+    // A manual section naming a column the table does not have.
+    let page = out.join("business/index.md");
+    let text = std::fs::read_to_string(&page).unwrap();
+    let edited = text.replacen(
+        "_To be written",
+        "See `store.s_no_such_column`. _To be written",
+        1,
+    );
+    assert_ne!(
+        edited, text,
+        "the business overview is a stub with a manual section"
+    );
+    std::fs::write(&page, edited).unwrap();
+    let (passed, text) = check(&ws, &["--json"]);
+    assert!(!passed, "{text}");
+    let report: serde_json::Value = serde_json::from_str(&text[text.find('{').unwrap()..]).unwrap();
+    assert_eq!(report["findings"][0]["check"], "manual", "{report:#}");
+    std::fs::write(
+        &page,
+        std::fs::read_to_string(&page)
+            .unwrap()
+            .replace("See `store.s_no_such_column`. ", ""),
+    )
+    .unwrap();
+    assert!(check(&ws, &[]).0);
+
+    // A ledger commit that changes a documented table.
+    let sql = ws.join("db/tpcds.sql");
+    let ddl = std::fs::read_to_string(&sql).unwrap();
+    std::fs::write(
+        &sql,
+        ddl.replace(
+            "    s_store_name         varchar(50),\n",
+            "    s_store_name         varchar(50),\n    s_manager            varchar(40),\n",
+        ),
+    )
+    .unwrap();
+    common::pipeline(&ws);
+    let (passed, text) = check(&ws, &[]);
+    assert!(!passed, "{text}");
+    assert!(
+        text.contains("ledger") && text.contains("store.md: its table changed"),
+        "{text}"
+    );
+    ok(&ws, &base);
+    assert!(check(&ws, &[]).0, "regenerated: in step again");
+
+    // `none` removes the twin; the check then looks at the ledger only.
+    let o = generate(&ws, &out, &["--twin", "none"]);
+    assert!(o.contains("old file(s) removed"), "{o}");
+    assert!(!model.exists());
+    let (passed, text) = check(&ws, &[]);
+    assert!(
+        passed && text.contains("only ledger drift is checked"),
+        "{text}"
+    );
 }
 
 #[test]

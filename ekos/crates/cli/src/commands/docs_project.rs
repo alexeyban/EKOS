@@ -9,7 +9,7 @@
 
 use super::docs_estate;
 use anyhow::{Context, Result};
-use ekos_compiler_core::EkosConfig;
+use ekos_compiler_core::{EkosConfig, TwinPublish};
 use ekos_docs_gen::compose::{self, ComposeInput, SignOff, SourcePage};
 /// The profile level (`auto`, `must`, `should`, `enterprise`), for an extension calling [`generate`].
 pub use ekos_docs_gen::profile::Level;
@@ -93,6 +93,34 @@ fn signoff(s: &SignState) -> Option<SignOff> {
     }
 }
 
+/// The ledger's commit as the docs name it: a hash of the manifest the latest `ekos commit`
+/// promoted, which changes with every commit and only then.
+pub fn ledger_commit(config: &EkosConfig, cwd: &Path) -> Option<String> {
+    let path = config
+        .ekos_dir(cwd)
+        .join(crate::freshness::COMMITTED_MANIFEST);
+    std::fs::read(&path)
+        .ok()
+        .map(|b| hex::encode(Sha256::digest(&b))[..12].to_string())
+}
+
+/// Composed page → the digest of what it is built from (RFC 0297, for `docs check`).
+pub fn page_digests(
+    profile: &Profile,
+    datasets: &[ekos_docs_gen::estate::twin::TwinDataset],
+) -> BTreeMap<String, String> {
+    datasets
+        .iter()
+        .map(|d| {
+            let page = match profile.place("estate", &d.page) {
+                Some(ekos_docs_gen::profile::Place::Path(p)) => p,
+                _ => d.page.clone(),
+            };
+            (page, d.digest.clone())
+        })
+        .collect()
+}
+
 /// `ekos docs generate --layout data-project`
 pub fn generate(
     config: &EkosConfig,
@@ -100,7 +128,10 @@ pub fn generate(
     output: &Path,
     level: Level,
     includes: &[(String, PathBuf)],
+    twin: Option<TwinPublish>,
 ) -> Result<()> {
+    // RFC 0297: asked (or refused) before any work, so nothing is written before the choice.
+    let twin = super::docs_twin::resolve(config, cwd, twin)?;
     let profile = Profile::data_project();
     let started = std::time::Instant::now();
     let ms = |t: std::time::Instant| t.elapsed().as_millis() as u64;
@@ -162,10 +193,7 @@ pub fn generate(
         .as_ref()
         .and_then(|m| m.committed_at)
         .map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
-    // A commit is identified by the manifest it promoted: it changes with every commit and only then.
-    let ledger_commit = std::fs::read(&committed_path)
-        .ok()
-        .map(|b| hex::encode(Sha256::digest(&b))[..12].to_string());
+    let ledger_commit = ledger_commit(config, cwd);
     let signoffs: BTreeMap<String, SignOff> = run
         .signoffs
         .iter()
@@ -195,6 +223,17 @@ pub fn generate(
         .map(|p| (p.path.clone(), p.text.clone()))
         .collect();
     let w = docs_estate::write_files(output, &files, MARKERS)?;
+    let coverage = serde_json::to_value(&composed.coverage)?;
+    let twin_files = super::docs_twin::files(&super::docs_twin::TwinInput {
+        choice: twin,
+        profile: &profile,
+        includes,
+        source: &run.twin,
+        coverage: &coverage,
+        ledger_commit: ledger_commit.as_deref(),
+        owners: &config.docs.owners,
+    });
+    let tw = super::docs_twin::write(output, &twin_files)?;
 
     let record = serde_json::json!({
         "output": crate::home::canonical_dir(output)
@@ -209,6 +248,10 @@ pub fn generate(
         "committed_at": last_updated,
         "generators": pages.iter().map(|p| p.generator.as_str()).collect::<std::collections::BTreeSet<_>>(),
         "coverage": composed.coverage,
+        // RFC 0297: what `ekos docs check` compares against.
+        "twin": twin.as_str(),
+        "ledger_commit": ledger_commit,
+        "digests": page_digests(&profile, &run.twin),
     });
     let record_path = config.ekos_dir(cwd).join(RECORD);
     if let Some(dir) = record_path.parent() {
@@ -227,6 +270,18 @@ pub fn generate(
         output.display()
     );
     println!("  {}", composed.coverage.headline);
+    if twin.writes() {
+        println!(
+            "  twin: {} file(s) in {}/ — {} written, {} removed ([docs.twin] publish = \"{}\")",
+            tw.files,
+            super::docs_twin::DIR,
+            tw.written.len(),
+            tw.removed.len(),
+            twin.as_str()
+        );
+    } else if !tw.removed.is_empty() {
+        println!("  twin: none; {} old file(s) removed", tw.removed.len());
+    }
     if !composed.coverage.unclaimed.is_empty() {
         println!(
             "  {} page(s) belong to no artifact: kept under architecture/other/",

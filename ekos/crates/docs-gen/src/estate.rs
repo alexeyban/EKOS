@@ -20,6 +20,7 @@ mod models;
 mod passport;
 mod registers;
 mod talend;
+pub mod twin;
 
 pub use talend::assessment_markdown;
 

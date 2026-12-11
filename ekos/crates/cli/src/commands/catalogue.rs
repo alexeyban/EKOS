@@ -171,6 +171,9 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("marketing publish", Class::Local, true),
     ("marketing post", Class::Local, false),
     ("docs generate", Class::Write, true),
+    ("docs check", Class::Read, false),
+    // Edits ekos.toml: where the documentation's machine-readable twin may go (RFC 0297).
+    ("docs twin", Class::Admin, false),
     ("graph export", Class::Read, false),
     ("dbt generate", Class::Write, false),
     ("architecture investigate", Class::Write, true),

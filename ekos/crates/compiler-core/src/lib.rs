@@ -10,9 +10,9 @@ pub use cache::{config_hash, record_manifest, should_recompute};
 pub use compiler::{Compiler, CompilerError};
 pub use config::{
     DatabaseConfig, DatabaseDictionary, DatabaseKind, DatabaseProfile, DocsEstateConfig,
-    EkosConfig, InboxConfig, InteractionConfig, MigrateConnection, ObserveBase, OcrConfig,
-    ProjectLocation, ReviewConfig, ReviewScopeConfig, RoleNames, ScopeClassRule, SourceConfig,
-    SourceKind, TicketsConfig, is_valid_name,
+    DocsTwinConfig, EkosConfig, InboxConfig, InteractionConfig, MigrateConnection, ObserveBase,
+    OcrConfig, ProjectLocation, ReviewConfig, ReviewScopeConfig, RoleNames, ScopeClassRule,
+    SourceConfig, SourceKind, TicketsConfig, TwinPublish, is_valid_name,
 };
 pub use diagnostics::{Diagnostic, DiagnosticSink, Severity, SourceLocation as DiagnosticLocation};
 pub use pass::{CompilerPass, PassContext, PassError, PassManager, SchedulerError};

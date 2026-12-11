@@ -1205,6 +1205,31 @@ enum DocsCommands {
         /// Skip the --prose confirmation prompt
         #[arg(long)]
         yes: bool,
+        /// --layout data-project: where the machine-readable twin (`_model/`) goes for this run —
+        /// repo, wiki, both or none (default: `[docs.twin] publish`; RFC 0297)
+        #[arg(long, value_name = "repo|wiki|both|none")]
+        twin: Option<String>,
+    },
+    /// RFC 0297: is the generated `--layout data-project` tree still true? Ledger drift (pages
+    /// whose tables changed since), twin drift (hand-edited `_model/` files), manual sections
+    /// naming columns that are gone, and Must coverage. Exit 1 on any finding.
+    Check {
+        /// The docs tree (default: the latest generation's output)
+        #[arg(long, value_name = "DIR")]
+        docs: Option<PathBuf>,
+        /// A finding when fewer than this share (%) of the Must artifacts are generated
+        #[arg(long, value_name = "PCT")]
+        min_must: Option<f64>,
+        /// Machine-readable output
+        #[arg(long)]
+        json: bool,
+    },
+    /// RFC 0297: choose where the machine-readable twin goes — repo (it stays in the
+    /// repository), wiki (the publishers attach it), both, or none — saved as `[docs.twin]
+    /// publish` in the project's ekos.toml
+    Twin {
+        /// repo, wiki, both or none
+        choice: String,
     },
 }
 
@@ -4530,6 +4555,12 @@ async fn dispatch_marketing(
 }
 
 /// `ekos docs …`
+fn parse_twin(s: &str) -> Result<ekos_compiler_core::TwinPublish> {
+    ekos_compiler_core::TwinPublish::parse(s).ok_or_else(|| {
+        anyhow::anyhow!("--twin / docs twin: expected repo, wiki, both or none, not {s:?}")
+    })
+}
+
 async fn dispatch_docs(
     subcommand: DocsCommands,
     config: &ekos_compiler_core::EkosConfig,
@@ -4544,9 +4575,11 @@ async fn dispatch_docs(
             include,
             prose,
             yes,
+            twin,
         } => {
             let output =
                 crate::commands::docs::resolve_output_dir(&config.output_base(cwd), output);
+            let twin = twin.as_deref().map(parse_twin).transpose()?;
             let format = crate::commands::docs::Format::parse(&format)?;
             let layout = crate::commands::docs::Layout::parse(&layout)?;
             if layout == crate::commands::docs::Layout::DataProject {
@@ -4562,13 +4595,42 @@ async fn dispatch_docs(
                     .map(|s| crate::commands::docs_project::parse_include(s))
                     .collect::<Result<Vec<_>>>()?;
                 return crate::commands::docs_project::generate(
-                    config, cwd, &output, level, &includes,
+                    config, cwd, &output, level, &includes, twin,
                 );
             }
-            if profile != "auto" || !include.is_empty() {
-                anyhow::bail!("--profile and --include apply to --layout data-project only");
+            if profile != "auto" || !include.is_empty() || twin.is_some() {
+                anyhow::bail!(
+                    "--profile, --include and --twin apply to --layout data-project only"
+                );
             }
             crate::commands::docs::generate(config, cwd, &output, format, layout, prose, yes).await
+        }
+        DocsCommands::Check {
+            docs,
+            min_must,
+            json,
+        } => {
+            let report = crate::commands::docs_check::check(config, cwd, docs, min_must)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                crate::commands::docs_check::print(&report);
+            }
+            if !report.ok() {
+                std::process::exit(1);
+            }
+            Ok(())
+        }
+        DocsCommands::Twin { choice } => {
+            let choice = parse_twin(&choice)?;
+            let path = crate::commands::docs_twin::set(config, cwd, choice)?;
+            println!(
+                "[docs.twin] publish = \"{}\" in {}: {}",
+                choice.as_str(),
+                path.display(),
+                choice.meaning()
+            );
+            Ok(())
         }
     }
 }

@@ -330,6 +330,8 @@ pub struct EstateRun {
     pub signoffs: BTreeMap<String, ekos_semantic::review::SignState>,
     /// The ledger holds application code (modules, symbols), so a curated architecture applies.
     pub holds_code: bool,
+    /// RFC 0297: the documented tables' twin files and page digests.
+    pub twin: Vec<estate::twin::TwinDataset>,
 }
 
 /// Read the ledger and review state and build the estate pages (nothing is written).
@@ -410,7 +412,7 @@ pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
     passport.observed_facts = observed;
     passport.interaction_findings =
         super::interaction::current_finding_ids(config, cwd).unwrap_or_default();
-    let pages = estate::build(&EstateInput {
+    let input = EstateInput {
         objects: &objects,
         relationships: &relationships,
         scope: &scope,
@@ -421,7 +423,9 @@ pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
         max_er_tables: config.docs_estate.max_er_tables.unwrap_or(30).max(2),
         integrity: integrity.as_ref(),
         passport: &passport,
-    });
+    };
+    let pages = estate::build(&input);
+    let twin = estate::twin::datasets(&input);
     let holds_code = objects.iter().any(|o| {
         matches!(&o.kind, ekos_kir::ObjectKind::Custom(k)
             if k.ends_with("Module") || k.ends_with("Symbol") || k == "Crate")
@@ -436,6 +440,7 @@ pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
             .map(|s| (s.subject.clone(), s.signoff.clone()))
             .collect(),
         holds_code,
+        twin,
     })
 }
 

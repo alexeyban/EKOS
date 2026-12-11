@@ -7620,5 +7620,10 @@ with a coverage page. Default level `auto`.
 - [ ] Follow-up (RFC 0295): run the local iDempiere demo pipeline with run reports, then `collect`, so its runbook and
   NFR show measured run times and freshness (its ledger holds no run fact today); an LLM provider in the context
   diagram from the project's model settings
-- [ ] RFC 0297 — `_model/` twin (`[docs.twin] publish` must be chosen), OpenLineage design-time export,
-  `ekos docs check`
+- [x] RFC 0297 (2026-12-11, devlog_396; lakehouse devlog_53) — `_model/` twin (datasets with ISO/IEC 11179 fields,
+  `stm.csv`, registers, ids, coverage, design-time OpenLineage, manifest with hashes), the `[docs.twin] publish`
+  choice (asked at a terminal, refused without one, `ekos docs twin`), `ekos docs check` (ledger, twin,
+  manual-section drift, coverage; `--live` on `lakehouse docs check`), publishers `--twin attach|skip`. iDempiere +
+  Pagila: 913 twin files, check clean fresh and failing on a hand edit; 17 OpenLineage files valid
+- [ ] Follow-up (RFC 0297): source-column classification in the source datasets (today only on the bronze datasets);
+  check that a twin dataset agrees with its page's content, not only that the page exists
