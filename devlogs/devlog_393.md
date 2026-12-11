@@ -52,8 +52,9 @@ See the RFC's implementation notes. The two choices worth repeating here:
 ## Knowledge Captured
 - **The curated `SequenceDiagrams.md` is unusable on iDempiere:** 33,576 Mermaid diagrams, 13.6 MB, in one page,
   already so since RFC 0292. lakehouse-docs' Azure DevOps and Confluence publishers stopped at 10,000 diagrams per
-  page (an `iter(range(10_000))` counter). The counter is now unbounded, so the publishers take the page. Splitting
-  or capping the page in the data-project layout is a TODO follow-up.
+  page (an `iter(range(10_000))` counter). The counter is now unbounded, so the publishers take the page, but the
+  three of them need 14 min 46 s for the tree against 46 s without that page. Splitting or capping it in the
+  data-project layout is a TODO follow-up.
 - **`git ls-tree` without `-z` quotes non-ASCII names** (`"Project-Source\342\206\222…"`). A count of wiki files by
   prefix then misses every page whose title has `→` or `—`. The composed-tree publisher test had this bug.
 - Verification recipe (scratch): run `python -m lakehouse_docs generate` on the fixture pipeline, then

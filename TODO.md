@@ -7597,7 +7597,7 @@ with a coverage page. Default level `auto`.
 - [x] RFC 0293 (2026-12-10, devlog_392; lakehouse devlog_49) — modeling levels (conceptual / logical / physical, source and target), data dictionaries,
   dimensional model, history strategy, naming conventions. iDempiere + Pagila fixture: all 11 generated, Must 2 → 8 of
   20, 61 diagrams render with mmdc; a real Pagila pipeline end to end still to do
-- [x] RFC 0294 (2026-12-11, devlog_393; lakehouse devlog_50) — STM per layer pair, transformation specs (`TR-nnn`,
+- [x] RFC 0294 (2026-12-11, devlog_393; lakehouse devlog_50, `2495c8d`) — STM per layer pair, transformation specs (`TR-nnn`,
   steps rendered from the SQL AST), system-level lineage, pipeline catalog, error handling, business rules (`BR`),
   requirements (`REQ` from a file, `CON` by default), stable ids in `_ekos/ids.json`. iDempiere + Pagila fixture: all
   seven generated, Must 8 → 11 of 20, 39,801 links, 0 broken; 0 of 10 specifications partial
