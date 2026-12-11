@@ -287,9 +287,15 @@ pub fn manual_findings(docs: &Path, known: &BTreeMap<String, BTreeSet<String>>) 
 
 fn must_pct(coverage: &serde_json::Value) -> Option<f64> {
     let m = coverage.get("counts")?.get("must")?;
-    let n = |k: &str| m.get(k).and_then(serde_json::Value::as_u64).unwrap_or(0);
+    // Artifact counts are small: u32 converts to f64 exactly, without a cast.
+    let n = |k: &str| {
+        m.get(k)
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| u32::try_from(v).ok())
+            .unwrap_or(0)
+    };
     let total = n("total");
-    (total > 0).then(|| (n("generated") + n("approved")) as f64 * 100.0 / total as f64)
+    (total > 0).then(|| f64::from(n("generated") + n("approved")) * 100.0 / f64::from(total))
 }
 
 /// Run every check.
