@@ -582,6 +582,14 @@ fn field(c: &Col) -> String {
 }
 
 fn labelled(codes: &[(String, Option<String>)], max: usize) -> String {
+    // No value labelled (a database enum type): the values alone, without a note on each.
+    if codes.iter().all(|(_, l)| l.is_none()) {
+        let mut s: Vec<String> = codes.iter().take(max).map(|(v, _)| code(v)).collect();
+        if codes.len() > max {
+            s.push(format!("and {} more", codes.len() - max));
+        }
+        return format!("one of {}", s.join(", "));
+    }
     let mut s: Vec<String> = codes
         .iter()
         .take(max)
@@ -855,7 +863,7 @@ fn key_fields(c: &Ctx) -> Section {
         ("refers to", &|x: &Col| x.references.is_some()),
         ("money", &is_money),
         ("dates", &is_date),
-        ("status", &|x: &Col| !x.codes.is_empty() && !x.boolean),
+        ("codes", &|x: &Col| !x.codes.is_empty() && !x.boolean),
     ];
     for (group, test) in groups {
         let picked: Vec<&Col> = f
@@ -1903,6 +1911,23 @@ pub fn build(input: &EstateInput<'_>, r: &ReaderInput) -> Guide {
 mod tests {
     use super::super::{PassportInput, Provenance, ScopeEntry};
     use super::*;
+
+    #[test]
+    fn values_with_no_label_are_listed_without_a_note_on_each() {
+        let enum_values: Vec<(String, Option<String>)> = ["G", "PG", "PG-13", "R", "NC-17"]
+            .iter()
+            .map(|v| (v.to_string(), None))
+            .collect();
+        assert_eq!(
+            labelled(&enum_values, 4),
+            "one of `G`, `PG`, `PG-13`, `R`, and 1 more"
+        );
+        let mixed = vec![
+            ("CO".to_string(), Some("Completed".to_string())),
+            ("XX".to_string(), None),
+        ];
+        assert_eq!(labelled(&mixed, 4), "`CO` Completed, `XX` (label unknown)");
+    }
     use ekos_kir::{KirId, KirRelationship, ObjectKind, RelationshipKind};
     use serde_json::json;
 
