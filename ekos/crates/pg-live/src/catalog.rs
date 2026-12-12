@@ -136,6 +136,18 @@ impl CatalogSource for crate::PgSource {
 ///
 /// System schemas are excluded by name rather than by an `oid` range so the exclusion is visible in
 /// the generated SQL and in any log of it.
+/// `filter` plus: the object is not a member of an extension. An extension's own tables, types
+/// and functions (pgvector's ~90 functions in the schema it was created in, PostGIS's
+/// `spatial_ref_sys`) are the extension's, recorded once as the `Extension` object below, not the
+/// application's: found on Pagila, whose source logic pages were nearly all `halfvec_*`. The
+/// reconciliation counts use the same filter, so census and snapshot still compare like with like.
+fn owned(filter: &str, catalog: &str, oid: &str) -> String {
+    format!(
+        "{filter} AND NOT EXISTS (SELECT 1 FROM pg_depend ext WHERE ext.classid = '{catalog}'::regclass \
+         AND ext.objid = {oid} AND ext.deptype = 'e')"
+    )
+}
+
 fn schema_filter(column: &str, schemas: &[String]) -> String {
     if schemas.is_empty() {
         format!("{column} NOT IN ('pg_catalog', 'information_schema', 'pg_toast')")
@@ -185,7 +197,7 @@ pub fn introspect(
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
          WHERE {} AND c.relkind IN ('r', 'p', 'v', 'm', 'S') \
          ORDER BY n.nspname, c.relname",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_class", "c.oid")
     ))? {
         let (schema, name, relkind, is_partition) =
             (&row[0], &row[1], row[2].as_str(), row[3] == "t");
@@ -229,7 +241,7 @@ pub fn introspect(
          WHERE {} AND a.attnum > 0 AND NOT a.attisdropped \
            AND c.relkind IN ('r', 'p', 'v', 'm') \
          ORDER BY n.nspname, c.relname, a.attnum",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_class", "c.oid")
     ))? {
         let mut detail = serde_json::json!({
             "relation": row[1],
@@ -282,7 +294,7 @@ pub fn introspect(
          LEFT JOIN pg_class fc ON fc.oid = con.confrelid \
          LEFT JOIN pg_namespace fn ON fn.oid = fc.relnamespace \
          WHERE {} ORDER BY n.nspname, c.relname, con.conname",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_class", "c.oid")
     ))? {
         let Some(kind) = constraint_kind(&row[3])? else {
             continue;
@@ -305,7 +317,7 @@ pub fn introspect(
          WHERE {} AND NOT EXISTS ( \
             SELECT 1 FROM pg_constraint con WHERE con.conindid = i.oid) \
          ORDER BY n.nspname, c.relname, i.relname",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_class", "c.oid")
     ))? {
         objects.push(CatalogObject {
             kind: ObjectKind::Index,
@@ -333,7 +345,7 @@ pub fn introspect(
          JOIN pg_language l ON l.oid = p.prolang \
          WHERE {} AND p.prokind IN ('f', 'p') \
          ORDER BY n.nspname, p.proname",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_proc", "p.oid")
     ))? {
         let kind = match row[2].as_str() {
             "f" => ObjectKind::Function,
@@ -356,7 +368,7 @@ pub fn introspect(
          JOIN pg_namespace n ON n.oid = c.relnamespace \
          WHERE {} AND NOT t.tgisinternal \
          ORDER BY n.nspname, c.relname, t.tgname",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_class", "c.oid")
     ))? {
         objects.push(CatalogObject {
             kind: ObjectKind::Trigger,
@@ -373,7 +385,7 @@ pub fn introspect(
          WHERE {} AND t.typtype IN ('e', 'd', 'r') \
            AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind <> 'c') \
          ORDER BY n.nspname, t.typname",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_type", "t.oid")
     ))? {
         let kind = match row[2].as_str() {
             "e" => ObjectKind::Enum,
@@ -507,7 +519,7 @@ pub fn reconcile(
     let relations = src.rows(&format!(
         "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
          WHERE {} AND c.relkind IN ('r', 'p', 'v', 'm', 'S')",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_class", "c.oid")
     ))?;
     let expected: usize = relations[0][0].parse().unwrap_or_default();
     let got = snapshot.count_of(ObjectKind::Table)
@@ -527,7 +539,7 @@ pub fn reconcile(
     let routines = src.rows(&format!(
         "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace \
          WHERE {} AND p.prokind IN ('f', 'p')",
-        schema_filter("n.nspname", schemas)
+        owned(&schema_filter("n.nspname", schemas), "pg_proc", "p.oid")
     ))?;
     let expected: usize = routines[0][0].parse().unwrap_or_default();
     let got = snapshot.count_of(ObjectKind::Function) + snapshot.count_of(ObjectKind::Procedure);
@@ -595,6 +607,23 @@ mod tests {
             constraint_kind("z"),
             Err(PgError::UnknownConstraintType(t)) if t == "z"
         ));
+    }
+
+    /// An extension's own members are the extension's, not the application's (pgvector on Pagila).
+    #[test]
+    fn extension_members_are_left_to_the_extension_object() {
+        let f = owned("n.nspname IN ('public')", "pg_proc", "p.oid");
+        assert!(
+            f.starts_with("n.nspname IN ('public') AND NOT EXISTS"),
+            "{f}"
+        );
+        for part in [
+            "ext.classid = 'pg_proc'::regclass",
+            "ext.objid = p.oid",
+            "ext.deptype = 'e'",
+        ] {
+            assert!(f.contains(part), "{f}");
+        }
     }
 
     #[test]
