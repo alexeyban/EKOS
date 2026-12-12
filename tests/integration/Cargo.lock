@@ -1234,6 +1234,7 @@ dependencies = [
 name = "ekos-docs-gen"
 version = "1.8.3"
 dependencies = [
+ "ekos-common",
  "ekos-kir",
  "glob",
  "serde",
