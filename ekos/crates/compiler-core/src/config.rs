@@ -1146,6 +1146,49 @@ pub struct DocsConfig {
     /// RFC 0297: `[docs.twin]` — where the machine-readable twin (`_model/`) goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<DocsTwinConfig>,
+    /// RFC 0298: `[docs.readability]` — thresholds and severities of `ekos docs check
+    /// --readability`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readability: Option<DocsReadabilityConfig>,
+}
+
+/// RFC 0298: `[docs.readability]`. Every threshold left out keeps the RFC's default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct DocsReadabilityConfig {
+    /// R1: words the opening paragraph needs (default 8).
+    #[serde(default)]
+    pub lead_words: Option<usize>,
+    /// R5: more than this many items rendered the same way must be summarised (default 5).
+    #[serde(default)]
+    pub repeat: Option<usize>,
+    /// R9: a table column empty in at least this % of its rows is dropped (default 90).
+    #[serde(default)]
+    pub empty_column_pct: Option<usize>,
+    /// R11: words on a guide page (default 1200, about 5 minutes).
+    #[serde(default)]
+    pub guide_words: Option<usize>,
+    /// R11: columns of a table (default 7).
+    #[serde(default)]
+    pub table_columns: Option<usize>,
+    /// R11: rows of a table on a guide page (default 40).
+    #[serde(default)]
+    pub table_rows: Option<usize>,
+    /// R12: nodes of a guide diagram (default 9).
+    #[serde(default)]
+    pub guide_diagram_nodes: Option<usize>,
+    /// R12: nodes of a reference diagram (default 25).
+    #[serde(default)]
+    pub reference_diagram_nodes: Option<usize>,
+    /// R13: rows above which a one-value column becomes a banner (default 5).
+    #[serde(default)]
+    pub banner_rows: Option<usize>,
+    /// R14: identifier tokens in guide prose, % (default 15).
+    #[serde(default)]
+    pub identifier_pct: Option<usize>,
+    /// Rule (`R1`…`R15`) → `off`, `warn` or `fail`. Unnamed rules warn; `--strict` fails them.
+    #[serde(default)]
+    pub severity: std::collections::BTreeMap<String, String>,
 }
 
 /// RFC 0297: `[docs.twin]`.

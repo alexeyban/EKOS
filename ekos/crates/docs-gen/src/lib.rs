@@ -20,6 +20,7 @@ pub mod compose;
 pub mod estate;
 mod layer_classification;
 pub mod profile;
+pub mod readability;
 pub use layer_classification::{Layer, LayerOverride, classify_path};
 
 /// One generated documentation page.

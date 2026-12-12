@@ -1,0 +1,28 @@
+# RFC 0298 §5: questions a newcomer to the Pagila lakehouse demo (ekos-lakehouse
+# docs/demos/data-project) asks. Pagila has no application model and no document lifecycle, so
+# its questions are about grain, marts, flows and scope.
+project: pagila
+questions:
+  - id: q1
+    question: What is one row of the rental table?
+    page: guide/entities/rental.md
+    section: What it is
+    facts: ["one row", "rental"]
+  - id: q2
+    question: How is revenue per customer and month counted?
+    page: guide/questions.md
+    facts: ["revenue_by_customer_month", "payment"]
+  - id: q3
+    question: Which tables does a rental touch from rental to payment?
+    page: guide/processes/document-flow-1.md
+    facts: ["rental", "payment", "inventory"]
+  - id: q4
+    question: Which columns may hold personal data on a customer?
+    page: guide/entities/customer.md
+    section: Watch out
+    facts: ["personal data", "email", "first_name", "last_name"]
+  - id: q5
+    question: Why is payment_p2022_01 not in the lakehouse?
+    page: source/index.md
+    section: Not in the lakehouse
+    facts: ["partition"]

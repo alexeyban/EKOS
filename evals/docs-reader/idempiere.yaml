@@ -1,0 +1,29 @@
+# RFC 0298 §5: questions a newcomer to the iDempiere data project asks, each with the page that
+# should answer it within its first two screens (the section's heading plus 40 lines) and the
+# text the answer must hold. Run: `ekos docs check --docs <tree> --reader-eval evals/docs-reader/idempiere.yaml`.
+project: idempiere
+questions:
+  - id: q1
+    question: What does DOCSTATUS = 'CO' mean on an order?
+    page: guide/entities/c_order.md
+    section: Lifecycle
+    facts: ["CO", "Completed"]
+  - id: q2
+    question: How do I count sales orders without purchase orders?
+    page: guide/entities/c_order.md
+    section: What it is
+    facts: ["ISSOTRX", "sales order", "purchase order"]
+  - id: q3
+    question: Which tables does an invoice touch from order to payment?
+    page: guide/processes/order-to-cash.md
+    facts: ["C_ORDER", "M_INOUT", "C_INVOICE", "C_PAYMENT"]
+  - id: q4
+    question: Which columns may hold personal data on an order?
+    page: guide/entities/c_order.md
+    section: Watch out
+    facts: ["personal data", "SENDEMAIL"]
+  - id: q5
+    question: Why is the view C_INVOICE_V not in the lakehouse?
+    page: source/index.md
+    section: Not in the lakehouse
+    facts: ["view"]

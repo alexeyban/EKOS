@@ -1220,6 +1220,18 @@ enum DocsCommands {
         /// A finding when fewer than this share (%) of the Must artifacts are generated
         #[arg(long, value_name = "PCT")]
         min_must: Option<f64>,
+        /// RFC 0298: also run the readability rules R1–R15 (warnings unless
+        /// `[docs.readability] severity` says fail); writes `_model/readability.json`. With
+        /// --docs, works on a tree no generation of this project recorded
+        #[arg(long)]
+        readability: bool,
+        /// With --readability: every warning is a failure
+        #[arg(long, requires = "readability")]
+        strict: bool,
+        /// RFC 0298: a reader-eval file (`evals/docs-reader/<project>.yaml`) — newcomer
+        /// questions, each answered near the top of a named page
+        #[arg(long, value_name = "FILE")]
+        reader_eval: Option<PathBuf>,
         /// Machine-readable output
         #[arg(long)]
         json: bool,
@@ -4608,9 +4620,18 @@ async fn dispatch_docs(
         DocsCommands::Check {
             docs,
             min_must,
+            readability,
+            strict,
+            reader_eval,
             json,
         } => {
-            let report = crate::commands::docs_check::check(config, cwd, docs, min_must)?;
+            let opts = crate::commands::docs_check::Options {
+                min_must,
+                readability,
+                strict,
+                reader_eval,
+            };
+            let report = crate::commands::docs_check::check(config, cwd, docs, &opts)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else {

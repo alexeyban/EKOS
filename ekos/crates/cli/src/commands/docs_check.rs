@@ -6,7 +6,11 @@
 //!   missing, was added by hand, or names a page the tree does not have;
 //! * **manual** — a section a person wrote names `table.column` for a documented table that no
 //!   longer has that column;
-//! * **coverage** — Must coverage below `--min-must`.
+//! * **coverage** — Must coverage below `--min-must`;
+//! * **readability** (RFC 0298, `--readability`) — rules R1–R15 on every page
+//!   (`ekos_docs_gen::readability`), warnings unless `[docs.readability] severity` or `--strict`
+//!   makes them failures, written to `_model/readability.json`; `--reader-eval` runs a file of
+//!   newcomer questions against the pages.
 //!
 //! Live drift (the physical model against the live catalog) needs the lakehouse's start-of-run
 //! comparison and is `ekos-lakehouse lakehouse docs check --live`.
@@ -16,6 +20,7 @@ use super::docs_twin::{self, DIR, MANIFEST};
 use anyhow::{Context, Result};
 use ekos_compiler_core::EkosConfig;
 use ekos_docs_gen::profile::Profile;
+use ekos_docs_gen::readability::{self, ReaderAnswer, ReaderEval, Severity, Thresholds};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,12 +52,126 @@ pub struct Report {
     pub must_pct: Option<f64>,
     pub findings: Vec<Finding>,
     pub notes: Vec<String>,
+    /// RFC 0298: the readability rules, when asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub readability: Option<readability::Report>,
+    /// RFC 0298: the reader eval, when asked for.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reader_eval: Vec<ReaderAnswer>,
 }
 
 impl Report {
     pub fn ok(&self) -> bool {
         self.findings.is_empty()
+            && !self
+                .readability
+                .as_ref()
+                .is_some_and(readability::Report::failed)
+            && self.reader_eval.iter().all(|a| a.passed)
     }
+}
+
+/// What `ekos docs check` runs besides the drift checks.
+#[derive(Debug, Default, Clone)]
+pub struct Options {
+    pub min_must: Option<f64>,
+    /// RFC 0298: run R1–R15.
+    pub readability: bool,
+    /// Every readability warning is a failure.
+    pub strict: bool,
+    /// RFC 0298: a reader-eval file.
+    pub reader_eval: Option<PathBuf>,
+}
+
+/// The readability file `docs check` writes into the twin; not listed in its manifest.
+pub const READABILITY: &str = "readability.json";
+
+/// `[docs.readability]` as thresholds; `strict` turns every warning into a failure.
+pub fn thresholds(config: &EkosConfig, strict: bool) -> Result<Thresholds> {
+    let mut t = Thresholds::default();
+    if let Some(c) = config.docs.readability.as_ref() {
+        let set = |v: Option<usize>, slot: &mut usize| {
+            if let Some(v) = v {
+                *slot = v;
+            }
+        };
+        set(c.lead_words, &mut t.lead_words);
+        set(c.repeat, &mut t.repeat);
+        set(c.empty_column_pct, &mut t.empty_column_pct);
+        set(c.guide_words, &mut t.guide_words);
+        set(c.table_columns, &mut t.table_columns);
+        set(c.table_rows, &mut t.table_rows);
+        set(c.guide_diagram_nodes, &mut t.guide_diagram_nodes);
+        set(c.reference_diagram_nodes, &mut t.reference_diagram_nodes);
+        set(c.banner_rows, &mut t.banner_rows);
+        set(c.identifier_pct, &mut t.identifier_pct);
+        for (rule, sev) in &c.severity {
+            let rule = rule.to_ascii_uppercase();
+            if !readability::RULES.contains(&rule.as_str()) {
+                anyhow::bail!("[docs.readability] severity: unknown rule {rule} (R1 to R15)");
+            }
+            let sev = Severity::parse(sev).with_context(|| {
+                format!("[docs.readability] severity.{rule} = \"{sev}\": use off, warn or fail")
+            })?;
+            t.severity.insert(rule, sev);
+        }
+    }
+    if strict {
+        for rule in readability::RULES {
+            let s = t.severity_of(rule);
+            if s == Severity::Warn {
+                t.severity.insert(rule.to_string(), Severity::Fail);
+            }
+        }
+    }
+    Ok(t)
+}
+
+/// Every file under `docs` except in `_`/`.` folders, relative.
+fn files(docs: &Path) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut stack = vec![docs.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            if p.is_dir() {
+                if !name.starts_with(['_', '.']) {
+                    stack.push(p);
+                }
+            } else {
+                out.insert(
+                    p.strip_prefix(docs)
+                        .unwrap_or(&p)
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                );
+            }
+        }
+    }
+    out
+}
+
+/// RFC 0298: the readability rules over a tree (and the reader eval, if given).
+pub fn readability_of(
+    docs: &Path,
+    t: &Thresholds,
+    eval: Option<&Path>,
+) -> Result<(readability::Report, Vec<ReaderAnswer>)> {
+    let mut pages = pages(docs);
+    pages.sort();
+    let report = readability::check(&pages, &files(docs), t);
+    let answers = match eval {
+        None => Vec::new(),
+        Some(path) => {
+            let text = std::fs::read_to_string(path)
+                .with_context(|| format!("reading the reader eval {}", path.display()))?;
+            let eval: ReaderEval = serde_yaml::from_str(&text)
+                .with_context(|| format!("{} is not a reader eval", path.display()))?;
+            readability::reader_eval(&pages.into_iter().collect(), &eval)
+        }
+    };
+    Ok((report, answers))
 }
 
 fn record(config: &EkosConfig, cwd: &Path) -> Result<serde_json::Value> {
@@ -146,7 +265,7 @@ pub fn twin_findings(docs: &Path) -> Vec<Finding> {
                 .unwrap_or(&p)
                 .to_string_lossy()
                 .replace('\\', "/");
-            if rel != MANIFEST && !listed.contains_key(&rel) {
+            if rel != MANIFEST && rel != READABILITY && !listed.contains_key(&rel) {
                 out.push(finding(
                     "twin",
                     format!("{DIR}/{rel}"),
@@ -303,9 +422,33 @@ pub fn check(
     config: &EkosConfig,
     cwd: &Path,
     docs: Option<PathBuf>,
-    min_must: Option<f64>,
+    opts: &Options,
 ) -> Result<Report> {
-    let rec = record(config, cwd)?;
+    let rec = match record(config, cwd) {
+        Ok(rec) => Some(rec),
+        // Readability needs only the tree.
+        Err(_) if (opts.readability || opts.reader_eval.is_some()) && docs.is_some() => None,
+        Err(e) => return Err(e),
+    };
+    let Some(rec) = rec else {
+        let docs = docs.unwrap_or_default();
+        let mut report = Report {
+            docs: docs.display().to_string(),
+            generated_at: None,
+            ledger_commit: None,
+            ledger_commit_now: None,
+            twin: "none".into(),
+            must_pct: None,
+            findings: Vec::new(),
+            notes: vec![
+                "no generation is recorded for this project: only readability and the reader eval are checked".into(),
+            ],
+            readability: None,
+            reader_eval: Vec::new(),
+        };
+        add_readability(config, &docs, opts, &mut report)?;
+        return Ok(report);
+    };
     let docs = docs.unwrap_or_else(|| PathBuf::from(rec["output"].as_str().unwrap_or_default()));
     let then = rec["ledger_commit"].as_str().map(str::to_string);
     let now = ledger_commit(config, cwd);
@@ -318,6 +461,8 @@ pub fn check(
         must_pct: must_pct(&rec["coverage"]),
         findings: Vec::new(),
         notes: Vec::new(),
+        readability: None,
+        reader_eval: Vec::new(),
     };
     if rec.get("digests").is_none() {
         report.notes.push(
@@ -365,7 +510,7 @@ pub fn check(
             .notes
             .push("no twin ([docs.twin] publish = \"none\"): only ledger drift is checked".into());
     }
-    if let (Some(min), Some(pct)) = (min_must, report.must_pct)
+    if let (Some(min), Some(pct)) = (opts.min_must, report.must_pct)
         && pct < min
     {
         report.findings.push(finding(
@@ -374,7 +519,32 @@ pub fn check(
             format!("{pct:.0}% of the Must artifacts are generated, below {min:.0}%"),
         ));
     }
+    add_readability(config, &docs, opts, &mut report)?;
     Ok(report)
+}
+
+fn add_readability(
+    config: &EkosConfig,
+    docs: &Path,
+    opts: &Options,
+    report: &mut Report,
+) -> Result<()> {
+    if !opts.readability && opts.reader_eval.is_none() {
+        return Ok(());
+    }
+    let t = thresholds(config, opts.strict)?;
+    let (r, answers) = readability_of(docs, &t, opts.reader_eval.as_deref())?;
+    if opts.readability {
+        if docs.join(DIR).is_dir() {
+            std::fs::write(
+                docs.join(DIR).join(READABILITY),
+                serde_json::to_string_pretty(&r)? + "\n",
+            )?;
+        }
+        report.readability = Some(r);
+    }
+    report.reader_eval = answers;
+    Ok(())
 }
 
 pub fn print(r: &Report) {
@@ -392,12 +562,32 @@ pub fn print(r: &Report) {
     for f in &r.findings {
         println!("  {:<8} {}: {}", f.check, f.subject, f.detail);
     }
+    if let Some(rd) = &r.readability {
+        print!("{}", readability::render(rd));
+    }
+    for a in &r.reader_eval {
+        let mark = if a.passed { "pass" } else { "FAIL" };
+        let missing = if a.missing.is_empty() {
+            String::new()
+        } else {
+            format!(" — missing: {}", a.missing.join(", "))
+        };
+        println!(
+            "  reader {mark} {} ({}): {}{missing}",
+            a.id, a.page, a.detail
+        );
+    }
     println!(
         "{}",
         if r.ok() {
             "ok: no finding".to_string()
         } else {
-            format!("{} finding(s)", r.findings.len())
+            let failures = r.readability.as_ref().map_or(0, |x| x.failures);
+            let unanswered = r.reader_eval.iter().filter(|a| !a.passed).count();
+            format!(
+                "{} finding(s), {failures} readability failure(s), {unanswered} reader question(s) unanswered",
+                r.findings.len()
+            )
         }
     );
 }
@@ -453,5 +643,71 @@ mod tests {
     fn must_coverage_is_generated_and_approved_over_all() {
         let c = serde_json::json!({"counts": {"must": {"total": 20, "generated": 15, "approved": 1, "partial": 2, "missing": 2}}});
         assert_eq!(must_pct(&c), Some(80.0));
+    }
+
+    #[test]
+    fn strict_turns_warnings_into_failures_and_config_names_rules() {
+        let mut config = EkosConfig::default();
+        let t = thresholds(&config, false).unwrap();
+        assert_eq!(t.severity_of("R1"), Severity::Warn);
+        config.docs.readability = Some(ekos_compiler_core::config::DocsReadabilityConfig {
+            repeat: Some(9),
+            severity: BTreeMap::from([("r12".to_string(), "off".to_string())]),
+            ..Default::default()
+        });
+        let t = thresholds(&config, true).unwrap();
+        assert_eq!(t.repeat, 9);
+        assert_eq!(t.severity_of("R1"), Severity::Fail);
+        assert_eq!(
+            t.severity_of("R12"),
+            Severity::Off,
+            "off stays off under --strict"
+        );
+        config.docs.readability = Some(ekos_compiler_core::config::DocsReadabilityConfig {
+            severity: BTreeMap::from([("R99".to_string(), "warn".to_string())]),
+            ..Default::default()
+        });
+        assert!(thresholds(&config, false).is_err());
+    }
+
+    #[test]
+    fn readability_runs_on_a_tree_with_no_recorded_generation_and_leaves_the_twin_valid() {
+        let dir = tempfile::tempdir().unwrap();
+        let docs = dir.path().join("docs");
+        std::fs::create_dir_all(docs.join(DIR)).unwrap();
+        std::fs::write(
+            docs.join("index.md"),
+            "# Home\n\n| a | b |\n|---|---|\n| x | 0 |\n",
+        )
+        .unwrap();
+        let opts = Options {
+            readability: true,
+            ..Default::default()
+        };
+        let r = check(
+            &EkosConfig::default(),
+            dir.path(),
+            Some(docs.clone()),
+            &opts,
+        )
+        .unwrap();
+        let rd = r.readability.as_ref().unwrap();
+        assert_eq!(rd.pages, 1);
+        assert!(rd.by_rule.contains_key("R1") && rd.by_rule.contains_key("R15"));
+        assert!(r.ok(), "warnings alone do not fail");
+        assert!(docs.join(DIR).join(READABILITY).is_file());
+        // The file docs check wrote is not a hand edit of the twin.
+        assert!(
+            twin_findings(&docs)
+                .iter()
+                .all(|f| !f.subject.ends_with(READABILITY))
+        );
+        let strict = Options {
+            readability: true,
+            strict: true,
+            ..Default::default()
+        };
+        let r = check(&EkosConfig::default(), dir.path(), Some(docs), &strict).unwrap();
+        assert!(!r.ok());
     }
 }
