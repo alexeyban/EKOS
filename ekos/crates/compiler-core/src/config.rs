@@ -1127,6 +1127,12 @@ pub struct DocsEstateConfig {
     /// The most tables one ER diagram draws (default 30); the most connected are drawn.
     #[serde(default)]
     pub max_er_tables: Option<usize>,
+    /// Tables and views that are not part of the documented estate, by name: `*` matches any
+    /// run of characters, case is ignored, quotes are dropped (`iceberg.*` leaves out every
+    /// `"iceberg"."bronze_public"."film"`). For the tables a pipeline writes, compiled from its own
+    /// SQL: they are the target, documented by its generator, not the source.
+    #[serde(default)]
+    pub exclude: Vec<String>,
 }
 
 /// RFC 0292: `[docs]`.

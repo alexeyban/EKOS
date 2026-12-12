@@ -68,6 +68,57 @@ fn licence_at(root: &Path) -> Option<&'static str> {
     })
 }
 
+/// `[docs-estate] exclude`: whether `pattern` (`*` = any run, case ignored) matches `name`.
+fn name_matches(pattern: &str, name: &str) -> bool {
+    let p: Vec<char> = pattern.to_lowercase().chars().collect();
+    let n: Vec<char> = name.replace('"', "").to_lowercase().chars().collect();
+    // Greedy wildcard match with backtracking to the last `*`.
+    let (mut i, mut j, mut star, mut mark) = (0, 0, None, 0);
+    while j < n.len() {
+        if i < p.len() && p[i] != '*' && p[i] == n[j] {
+            i += 1;
+            j += 1;
+        } else if i < p.len() && p[i] == '*' {
+            star = Some(i);
+            mark = j;
+            i += 1;
+        } else if let Some(s) = star {
+            i = s + 1;
+            mark += 1;
+            j = mark;
+        } else {
+            return false;
+        }
+    }
+    p[i..].iter().all(|c| *c == '*')
+}
+
+/// The objects and relationships without the tables and views `[docs-estate] exclude` names, and
+/// without the relationships that touch one.
+fn without_excluded(
+    patterns: &[String],
+    objects: Vec<ekos_kir::KirObject>,
+    relationships: Vec<ekos_kir::KirRelationship>,
+) -> (Vec<ekos_kir::KirObject>, Vec<ekos_kir::KirRelationship>) {
+    if patterns.is_empty() {
+        return (objects, relationships);
+    }
+    let (left_out, kept): (Vec<_>, Vec<_>) = objects.into_iter().partition(|o| {
+        let table_or_view = match &o.kind {
+            ekos_kir::ObjectKind::Table => true,
+            ekos_kir::ObjectKind::Custom(k) => k == "View",
+            _ => false,
+        };
+        table_or_view && patterns.iter().any(|p| name_matches(p, &o.name))
+    });
+    let gone: std::collections::HashSet<_> = left_out.iter().map(|o| o.id).collect();
+    let relationships = relationships
+        .into_iter()
+        .filter(|r| !gone.contains(&r.from) && !gone.contains(&r.to))
+        .collect();
+    (kept, relationships)
+}
+
 /// Scope per lower-case table name, from the review's scope items.
 fn scope_from(items: &[ekos_semantic::review::Item]) -> BTreeMap<String, ScopeEntry> {
     let mut out = BTreeMap::new();
@@ -341,8 +392,11 @@ pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
     })?;
     let review = super::review::review_state(config, cwd, &*ledger)?;
     // RFC 0265: Talend objects the latest compile no longer holds stay out of the pages.
-    let objects = super::talend::current_only(config, cwd, ledger.all_objects()?);
-    let relationships = ledger.all_relationships()?;
+    let (objects, relationships) = without_excluded(
+        &config.docs_estate.exclude,
+        super::talend::current_only(config, cwd, ledger.all_objects()?),
+        ledger.all_relationships()?,
+    );
     let scope = scope_from(review.items(ekos_semantic::review::Subject::Scope));
     let subjects: Vec<SubjectLine> = review
         .statuses
@@ -494,6 +548,39 @@ pub fn generate(config: &EkosConfig, cwd: &Path, output: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// `[docs-estate] exclude`: a pipeline's own targets, compiled from its SQL, are not the estate.
+    #[test]
+    fn an_excluded_table_and_its_relationships_leave_the_estate() {
+        use ekos_kir::{KirObject, KirRelationship, ObjectKind, RelationshipKind};
+        assert!(name_matches(
+            "iceberg.*",
+            r#""iceberg"."bronze_public"."film""#
+        ));
+        assert!(name_matches(
+            "ICEBERG.*_public.f*m",
+            "iceberg.bronze_public.film"
+        ));
+        assert!(!name_matches("iceberg.*", "film"));
+        assert!(!name_matches("film", "film_actor"));
+        assert!(name_matches("*", ""));
+        let source = KirObject::new("film", ObjectKind::Table);
+        let target = KirObject::new(r#""iceberg"."bronze_public"."film""#, ObjectKind::Table);
+        let view = KirObject::new("iceberg.silver.v", ObjectKind::Custom("View".into()));
+        let rel = KirRelationship::new(RelationshipKind::DependsOn, target.id, source.id);
+        let (objects, relationships) = without_excluded(
+            &["iceberg.*".to_string()],
+            vec![source.clone(), target, view],
+            vec![rel],
+        );
+        assert_eq!(
+            objects.iter().map(|o| o.name.as_str()).collect::<Vec<_>>(),
+            ["film"]
+        );
+        assert!(relationships.is_empty());
+        let (all, _) = without_excluded(&[], vec![source], vec![]);
+        assert_eq!(all.len(), 1, "no pattern, nothing left out");
+    }
+
     use super::*;
 
     fn page(path: &str, body: &str) -> estate::EstatePage {
