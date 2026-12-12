@@ -496,7 +496,7 @@ fn reference_evidence(o: &KirObject) -> String {
 /// 3. Codes.
 pub(super) fn codes_section(m: &Model, name: &str, t: &KirObject) -> String {
     let Some(items) = m.passport.codes.get(&tkey(name)) else {
-        return String::new();
+        return model_codes_section(m, name, t);
     };
     let rows: Vec<Vec<String>> = items
         .iter()
@@ -565,7 +565,59 @@ pub(super) fn coded_values(
             .or_default()
             .push((value.to_string(), meaning));
     }
+    // RFC 0298 R2: the list values the application model's code names (`DOCSTATUS_Completed =
+    // "CO"`), for columns no `EnumMeaning` covers. Labels through the licence gate.
+    if let Some(mt) = m.model_tables.get(name)
+        && let Some(cols) = mt.properties.get("columns").and_then(Value::as_object)
+    {
+        for (col, c) in cols {
+            let key = col.to_ascii_lowercase();
+            if out.contains_key(&key) {
+                continue;
+            }
+            let Some(values) = c.get("values").and_then(Value::as_object) else {
+                continue;
+            };
+            let listed: Vec<(String, Option<String>)> = values
+                .iter()
+                .map(|(code, label)| (code.clone(), m.text(mt, label.as_str())))
+                .collect();
+            if !listed.is_empty() {
+                out.insert(key, listed);
+            }
+        }
+    }
     out
+}
+
+/// RFC 0298 R2: the codes section when only the application model names a column's values —
+/// one row per value, with its label.
+fn model_codes_section(m: &Model, name: &str, t: &KirObject) -> String {
+    let codes = coded_values(m, name, t);
+    if codes.is_empty() {
+        return String::new();
+    }
+    let rows: Vec<Vec<String>> = codes
+        .iter()
+        .flat_map(|(col, values)| {
+            values.iter().map(move |(v, label)| {
+                vec![
+                    code(&col.to_ascii_uppercase()),
+                    code(v),
+                    label
+                        .as_deref()
+                        .map_or_else(|| "label unknown".into(), cell),
+                ]
+            })
+        })
+        .collect();
+    let mut b = format!(
+        "## Codes\n\nThe values the application's code names for {} coded column(s), each with its label. The labels come from the application model; no value is read from a row.\n\n",
+        codes.len()
+    );
+    b.push_str(&table(&["column", "value", "meaning"], &rows));
+    b.push('\n');
+    b
 }
 
 fn status_words(o: &KirObject) -> String {

@@ -14,11 +14,13 @@
 //! choice researched earlier in the same project.
 
 use ekos_kir::{KirEvidence, KirId, KirObject, KirRelationship, ObjectKind, RelationshipKind};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub mod compose;
 pub mod estate;
 mod layer_classification;
+pub mod md;
+pub mod narrate;
 pub mod profile;
 pub mod readability;
 pub use layer_classification::{Layer, LayerOverride, classify_path};
@@ -2550,7 +2552,18 @@ fn store_columns(store: &KirObject) -> Option<Vec<String>> {
 /// quality are RFC 0068 §22 dimensions with no compiled EKOS signal behind them yet, so each says
 /// so explicitly rather than being invented — the same honest-gap convention
 /// [`render_architecture_summary`] already established.
+#[cfg(test)]
 fn render_data_architecture(objects: &[KirObject], relationships: &[KirRelationship]) -> String {
+    render_data_architecture_listing(objects, relationships, true)
+}
+
+/// RFC 0298 R5: `list_stores = false` counts the data stores instead of listing each (a composed
+/// tree documents every table on its own page).
+fn render_data_architecture_listing(
+    objects: &[KirObject],
+    relationships: &[KirRelationship],
+    list_stores: bool,
+) -> String {
     let mut out = String::new();
 
     let is_custom = |o: &KirObject, k: &str| matches!(&o.kind, ObjectKind::Custom(c) if c == k);
@@ -2569,6 +2582,11 @@ fn render_data_architecture(objects: &[KirObject], relationships: &[KirRelations
     out.push_str("### Data Stores\n\n");
     if stores.is_empty() {
         out.push_str("_No compiled data stores (Tables/Datasets)._\n\n");
+    } else if !list_stores {
+        out.push_str(&format!(
+            "{} compiled data store(s); each table has its own page in the source data model, and the pipeline's tables are under the target section.\n\n",
+            stores.len()
+        ));
     } else {
         out.push_str(&format!(
             "{} compiled data store(s). Listed individually — no domain/system grouping is \
@@ -2667,6 +2685,18 @@ pub fn render_architecture(
     layer_overrides: &[LayerOverride],
     confidence: Option<ArchitectureConfidence>,
 ) -> RenderedPage {
+    render_architecture_listing(objects, relationships, layer_overrides, confidence, true)
+}
+
+/// [`render_architecture`]; `list_stores = false` counts the data stores instead of listing
+/// each one (RFC 0298: the composed tree has a page per table).
+pub fn render_architecture_listing(
+    objects: &[KirObject],
+    relationships: &[KirRelationship],
+    layer_overrides: &[LayerOverride],
+    confidence: Option<ArchitectureConfidence>,
+    list_stores: bool,
+) -> RenderedPage {
     let mut out = String::from("# Architecture\n\n");
     let page_names = unique_page_file_names(objects, "md");
     let kind_by_id: HashMap<KirId, &ObjectKind> = objects.iter().map(|o| (o.id, &o.kind)).collect();
@@ -2737,7 +2767,11 @@ pub fn render_architecture(
          quality each say explicitly why they're not computed yet rather than being guessed \
          at._\n\n",
     );
-    out.push_str(&render_data_architecture(objects, relationships));
+    out.push_str(&render_data_architecture_listing(
+        objects,
+        relationships,
+        list_stores,
+    ));
 
     out.push_str("## Open Questions\n\n");
     arch_open_questions(&cx, &mut out);
@@ -3468,6 +3502,21 @@ pub fn render_sequence_diagrams(
     objects: &[KirObject],
     relationships: &[KirRelationship],
 ) -> RenderedPage {
+    render_sequence_diagrams_capped(objects, relationships, None)
+}
+
+/// Data-flow sequences drawn by RFC 0298 R12 in a page for people: at most this many
+/// participants in one diagram.
+pub const SEQUENCE_MAX_NODES: usize = 25;
+
+/// [`render_sequence_diagrams`], drawing at most `cap` data-flow sequences (RFC 0298 R11/R12):
+/// the ones with the most steps that still fit [`SEQUENCE_MAX_NODES`], those with edges first.
+/// The rest are counted, never listed. `None` draws every sequence.
+pub fn render_sequence_diagrams_capped(
+    objects: &[KirObject],
+    relationships: &[KirRelationship],
+    cap: Option<usize>,
+) -> RenderedPage {
     let mut out = String::from("# Sequence Diagrams\n\n");
 
     out.push_str(
@@ -3505,8 +3554,30 @@ pub fn render_sequence_diagrams(
         }
     }
 
+    let drawn: Option<BTreeSet<&str>> = cap.map(|cap| {
+        let mut ranked: Vec<(&str, usize, bool)> = by_origin
+            .iter()
+            .map(|(o, ns)| (*o, ns.len(), edges_by_origin.contains_key(o)))
+            .filter(|(_, n, _)| *n <= SEQUENCE_MAX_NODES)
+            .collect();
+        ranked.sort_by(|a, b| b.2.cmp(&a.2).then(b.1.cmp(&a.1)).then(a.0.cmp(b.0)));
+        ranked.into_iter().take(cap).map(|(o, _, _)| o).collect()
+    });
+    if let Some(d) = &drawn {
+        let left = by_origin.len() - d.len();
+        if left > 0 {
+            out.push_str(&format!(
+                "{} data-flow sequence(s) are compiled; the {} with the most steps (at most {SEQUENCE_MAX_NODES} each) are drawn here. The other {left} are in the ledger: `ekos transformation graph --object <name>` draws any one of them.\n\n",
+                by_origin.len(),
+                d.len()
+            ));
+        }
+    }
     for (origin, origin_nodes) in &by_origin {
         let origin = *origin;
+        if drawn.as_ref().is_some_and(|d| !d.contains(origin)) {
+            continue;
+        }
         out.push_str(&format!("## {origin}\n\n"));
         let origin_ids: HashSet<KirId> = origin_nodes.iter().map(|o| o.id).collect();
 

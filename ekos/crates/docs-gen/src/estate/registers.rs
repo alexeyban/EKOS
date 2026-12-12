@@ -317,10 +317,12 @@ fn decision_pages(m: &Model, pages: &mut Vec<EstatePage>) {
             (Some(by), None) => cell(by),
             _ => "—".into(),
         };
+        // RFC 0298 R1: what the record is, in a sentence, before its fields.
         let mut b = format!(
-            "- **Status:** {status}\n- **Kind:** review decision (RFC 0213)\n- **Signed by:** {who}\n\n## Context\n\n\
+            "This record says what the `{}` review decided, who signed it and what follows from it.\n\n- **Status:** {status}\n- **Kind:** review decision (RFC 0213)\n- **Signed by:** {who}\n\n## Context\n\n\
              The review subject `{}` holds {} items, {} of them blocking. A person signs it off once \
              every item is decided.\n\n## Decision\n\n",
+            cell(&s.subject),
             cell(&s.subject),
             s.items,
             s.blocking

@@ -455,6 +455,7 @@ pub(crate) fn curated_summary_pages(
     config: &EkosConfig,
     objects: &[KirObject],
     relationships: &[KirRelationship],
+    sequences: Option<usize>,
 ) -> Vec<RenderedPage> {
     // RFC 0083: real per-workspace escape hatch for `## System Decomposition`'s convention-based
     // Backend/Frontend/Database classification — same `ekos.toml` → analyzer-input translation
@@ -487,11 +488,17 @@ pub(crate) fn curated_summary_pages(
 
     let readme = timed("readme", || ekos_docs_gen::render_readme(objects));
     let architecture = timed("architecture", || {
-        ekos_docs_gen::render_architecture(objects, relationships, &layer_overrides, confidence)
+        ekos_docs_gen::render_architecture_listing(
+            objects,
+            relationships,
+            &layer_overrides,
+            confidence,
+            sequences.is_none(),
+        )
     });
     let api = timed("api", || ekos_docs_gen::render_api(objects, relationships));
     let sequence_diagrams = timed("sequence diagrams", || {
-        ekos_docs_gen::render_sequence_diagrams(objects, relationships)
+        ekos_docs_gen::render_sequence_diagrams_capped(objects, relationships, sequences)
     });
 
     let mut pages = vec![readme, architecture, api, sequence_diagrams];
@@ -576,7 +583,7 @@ pub(crate) fn generate_curated(config: &EkosConfig, cwd: &Path, output: &Path) -
 
     std::fs::create_dir_all(output)
         .with_context(|| format!("cannot create output dir {}", output.display()))?;
-    let summary = curated_summary_pages(config, &objects, &relationships);
+    let summary = curated_summary_pages(config, &objects, &relationships, None);
     for page in &summary {
         write_page(output, page)?;
     }

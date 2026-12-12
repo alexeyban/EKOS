@@ -789,7 +789,11 @@ fn business_rules(p: &Page, hits: &mut Hits) {
     let tests = ["accepted_values", "not_null", "relationships"];
     for b in &p.blocks {
         let lines: Vec<String> = match b {
-            Block::Table { rows, .. } => rows.iter().map(|r| r.join(" ")).collect(),
+            // The rule itself: its id and statement. A rule may be *checked by* such a test.
+            Block::Table { rows, .. } => rows
+                .iter()
+                .map(|r| r.iter().take(2).cloned().collect::<Vec<_>>().join(" "))
+                .collect(),
             Block::List(items) => items.clone(),
             Block::Para(t) => vec![t.clone()],
             _ => continue,
@@ -1501,9 +1505,12 @@ mod tests {
         );
         assert!(rules(&run("business/business-rules.md", &bad)).contains("R7"));
         let good = format!(
-            "# Rules\n\n{LEAD}\n\n| ID | Rule |\n|---|---|\n| BR-1 | only completed orders are sales |\n"
+            "# Rules\n\n{LEAD}\n\n| ID | Rule | Checked by |\n|---|---|---|\n| BR-1 | only completed orders are sales | not_null: not run |\n"
         );
-        assert!(!rules(&run("business/business-rules.md", &good)).contains("R7"));
+        assert!(
+            !rules(&run("business/business-rules.md", &good)).contains("R7"),
+            "a rule may be checked by a not_null test"
+        );
     }
 
     #[test]

@@ -23,6 +23,6 @@ questions:
     facts: ["personal data", "email", "first_name", "last_name"]
   - id: q5
     question: Why is payment_p2022_01 not in the lakehouse?
-    page: source/index.md
+    page: source/scope.md
     section: Not in the lakehouse
     facts: ["partition"]

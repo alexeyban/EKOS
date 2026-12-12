@@ -1299,6 +1299,49 @@ the Pagila fixture, all 17 artifacts are generated and Must coverage reaches 20 
   Any finding exits 1. `ekos-lakehouse lakehouse docs check --live` also compares the source with the documented
   physical model. The lakehouse's Generate runs the check and the Documentation page shows the result.
 
+**Documentation people can read (RFC 0298).** The pages are written for people; the twin is for tools.
+- **The reader layer, `guide/`.** `guide/index.md` starts from who is reading (analyst, engineer, data steward,
+  architect) and what they came to do. It has:
+  - one page per **core entity** (`guide/entities/`): what one row is, the column that splits sales from purchases,
+    the lifecycle with each status's label in its order, the key fields grouped, relationships in sentences, where
+    it goes in the lakehouse, what to watch out for, and a collapsed box for engineers;
+  - one page per **business area** with a diagram of at most 9 nodes;
+  - **document flows** (`guide/processes/`): Order to cash, Procure to pay, Inventory and Record to report on
+    iDempiere; on an unknown product, chains of event tables found from their references (`Document flow 1`);
+  - `questions.md` (the questions the marts answer) and `attention.md` (conflicts by what they touch, personal
+    data, missing sign-offs, sections waiting for a person).
+
+  Core entities come from a **ranking**: a table a mart reads scores 5, a document with a lifecycle 4, the header of
+  line records 2, the tables pointing to it up to 3, its rows up to 1; only business (or not yet reviewed) tables
+  are ranked, and partitions count for their parent. The top 40 are core (`[docs.reader] core-size`; `core = [...]`
+  always). `source/scope.md` shows why each is core and what the lakehouse does not load (views, partitions, tables
+  the plan left out); the whole ranking is `_model/ranking.json`. Every guide page's prose lists the facts it used
+  in `<page>.facts.json`.
+- **The reference** keeps every fact but reads better: one page per source table (the lakehouse's
+  `source/tables/` pages are stubs pointing there for one release), code values with their labels (`CO`
+  Completed, from the application model's list constants, or "label unknown"), repeated items said once with the
+  count and the exceptions listed (a transformation's 19 Y/N flags, the mapping's unchanged columns, the
+  constraint and data-quality registers), mostly empty table columns said in a sentence, one-value columns said
+  once above the table, provenance in a collapsed footer. A manual section nobody filled renders nothing: its
+  markers wait at the end of the page, and the next generation moves what a person wrote there into its place.
+  Code-declared value lists are constraints, not business rules.
+- **`ekos docs check --readability [--strict]`** checks rules R1–R15 (a lead sentence, labelled codes, business
+  names first, one page per subject, patterns, tiers, real business rules, counts with a judgement, no blanks,
+  grounded prose, size budgets, small diagrams, status banners, identifiers out of the prose, a home that starts
+  from the reader) and writes `_model/readability.json`. Rules warn unless `[docs.readability] severity` or
+  `--strict` makes them fail; thresholds are in `[docs.readability]`. `--reader-eval <file>` asks newcomer
+  questions (`evals/docs-reader/`) and passes each one whose answer is within the first 40 lines of the named
+  section. Both work on any tree with `--docs`. On iDempiere: 12,097 warnings → 326, 73 MB → 38 MB on disk without the
+  twin, 5 of 5 reader questions (0 before); Pagila: 566 → 72, 5 of 5.
+- **`--narrate [--allow-metered]`** (opt-in) lets a model rewrite each entity's "what it is" paragraph from that
+  paragraph's facts and nothing else. Every sentence must cite the facts it uses; a sentence citing nothing, citing
+  a fact the page does not have, or naming a code, identifier or number its facts do not hold is removed, and the
+  template text stays when nothing survives. Answers are cached by their facts. Narrated text is marked "drafted by
+  EKOS" until a person sets `status="reviewed"` in its marker; a reviewed block is kept while its facts stay the
+  same and is marked when they change. A model that is not local needs `--allow-metered`.
+- **Publishers** put `guide/` first in Confluence, Azure DevOps and GitHub wikis; Confluence shows a collapsed
+  footer as an expand macro.
+
 **What the source estate holds.** `[docs-estate] exclude` names tables and views that are not the estate (`*` matches
 any run of characters, case is ignored, quotes are dropped): a project that compiles its own pipeline's SQL would
 otherwise document the tables the pipeline writes as source tables. `ekos-lakehouse lakehouse docs` adds its target

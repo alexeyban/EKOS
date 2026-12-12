@@ -1209,6 +1209,14 @@ enum DocsCommands {
         /// repo, wiki, both or none (default: `[docs.twin] publish`; RFC 0297)
         #[arg(long, value_name = "repo|wiki|both|none")]
         twin: Option<String>,
+        /// RFC 0298 (--layout data-project): a model rewrites the guide's "what it is"
+        /// paragraphs from their facts; every sentence must cite them, or the template text stays.
+        /// Answers are cached by their facts
+        #[arg(long)]
+        narrate: bool,
+        /// With --narrate: allow a model that is not local (the call may be billed)
+        #[arg(long, requires = "narrate")]
+        allow_metered: bool,
     },
     /// RFC 0297: is the generated `--layout data-project` tree still true? Ledger drift (pages
     /// whose tables changed since), twin drift (hand-edited `_model/` files), manual sections
@@ -4588,6 +4596,8 @@ async fn dispatch_docs(
             prose,
             yes,
             twin,
+            narrate,
+            allow_metered,
         } => {
             let output =
                 crate::commands::docs::resolve_output_dir(&config.output_base(cwd), output);
@@ -4606,13 +4616,19 @@ async fn dispatch_docs(
                     .iter()
                     .map(|s| crate::commands::docs_project::parse_include(s))
                     .collect::<Result<Vec<_>>>()?;
-                return crate::commands::docs_project::generate(
-                    config, cwd, &output, level, &includes, twin,
+                return crate::commands::docs_project::generate_with(
+                    config,
+                    cwd,
+                    &output,
+                    level,
+                    &includes,
+                    twin,
+                    narrate.then_some(crate::commands::docs_project::Narration { allow_metered }),
                 );
             }
-            if profile != "auto" || !include.is_empty() || twin.is_some() {
+            if profile != "auto" || !include.is_empty() || twin.is_some() || narrate {
                 anyhow::bail!(
-                    "--profile, --include and --twin apply to --layout data-project only"
+                    "--profile, --include, --twin and --narrate apply to --layout data-project only"
                 );
             }
             crate::commands::docs::generate(config, cwd, &output, format, layout, prose, yes).await

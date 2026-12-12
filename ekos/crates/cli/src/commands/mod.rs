@@ -22,6 +22,7 @@ pub mod diff;
 pub mod docs;
 pub mod docs_check;
 pub mod docs_estate;
+pub mod docs_narrate;
 pub mod docs_project;
 pub mod docs_twin;
 pub mod doctor;

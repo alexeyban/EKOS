@@ -916,6 +916,7 @@ mod tests {
     fn a_workspace_without_a_talend_project_has_no_talend_pages() {
         let p = pages("MIT", &[], &[]);
         assert!(!p.iter().any(|x| x.path.starts_with("talend/")));
-        assert!(body(&p, "index.md").contains("| Talend jobs | 0 |"));
+        // RFC 0298 R8: a zero count is not shown.
+        assert!(!body(&p, "index.md").contains("Talend jobs"));
     }
 }

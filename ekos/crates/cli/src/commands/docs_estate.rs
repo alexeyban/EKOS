@@ -220,8 +220,15 @@ pub fn write_files(out: &Path, files: &[(String, String)], markers: &[&str]) -> 
         }
         let old = std::fs::read_to_string(&target).ok();
         let text = match &old {
-            Some(o) => keep_manual(body, o),
+            // RFC 0298 §4.4: a narrated block a person reviewed stays while its facts do.
+            Some(o) => ekos_docs_gen::narrate::keep_reviewed(&keep_manual(body, o), o),
             None => body.clone(),
+        };
+        // RFC 0298 §4.5: a section nobody filled renders nothing.
+        let text = if path.ends_with(".md") {
+            ekos_docs_gen::md::settle_manual(&text)
+        } else {
+            text
         };
         if !produced.insert(path.clone()) {
             anyhow::bail!("two pages share the path {path}");
@@ -383,10 +390,21 @@ pub struct EstateRun {
     pub holds_code: bool,
     /// RFC 0297: the documented tables' twin files and page digests.
     pub twin: Vec<estate::twin::TwinDataset>,
+    /// RFC 0298: the reader layer, when asked for.
+    pub guide: Option<estate::guide::Guide>,
 }
 
 /// Read the ledger and review state and build the estate pages (nothing is written).
 pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
+    build_with(config, cwd, None)
+}
+
+/// [`build`], and RFC 0298's reader layer when `reader` is given.
+pub fn build_with(
+    config: &EkosConfig,
+    cwd: &Path,
+    reader: Option<&estate::guide::ReaderInput>,
+) -> Result<EstateRun> {
     let ledger = open_store_read_only(config, cwd).map_err(|e| {
         anyhow::anyhow!("{e}\nRun the pipeline (`ekos build` … `ekos commit`) first.")
     })?;
@@ -480,6 +498,7 @@ pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
     };
     let pages = estate::build(&input);
     let twin = estate::twin::datasets(&input);
+    let guide = reader.map(|r| estate::guide::build(&input, r));
     let holds_code = objects.iter().any(|o| {
         matches!(&o.kind, ekos_kir::ObjectKind::Custom(k)
             if k.ends_with("Module") || k.ends_with("Symbol") || k == "Crate")
@@ -495,6 +514,7 @@ pub fn build(config: &EkosConfig, cwd: &Path) -> Result<EstateRun> {
             .collect(),
         holds_code,
         twin,
+        guide,
     })
 }
 
@@ -603,11 +623,13 @@ mod tests {
         let w = write_pages(out, &first).unwrap();
         assert_eq!(w.written.len(), 2);
 
-        // A person writes a note and adds a page of their own.
+        // An unfilled section renders nothing (RFC 0298 §4.5): its markers wait at the end.
         let idx = out.join("index.md");
-        let text = std::fs::read_to_string(&idx)
-            .unwrap()
-            .replace("_default_", "Our ERP.");
+        let first_text = std::fs::read_to_string(&idx).unwrap();
+        assert!(!first_text.contains("_default_"), "{first_text}");
+        assert!(first_text.contains("<!-- ekos:manual id=\"n\" -->\n<!-- default -->\n"));
+        // A person writes a note there and adds a page of their own.
+        let text = first_text.replace("<!-- default -->", "Our ERP.");
         std::fs::write(&idx, text).unwrap();
         std::fs::write(out.join("data-model/hand.md"), "# mine\n").unwrap();
 
@@ -616,11 +638,15 @@ mod tests {
         let w = write_pages(out, &second).unwrap();
         assert_eq!(w.removed, vec!["data-model/c/c_order.md".to_string()]);
         assert_eq!(
-            w.unchanged,
+            w.written,
             vec!["index.md".to_string()],
-            "the note is kept, nothing else changed"
+            "the note moves to its place"
         );
-        assert!(std::fs::read_to_string(&idx).unwrap().contains("Our ERP."));
+        let kept = std::fs::read_to_string(&idx).unwrap();
+        assert!(
+            kept.contains("\n<!-- ekos:manual id=\"n\" -->\nOur ERP.\n<!-- /ekos:manual -->\n")
+        );
+        assert!(!kept.contains(ekos_docs_gen::md::TO_FILL), "{kept}");
         assert!(
             out.join("data-model/hand.md").exists(),
             "a hand-written page is never touched"

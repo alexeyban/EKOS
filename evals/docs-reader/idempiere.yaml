@@ -24,6 +24,6 @@ questions:
     facts: ["personal data", "SENDEMAIL"]
   - id: q5
     question: Why is the view C_INVOICE_V not in the lakehouse?
-    page: source/index.md
+    page: source/scope.md
     section: Not in the lakehouse
     facts: ["view"]

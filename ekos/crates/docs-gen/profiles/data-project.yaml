@@ -17,9 +17,12 @@
 # frame: true                  a page of the tree itself (home, coverage), not a standard artifact.
 
 name: data-project
-version: 1
+version: 2
 
 placement:
+  # RFC 0298: the reader layer and the reference's scope page.
+  - { generator: estate, from: "guide/**", to: "{path}" }
+  - { generator: estate, from: "scope.md", to: "source/scope.md" }
   - { generator: estate, from: "index.md", to: "source/overview.md" }
   - { generator: estate, from: "glossary/index.md", merge: glossary }
   - { generator: estate, from: "findings/risks.md", merge: risks }
@@ -34,6 +37,7 @@ placement:
   - { generator: lakehouse-docs, from: "**", to: "{path}" }
 
 sections:
+  - { dir: guide, title: Guide }
   - { dir: business, title: Business }
   - { dir: architecture, title: Architecture }
   - { dir: source, title: Source }
@@ -61,6 +65,16 @@ artifacts:
     path: coverage.md
     purpose: Which standard deliverables exist, which are partial, missing or need a person.
     fill: { composer: coverage }
+
+  # ── guide (RFC 0298) ───────────────────────────────────────────────────────────────────────
+  - id: GUIDE
+    title: Guide for readers
+    priority: must
+    owner_role: Data Architect
+    path: guide/index.md
+    purpose: Where a reader starts by what they came to do, the core entities, the questions the marts answer and what needs a person.
+    covers: ["guide/**"]
+    fill: { generator: estate }
 
   # ── business ───────────────────────────────────────────────────────────────────────────────
   - id: BUS-OVW
@@ -127,7 +141,7 @@ artifacts:
     path: source/physical-model.md
     purpose: Tables, engine types, keys and constraints of the source as the database states them.
     review_subject: scope
-    covers: ["source/data-model/**", "source/er-diagram.md", "source/tables/**"]
+    covers: ["source/data-model/**", "source/er-diagram.md", "source/tables/**", "source/scope.md"]
     fill: { generator: estate }
   - id: DM-SRC-DICT
     title: Source data dictionary

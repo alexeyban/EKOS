@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn the_built_in_profile_parses_and_is_consistent() {
         let p = Profile::data_project();
-        assert_eq!(p.tag(), "data-project@1");
+        assert_eq!(p.tag(), "data-project@2");
         for c in COMPOSERS {
             assert!(p.composer_path(c).is_some(), "no artifact for composer {c}");
         }

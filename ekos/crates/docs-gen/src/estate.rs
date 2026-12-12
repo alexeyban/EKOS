@@ -16,6 +16,7 @@
 //! RFC 0254 §3.6 adds the analyst's sections to each table page (the *source passport*,
 //! [`passport`]).
 
+pub mod guide;
 mod models;
 mod passport;
 mod registers;
@@ -207,19 +208,9 @@ fn code(s: &str) -> String {
     }
 }
 
+/// RFC 0298 R9/R13: mostly empty columns become a sentence, uniform ones a line above.
 fn table(headers: &[&str], rows: &[Vec<String>]) -> String {
-    if rows.is_empty() {
-        return "_None._\n".into();
-    }
-    let mut out = format!(
-        "| {} |\n|{}|\n",
-        headers.join(" | "),
-        vec!["---"; headers.len()].join("|")
-    );
-    for r in rows {
-        out.push_str(&format!("| {} |\n", r.join(" | ")));
-    }
-    out
+    crate::md::table(headers, rows)
 }
 
 fn yaml_str(s: &str) -> String {
@@ -749,82 +740,7 @@ fn table_page(m: &Model, name: &str, t: &KirObject, order: usize) -> EstatePage 
     }
     b.push_str(&passport::row_section(m, name, t));
 
-    // Columns: counts only, never values.
-    let model_cols = mt
-        .and_then(|mt| mt.properties.get("columns"))
-        .and_then(Value::as_object);
-    let pk: BTreeSet<String> = strings(t, "primary_key")
-        .into_iter()
-        .map(|c| c.to_ascii_uppercase())
-        .collect();
-    let mut rows = Vec::new();
-    for c in t
-        .properties
-        .get("columns")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let cname = c.get("name").and_then(Value::as_str).unwrap_or("");
-        let mc = model_cols.and_then(|mc| {
-            mc.iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(cname))
-                .map(|(_, v)| v)
-        });
-        let code_ref = mc
-            .and_then(|v| v.get("references"))
-            .and_then(Value::as_str)
-            .map(|t| m.table_ref(&path, &table_key(t)))
-            .unwrap_or_default();
-        let business = mc
-            .and_then(|v| v.get("business_name"))
-            .and_then(Value::as_str)
-            .and_then(|s| mt.and_then(|mt| m.text(mt, Some(s))))
-            .unwrap_or_default();
-        let profile = c.get("profile");
-        let count = |k: &str| {
-            profile
-                .and_then(|p| p.get(k))
-                .and_then(Value::as_u64)
-                .map(|n| n.to_string())
-                .unwrap_or_default()
-        };
-        rows.push(vec![
-            code(cname),
-            cell(c.get("data_type").and_then(Value::as_str).unwrap_or("")),
-            if pk.contains(&cname.to_ascii_uppercase())
-                || c.get("primary_key").and_then(Value::as_bool) == Some(true)
-            {
-                "PK".into()
-            } else {
-                String::new()
-            },
-            if c.get("not_null").and_then(Value::as_bool) == Some(true) {
-                "yes".into()
-            } else {
-                String::new()
-            },
-            cell(&business),
-            code_ref,
-            count("nulls"),
-            count("distinct"),
-        ]);
-    }
-    b.push_str("## Columns\n\n");
-    b.push_str(&table(
-        &[
-            "column",
-            "type",
-            "key",
-            "not null",
-            "business name",
-            "references (code)",
-            "nulls",
-            "distinct",
-        ],
-        &rows,
-    ));
-    b.push_str("\n*references (code)* is the table the application model's code says a column points to; *Keys and references* below lists the constraints the database declares, then the references inferred from code and data. Counts come from the profile; no value is ever shown.\n\n");
+    b.push_str(&column_section(m, name, t, mt, &path));
 
     let checks: Vec<Vec<String>> = t
         .properties
@@ -998,6 +914,192 @@ fn table_page(m: &Model, name: &str, t: &KirObject, order: usize) -> EstatePage 
         "_Business notes about this table._",
     ));
     page(path, name, order, b)
+}
+
+/// The columns a declared foreign key of `table` names on its own side, upper case.
+fn fk_columns(f: &Fk) -> Vec<String> {
+    let desc = f
+        .rel
+        .properties
+        .get("fk_desc")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let left = desc.split('→').next().unwrap_or("");
+    left.split(',')
+        .filter_map(|p| p.trim().rsplit('.').next())
+        .map(|c| c.trim().trim_matches('"').to_ascii_uppercase())
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
+/// A column's values for the column table: the first three codes with their labels, or yes/no.
+fn column_values(list: Option<&Vec<(String, Option<String>)>>, boolean: bool) -> String {
+    let Some(list) = list else {
+        return if boolean {
+            "`Y` yes, `N` no".to_string()
+        } else {
+            String::new()
+        };
+    };
+    let shown: Vec<String> = list
+        .iter()
+        .take(3)
+        .map(|(v, label)| match label {
+            Some(l) => format!("{} {}", code(v), cell(l)),
+            None => format!("{} (label unknown)", code(v)),
+        })
+        .collect();
+    let more = list.len().saturating_sub(3);
+    if more > 0 {
+        format!("{}, [{more} more](#codes)", shown.join(", "))
+    } else {
+        shown.join(", ")
+    }
+}
+
+/// A column's notes: the comment (licence permitting), a personal-data candidate, its default and
+/// the profile's counts.
+fn column_notes(
+    m: &Model,
+    t: &KirObject,
+    mt: Option<&KirObject>,
+    c: &Value,
+    mc: Option<&Value>,
+    boolean: bool,
+) -> String {
+    let cname = c.get("name").and_then(Value::as_str).unwrap_or("");
+    let mut notes = Vec::new();
+    let comment = c
+        .get("description")
+        .and_then(Value::as_str)
+        .and_then(|d| m.text(t, Some(d)))
+        .or_else(|| {
+            mc.and_then(|v| v.get("description"))
+                .and_then(Value::as_str)
+                .and_then(|d| mt.and_then(|mt| m.text(mt, Some(d))))
+        });
+    if let Some(d) = comment {
+        notes.push(cell(&d));
+    }
+    if let Some(p) = ekos_common::pii::classify_name(cname) {
+        let class = serde_json::to_value(p.class)
+            .ok()
+            .and_then(|v| v.as_str().map(|s| s.replace('_', " ")))
+            .unwrap_or_default();
+        notes.push(if boolean {
+            format!("named like personal data ({class}) but a yes/no flag")
+        } else {
+            format!("⚠️ may hold personal data ({class})")
+        });
+    }
+    if let Some(d) = c
+        .get("default")
+        .and_then(Value::as_str)
+        .filter(|d| !d.trim().is_empty())
+    {
+        notes.push(format!("default {}", code(d.trim())));
+    }
+    let profile = c.get("profile");
+    let count = |k: &str| profile.and_then(|p| p.get(k)).and_then(Value::as_u64);
+    if let (Some(nulls), Some(distinct)) = (count("nulls"), count("distinct")) {
+        notes.push(format!(
+            "{nulls} null(s), {distinct} distinct when profiled"
+        ));
+    }
+    notes.join("; ")
+}
+
+/// RFC 0298 §4.6: one row per column — business name first, then what a reader needs to use it:
+/// the key it is part of, whether it is required, its values with their labels, and notes (the
+/// database's comment, a personal-data candidate, a default, profile counts). At most 7 columns
+/// (R11); columns no table row fills leave (R9).
+fn column_section(
+    m: &Model,
+    name: &str,
+    t: &KirObject,
+    mt: Option<&KirObject>,
+    path: &str,
+) -> String {
+    let model_cols = mt
+        .and_then(|mt| mt.properties.get("columns"))
+        .and_then(Value::as_object);
+    let pk: BTreeSet<String> = strings(t, "primary_key")
+        .iter()
+        .map(|c| str::to_ascii_uppercase(c))
+        .collect();
+    let mut declared: BTreeMap<String, String> = BTreeMap::new();
+    for f in m.fks.iter().filter(|f| f.from == name) {
+        for c in fk_columns(f) {
+            declared.entry(c).or_insert_with(|| f.to.clone());
+        }
+    }
+    let codes = passport::coded_values(m, name, t);
+    let mut rows = Vec::new();
+    for c in t
+        .properties
+        .get("columns")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let cname = c.get("name").and_then(Value::as_str).unwrap_or("");
+        let upper = cname.to_ascii_uppercase();
+        let mc = model_cols.and_then(|mc| {
+            mc.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(cname))
+                .map(|(_, v)| v)
+        });
+        let business = mc
+            .and_then(|v| v.get("business_name"))
+            .and_then(Value::as_str)
+            .and_then(|s| mt.and_then(|mt| m.text(mt, Some(s))))
+            .unwrap_or_default();
+        let is_pk =
+            pk.contains(&upper) || c.get("primary_key").and_then(Value::as_bool) == Some(true);
+        let mut key = Vec::new();
+        if is_pk {
+            key.push("PK".to_string());
+        }
+        if let Some(to) = declared.get(&upper) {
+            key.push(format!("→ {}", m.table_ref(path, to)));
+        } else if let Some(to) = mc.and_then(|v| v.get("references")).and_then(Value::as_str) {
+            key.push(format!("→ {} (code)", m.table_ref(path, &table_key(to))));
+        }
+        let boolean = mc.and_then(|v| v.get("boolean")).and_then(Value::as_bool) == Some(true);
+        let values = column_values(codes.get(&cname.to_ascii_lowercase()), boolean);
+        let notes = column_notes(m, t, mt, c, mc, boolean);
+        rows.push(vec![
+            code(cname),
+            cell(&business),
+            cell(c.get("data_type").and_then(Value::as_str).unwrap_or("")),
+            key.join(" "),
+            if c.get("not_null").and_then(Value::as_bool) == Some(true) {
+                "yes".into()
+            } else {
+                String::new()
+            },
+            values,
+            notes,
+        ]);
+    }
+    let mut b = format!(
+        "## Columns\n\n{} column(s). *Values* lists a coded column's values with their labels; *→* is the table a column points to — declared by the database, or *(code)* when only the application's code says so. Counts come from the profile; no value is ever read from a row.\n\n",
+        rows.len()
+    );
+    b.push_str(&table(
+        &[
+            "column",
+            "business name",
+            "type",
+            "key",
+            "required",
+            "values",
+            "notes",
+        ],
+        &rows,
+    ));
+    b.push('\n');
+    b
 }
 
 fn area_pages(m: &Model, pages: &mut Vec<EstatePage>) -> Vec<(String, usize, usize)> {
@@ -1290,6 +1392,37 @@ fn lifecycle_page(m: &Model) -> (EstatePage, usize) {
     (page(path, "Document lifecycles", 4, b), docs.len())
 }
 
+/// RFC 0298 R1: what the routine is, in a sentence, before its facts.
+fn routine_lead(r: &KirObject) -> String {
+    let kind = match prop(r, "kind").or(prop(r, "routine_kind")) {
+        Some(k) if k.eq_ignore_ascii_case("procedure") => "procedure",
+        _ => "function",
+    };
+    let language = prop(r, "language").unwrap_or("SQL");
+    let tables = |keys: &[&str]| {
+        keys.iter()
+            .flat_map(|k| strings(r, k))
+            .collect::<BTreeSet<_>>()
+            .len()
+    };
+    let (reads, writes) = (
+        tables(&["reads"]),
+        tables(&["writes", "inserts", "updates", "deletes"]),
+    );
+    let what = match (reads, writes) {
+        (0, 0) => "touches no table".to_string(),
+        (r, 0) => format!("reads {r} table(s) and writes none"),
+        (0, w) => format!("writes {w} table(s)"),
+        (r, w) => format!("reads {r} table(s) and writes {w}"),
+    };
+    let returns = prop(r, "returns")
+        .map(|t| format!(", returns {}", code(t)))
+        .unwrap_or_default();
+    format!(
+        "A {language} {kind} of the source database: it {what}{returns}. Below: where it is defined, the tables it uses and its statements in order.\n\n"
+    )
+}
+
 fn routine_pages(m: &Model, pages: &mut Vec<EstatePage>) -> usize {
     let index = "logic/index.md".to_string();
     let mut rows = Vec::new();
@@ -1312,12 +1445,23 @@ fn routine_pages(m: &Model, pages: &mut Vec<EstatePage>) -> usize {
                     .join(", "),
             ),
         ]);
-        let mut b = String::new();
+        let mut b = routine_lead(r);
         if let Some(d) = m.text(r, prop(r, "description")) {
             b.push_str(&format!("{d}\n\n"));
         }
+        let recovered = r
+            .properties
+            .get("statements_recovered")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let unrecovered = r
+            .properties
+            .get("statements_unrecovered")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        // RFC 0298 R8: a zero count is left out.
         b.push_str(&format!(
-            "- defined in: {}{}\n- language: {} · fidelity: {} · statements recovered: {} · unrecovered: {}\n",
+            "- defined in: {}{}\n- language: {} · fidelity: {} · statements recovered: {recovered}{}\n",
             code(prop(r, "source_path").unwrap_or("")),
             if prop(r, "status").is_some_and(|s| s != "VALID") {
                 format!(" · status **{}**", prop(r, "status").unwrap_or(""))
@@ -1326,8 +1470,11 @@ fn routine_pages(m: &Model, pages: &mut Vec<EstatePage>) -> usize {
             },
             prop(r, "language").unwrap_or("?"),
             prop(r, "fidelity").unwrap_or("?"),
-            r.properties.get("statements_recovered").and_then(Value::as_u64).unwrap_or(0),
-            r.properties.get("statements_unrecovered").and_then(Value::as_u64).unwrap_or(0),
+            if unrecovered > 0 {
+                format!(" · unrecovered: {unrecovered}")
+            } else {
+                String::new()
+            },
         ));
         if let Some(args) = m.text(r, Some(&strings(r, "arguments").join(", "))) {
             b.push_str(&format!("- arguments: {}\n", code(&args)));
@@ -1683,8 +1830,10 @@ fn home(m: &Model, counts: &[(&str, String)]) -> EstatePage {
         "_What this system is for, in a sentence or two._",
     ));
     b.push_str("\n## At a glance\n\n");
+    // RFC 0298 R8: a zero count is left out.
     let rows: Vec<Vec<String>> = counts
         .iter()
+        .filter(|(_, v)| v.trim() != "0")
         .map(|(k, v)| vec![k.to_string(), v.clone()])
         .collect();
     b.push_str(&table(&["", "count"], &rows));
@@ -2000,6 +2149,58 @@ mod tests {
         );
     }
 
+    /// RFC 0298 R2/§4.6: with no `EnumMeaning`, the application model's list values give the
+    /// labels — on the column row and in the codes section; a yes/no flag named like personal data
+    /// says so, a real candidate is flagged.
+    #[test]
+    fn the_table_page_shows_code_labels_from_the_application_model() {
+        let order = obj(
+            ObjectKind::Table,
+            "C_ORDER",
+            json!({"source": "code", "dialect": "oracle", "primary_key": ["C_ORDER_ID"], "columns": [
+                {"name": "C_ORDER_ID", "data_type": "NUMBER(10,0)", "not_null": true},
+                {"name": "DOCSTATUS", "data_type": "CHAR(2)", "not_null": true},
+                {"name": "SENDEMAIL", "data_type": "CHAR(1)"},
+                {"name": "EMAIL", "data_type": "VARCHAR2(60)"},
+            ]}),
+        );
+        let model = obj(
+            ObjectKind::Custom("ModelTable".into()),
+            "C_ORDER",
+            json!({"source": "code", "table_name": "C_ORDER", "columns": {
+                "DocStatus": {"business_name": "Document Status", "values": {"CO": "Completed", "DR": "Drafted", "IP": "In Progress", "VO": "Voided"}},
+                "SendEMail": {"business_name": "Send EMail", "boolean": true},
+            }}),
+        );
+        let pages = render(&[order, model], &[]);
+        let page = body(&pages, "data-model/c/c_order.md");
+        let row = page
+            .lines()
+            .find(|l| l.starts_with("| `DOCSTATUS` |"))
+            .expect("a DOCSTATUS row");
+        assert!(row.contains("| Document Status |"), "{row}");
+        assert!(
+            row.contains("`CO` Completed, `DR` Drafted, `IP` In Progress, [1 more](#codes)"),
+            "{row}"
+        );
+        assert!(page.contains("## Codes"), "{page}");
+        assert!(page.contains("| `DOCSTATUS` | `VO` | Voided |"), "{page}");
+        let send = page
+            .lines()
+            .find(|l| l.starts_with("| `SENDEMAIL` |"))
+            .unwrap();
+        assert!(
+            send.contains("named like personal data (email) but a yes/no flag"),
+            "{send}"
+        );
+        assert!(send.contains("`Y` yes, `N` no"), "{send}");
+        let email = page.lines().find(|l| l.starts_with("| `EMAIL` |")).unwrap();
+        assert!(
+            email.contains("⚠️ may hold personal data (email)"),
+            "{email}"
+        );
+    }
+
     /// RFC 0293: a header with its lines, a translation table, a column every table carries and a
     /// code list, through the three model levels and the dictionary.
     #[test]
@@ -2148,7 +2349,12 @@ mod tests {
         let dict = body(&pages, "data-dictionary/c.md");
         assert!(dict.contains("`CO` = Completed"), "{dict}");
         assert!(dict.contains("→ [C_BPARTNER]"), "{dict}");
-        assert!(dict.contains("| Business Partner |"), "{dict}");
+        assert!(
+            dict.contains(
+                "[C_ORDER](../data-model/c/c_order.md) `C_BPARTNER_ID` (Business Partner)"
+            ),
+            "a business name given for one row only is said in a sentence: {dict}"
+        );
         let phy = body(&pages, "physical-model.md");
         assert!(phy.contains("| `number` | "), "{phy}");
         assert!(body(&pages, "index.md").contains("conceptual-model.md"));
@@ -2163,8 +2369,7 @@ mod tests {
         }
         let order = body(&pages, "data-model/c/c_order.md");
         assert!(
-            order
-                .contains("| `C_BPARTNER_ID` | NUMBER(10,0) |  |  | Business Partner |  | 1 | 3 |"),
+            order.contains("| `C_BPARTNER_ID` | Business Partner | NUMBER(10,0) | → [C_BPARTNER](../../data-model/c/c_bpartner.md) |  |  | Identifies a business partner; 1 null(s), 3 distinct when profiled |"),
             "{order}"
         );
     }

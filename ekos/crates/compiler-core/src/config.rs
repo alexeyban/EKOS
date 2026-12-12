@@ -1150,6 +1150,21 @@ pub struct DocsConfig {
     /// --readability`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readability: Option<DocsReadabilityConfig>,
+    /// RFC 0298: `[docs.reader]` — the reader layer (`guide/`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<DocsReaderConfig>,
+}
+
+/// RFC 0298: `[docs.reader]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct DocsReaderConfig {
+    /// Tables that are always core entities (tier 1), whatever their score.
+    #[serde(default)]
+    pub core: Vec<String>,
+    /// How many core entities the guide describes (default 40).
+    #[serde(default)]
+    pub core_size: Option<usize>,
 }
 
 /// RFC 0298: `[docs.readability]`. Every threshold left out keeps the RFC's default.

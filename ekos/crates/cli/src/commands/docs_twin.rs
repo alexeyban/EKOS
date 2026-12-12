@@ -178,6 +178,8 @@ pub struct TwinInput<'a> {
     pub coverage: &'a serde_json::Value,
     pub ledger_commit: Option<&'a str>,
     pub owners: &'a BTreeMap<String, String>,
+    /// RFC 0298: the guide's ranking of the source tables, as `ranking.json`.
+    pub ranking: Option<&'a [ekos_docs_gen::estate::guide::Rank]>,
 }
 
 /// What a write did, by file.
@@ -221,6 +223,10 @@ pub fn files(t: &TwinInput<'_>) -> BTreeMap<String, Vec<u8>> {
         "coverage.json".into(),
         format!("{:#}\n", t.coverage).into_bytes(),
     );
+    if let Some(r) = t.ranking {
+        let v = serde_json::json!({ "ekos_ranking": 1, "tables": r });
+        files.insert("ranking.json".into(), format!("{v:#}\n").into_bytes());
+    }
     let manifest = serde_json::json!({
         "ekos_twin": 1,
         "profile": t.profile.tag(),

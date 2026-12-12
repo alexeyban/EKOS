@@ -115,9 +115,11 @@ fn docs_check_passes_fresh_and_fails_on_each_kind_of_drift() {
     // A manual section naming a column the table does not have.
     let page = out.join("business/index.md");
     let text = std::fs::read_to_string(&page).unwrap();
+    // An unfilled section waits at the end of the page as a comment (RFC 0298 §4.5): a person
+    // writes between its markers.
     let edited = text.replacen(
-        "_To be written",
-        "See `store.s_no_such_column`. _To be written",
+        "<!-- To be written",
+        "See `store.s_no_such_column`.\n<!-- To be written",
         1,
     );
     assert_ne!(
@@ -133,7 +135,7 @@ fn docs_check_passes_fresh_and_fails_on_each_kind_of_drift() {
         &page,
         std::fs::read_to_string(&page)
             .unwrap()
-            .replace("See `store.s_no_such_column`. ", ""),
+            .replace("See `store.s_no_such_column`.\n", ""),
     )
     .unwrap();
     assert!(check(&ws, &[]).0);
@@ -203,7 +205,7 @@ fn the_estate_alone_composes_into_one_tree_and_a_rerun_writes_nothing() {
     );
     let home = String::from_utf8(a["source/overview.md"].clone()).unwrap();
     assert!(home.contains("doc_id: DA-SRC\n"), "{home}");
-    assert!(home.contains("ekos_docs_profile: data-project@1\n"));
+    assert!(home.contains("ekos_docs_profile: data-project@2\n"));
 
     let second = generate(&ws, &out, &[]);
     assert!(second.contains(" 0 written,"), "{second}");
@@ -217,7 +219,7 @@ fn the_estate_alone_composes_into_one_tree_and_a_rerun_writes_nothing() {
     let record: serde_json::Value =
         serde_json::from_slice(&std::fs::read(ws.join(".ekos/docs/data-project.json")).unwrap())
             .unwrap();
-    assert_eq!(record["coverage"]["profile"], "data-project@1");
+    assert_eq!(record["coverage"]["profile"], "data-project@2");
     assert_eq!(record["coverage"]["level"], "auto");
 }
 

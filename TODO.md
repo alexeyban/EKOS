@@ -7633,3 +7633,12 @@ with a coverage page. Default level `auto`.
   `lakehouse docs twin` writes an empty `[docs]` table header before `[docs.twin]`
 - [ ] Follow-up (RFC 0297): source-column classification in the source datasets (today only on the bronze datasets);
   check that a twin dataset agrees with its page's content, not only that the page exists
+- [x] RFC 0298 (2026-12-12, devlog_398; lakehouse devlog_55) — documentation people can read: `docs check
+  --readability` (R1–R15, `[docs.readability]`, `--strict`) and reader evals (`evals/docs-reader/`); the reference
+  rewritten by the rules (one page per table, labelled codes, patterns, no blanks, banners, unfilled sections out of
+  sight, reader-first home); `guide/` (ranking, entities, areas, processes, questions, attention, `source/scope.md`,
+  `_model/ranking.json`, fact sidecars); `--narrate` with the claim check and review markers; publishers put the
+  guide first. iDempiere 12,097 → 326 warnings, 0 → 5/5 reader questions; Pagila 566 → 72, 0 → 5/5
+- [ ] Follow-up (RFC 0298): enum values of a PostgreSQL enum type in the estate (pg-live reads the type, not its
+  labels; Pagila's `rating` values now show only on the silver page); a live `--narrate` run on a hosted model (only
+  local llama3 was run); a live Azure DevOps wiki check of `<details>`

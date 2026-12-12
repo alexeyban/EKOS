@@ -268,6 +268,8 @@ type Moves = BTreeMap<(String, String), Option<String>>;
 /// Rewrite every relative Markdown link of a body written at `orig` by `generator` for its new
 /// place `at`. A link to a page that is not rendered, or that its generator did not produce,
 /// becomes its text; a link to anything else the composer does not know is left as written.
+/// RFC 0298: `@<generator>/<path>` names another generator's page by its own path (the reader
+/// layer links to the reference that way) and follows it like any other link.
 fn rebase(body: &str, generator: &str, orig: &str, at: &str, moves: &Moves) -> String {
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
@@ -284,7 +286,13 @@ fn rebase(body: &str, generator: &str, orig: &str, at: &str, moves: &Moves) -> S
             || target.starts_with("mailto:")
             || target.contains(' ');
         let (path, frag) = target.split_once('#').map_or((target, ""), |(p, f)| (p, f));
-        let moved = if external {
+        let other = path
+            .strip_prefix('@')
+            .and_then(|p| p.split_once('/'))
+            .map(|(g, p)| (g.to_string(), p.to_string()));
+        let moved = if let Some(key) = other {
+            Some(moves.get(&key).unwrap_or(&None))
+        } else if external {
             None
         } else {
             resolve(orig, path).and_then(|p| match moves.get(&(generator.to_string(), p.clone())) {
@@ -589,6 +597,52 @@ fn place_all<'a>(profile: &'a Profile, pages: &'a [SourcePage]) -> Result<Layout
     Ok(l)
 }
 
+/// RFC 0298 R4: one subject, one page. A generator's per-table source page
+/// (`source/tables/<schema>.<table>.md`) for a table the estate's data model also has a page for
+/// is superseded: links to it go to the estate's page, and it stays one release as a stub
+/// pointing there. Matched by table name; a name two pages of either side share is left alone.
+fn superseded(l: &Layout<'_>) -> BTreeMap<String, String> {
+    let key = |title: &str| {
+        title
+            .rsplit('.')
+            .next()
+            .unwrap_or(title)
+            .trim_matches(['"', '`'])
+            .to_ascii_uppercase()
+    };
+    let table_page =
+        |at: &str, dir: &str| at.starts_with(dir) && is_page(at) && !at.ends_with("/index.md");
+    let mut estate: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let mut other: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for p in &l.placed {
+        let Some(title) = front_title(&p.src.text) else {
+            continue;
+        };
+        if p.src.generator == "estate" && table_page(&p.at, "source/data-model/") {
+            estate.entry(key(&title)).or_default().push(&p.at);
+        } else if p.src.generator != "estate" && table_page(&p.at, "source/tables/") {
+            other.entry(key(&title)).or_default().push(&p.at);
+        }
+    }
+    other
+        .into_iter()
+        .filter_map(
+            |(k, pages)| match (pages.as_slice(), estate.get(&k).map(Vec::as_slice)) {
+                ([old], Some([new])) => Some(((*old).to_string(), (*new).to_string())),
+                _ => None,
+            },
+        )
+        .collect()
+}
+
+/// The stub a superseded page leaves for one release.
+fn redirect_body(title: &str, at: &str, to: &str) -> String {
+    format!(
+        "\n# {title}\n\nThis table is documented on one page now: [{title}]({}) in the source data model holds its columns, keys, code values and lineage. This page stays for one release so that old links still lead there.\n",
+        rel(at, to)
+    )
+}
+
 /// 2. Every artifact's state, then the level.
 fn decide_all<'a>(input: &ComposeInput<'a>, l: &Layout<'a>) -> Vec<Decided<'a>> {
     let generators: BTreeSet<&str> = input.pages.iter().map(|p| p.generator.as_str()).collect();
@@ -626,8 +680,12 @@ fn moves_of(
     by_id: &BTreeMap<&str, &Decided<'_>>,
 ) -> (Moves, Vec<String>) {
     let mut moves: Moves = BTreeMap::new();
+    let gone = superseded(l);
     for p in &l.placed {
-        let to = renders(by_id, p.artifact).then(|| p.at.clone());
+        let to = match gone.get(&p.at) {
+            Some(estate) => Some(estate.clone()),
+            None => renders(by_id, p.artifact).then(|| p.at.clone()),
+        };
         moves.insert((p.src.generator.clone(), p.src.path.clone()), to);
     }
     let mut merged_list = Vec::new();
@@ -675,8 +733,21 @@ fn render_placed(
     };
     let mut out = Vec::new();
     let mut not_rendered = 0;
+    let gone = superseded(l);
     for p in &l.placed {
-        if !is_page(&p.at) {
+        if let Some(to) = gone.get(&p.at)
+            && renders(by_id, p.artifact)
+        {
+            let d = p.artifact.map_or(&other_d, |a| by_id[a.id.as_str()]);
+            let (old, _) = split_front(&p.src.text);
+            let title = front_title(&p.src.text).unwrap_or_default();
+            let rest = redirect_body(&title, &p.at, to);
+            let fm = front_matter(input, &old, &p.at, 50, d, &rest);
+            out.push(ComposedPage {
+                path: p.at.clone(),
+                text: format!("{fm}{rest}"),
+            });
+        } else if !is_page(&p.at) {
             out.push(ComposedPage {
                 path: p.at.clone(),
                 text: p.src.text.clone(),
@@ -1018,19 +1089,48 @@ fn home_body(
     here: &str,
     coverage_path: &str,
 ) -> String {
+    let guide = decided
+        .iter()
+        .find(|d| d.artifact.path == GUIDE && d.state.rendered())
+        .and_then(|d| d.page.clone());
     let mut b = format!(
-        "Documentation of **{}**, composed by EKOS from its knowledge ledger and the generators' own output. Edit only inside the sections marked for notes: regeneration keeps them and replaces everything else.\n\n",
-        input.project
+        "Documentation of **{}**, composed by EKOS from its knowledge ledger and the pipeline's own output: {}the reference sections below hold every table, column and rule.\n\n",
+        input.project,
+        if guide.is_some() {
+            "start with the guide for what you came to do; "
+        } else {
+            ""
+        }
     );
     b.push_str(&manual(
         "home.purpose",
         "_What this data product is for, in a sentence or two._",
     ));
-    b.push_str(&format!(
-        "\n**{}** — see [Documentation coverage]({}).\n",
-        coverage.headline,
-        rel(here, coverage_path)
-    ));
+    // RFC 0298 R15: start from the reader and the task.
+    if let Some(g) = &guide {
+        let link = |text: &str, path: &str| format!("[{text}]({})", rel(here, path));
+        b.push_str("\n## Start here\n\n");
+        b.push_str(&format!(
+            "- **You analyse the data:** {}, then the core entities in {}.\n",
+            link("the questions the marts answer", "guide/questions.md"),
+            link("the guide", g)
+        ));
+        b.push_str(&format!(
+            "- **You join the engineering team:** {} — data flow, the standard silver pattern, runbooks.\n",
+            link("the guide's engineering section", &format!("{g}#if-you-join-the-engineering-team"))
+        ));
+        b.push_str(&format!(
+            "- **You look after the data:** {}.\n",
+            link("what needs attention", "guide/attention.md")
+        ));
+        b.push_str(&format!(
+            "- **You review the architecture:** {} and the appendix below.\n",
+            link(
+                "the guide's architecture section",
+                &format!("{g}#if-you-review-the-architecture")
+            )
+        ));
+    }
     b.push_str("\n## Contents\n");
     for s in &input.profile.sections {
         let prefix = format!("{}/", s.dir);
@@ -1040,10 +1140,9 @@ fn home_body(
             .filter_map(|d| {
                 let page = d.page.as_deref()?;
                 Some(format!(
-                    "- [{}]({}) — {}",
+                    "- [{}]({})",
                     cell(&d.artifact.title),
-                    rel(here, page),
-                    d.state.as_str()
+                    rel(here, page)
                 ))
             })
             .collect();
@@ -1062,31 +1161,49 @@ fn home_body(
         .into_iter()
         .chain(homes.iter().map(|p| ("Data product", *p)))
         .collect();
-    for (heading, field) in [("At a glance", "At a glance"), ("Provenance", "Provenance")] {
-        b.push_str(&format!("\n## {heading}\n"));
-        if heading == "Provenance" {
+    b.push_str("\n## At a glance\n");
+    for (label, p) in &labelled {
+        let body = body_of(&p.text);
+        if let Some(sec) = section(body, "At a glance") {
+            let t = front_title(&p.text).unwrap_or_else(|| p.generator.clone());
             b.push_str(&format!(
-                "\n- ledger committed: {}\n- ledger commit: {}\n- profile: `{}`, level `{}`\n",
-                input.last_updated.unwrap_or("unknown"),
-                input.ledger_commit.unwrap_or("unknown"),
-                input.profile.tag(),
-                input.level.as_str()
+                "\n### {label} ({})\n\n{}\n",
+                cell(&t),
+                rebase(sec, &p.generator, &p.path, here, moves)
             ));
         }
-        for (label, p) in &labelled {
-            let body = body_of(&p.text);
-            if let Some(sec) = section(body, field) {
-                let t = front_title(&p.text).unwrap_or_else(|| p.generator.clone());
-                b.push_str(&format!(
-                    "\n### {label} ({})\n\n{}\n",
-                    cell(&t),
-                    rebase(sec, &p.generator, &p.path, here, moves)
-                ));
-            }
+    }
+    // RFC 0298 R15: the checklist is an appendix.
+    b.push_str(&format!(
+        "\n## Appendix: documentation coverage\n\n**{}** — the standard deliverables, which exist and which need a person: [Documentation coverage]({}).\n",
+        coverage.headline,
+        rel(here, coverage_path)
+    ));
+    // RFC 0298 R14: provenance in a collapsed footer.
+    b.push_str(&format!(
+        "\n<details><summary>Provenance</summary>\n\n- ledger committed: {}\n- ledger commit: {}\n- profile: `{}`, level `{}`\n",
+        input.last_updated.unwrap_or("unknown"),
+        input.ledger_commit.unwrap_or("unknown"),
+        input.profile.tag(),
+        input.level.as_str()
+    ));
+    for (label, p) in &labelled {
+        let body = body_of(&p.text);
+        if let Some(sec) = section(body, "Provenance") {
+            let t = front_title(&p.text).unwrap_or_else(|| p.generator.clone());
+            b.push_str(&format!(
+                "\n**{label} ({})**\n\n{}\n",
+                cell(&t),
+                rebase(sec, &p.generator, &p.path, here, moves)
+            ));
         }
     }
+    b.push_str("\n</details>\n");
     b
 }
+
+/// RFC 0298: the reader layer's start page.
+pub const GUIDE: &str = "guide/index.md";
 
 #[cfg(test)]
 mod tests {
@@ -1287,6 +1404,64 @@ mod tests {
         );
     }
 
+    /// RFC 0298 R4: a generator's source table page for a table the estate documents becomes a
+    /// stub pointing at the estate's page, and every link to it goes there directly.
+    #[test]
+    fn a_source_table_page_the_estate_also_writes_becomes_a_stub() {
+        let mut pages = estate();
+        pages.extend(lakehouse());
+        pages.push(page(
+            "lakehouse-docs",
+            "source/tables/adempiere.c_order.md",
+            "ADEMPIERE.C_ORDER",
+            "| # | Column | Type |\n|---|---|---|\n| 1 | `C_ORDER_ID` | `bigint` |\n",
+        ));
+        pages.push(page(
+            "lakehouse-docs",
+            "target/transformations/TR-001.md",
+            "TR-001",
+            "From [ADEMPIERE.C_ORDER](../../source/tables/adempiere.c_order.md#columns).",
+        ));
+        let c = run(&pages, Level::Auto);
+        let stub = get(&c, "source/tables/adempiere.c_order.md");
+        assert!(!stub.contains("| Column |"), "{stub}");
+        assert!(
+            stub.contains("[ADEMPIERE.C_ORDER](../../source/data-model/c/c_order.md)"),
+            "{stub}"
+        );
+        let tr = get(&c, "target/transformations/TR-001.md");
+        assert!(
+            tr.contains("(../../source/data-model/c/c_order.md#columns)"),
+            "links skip the stub: {tr}"
+        );
+    }
+
+    /// RFC 0298: `@<generator>/<path>` reaches another generator's page; one it did not produce
+    /// becomes text.
+    #[test]
+    fn a_link_may_name_another_generators_page() {
+        let mut pages = estate();
+        pages.extend(lakehouse());
+        pages.push(page(
+            "estate",
+            "findings/index.md",
+            "Findings",
+            "See [the dictionary](@lakehouse-docs/governance/data-dictionary.md#c) and [gone](@lakehouse-docs/none.md).",
+        ));
+        pages.retain(|p| {
+            !(p.generator == "estate"
+                && p.path == "findings/index.md"
+                && !p.text.contains("@lakehouse"))
+        });
+        let c = run(&pages, Level::Auto);
+        let f = get(&c, "source/findings/index.md");
+        assert!(
+            f.contains("[the dictionary](../../governance/data-dictionary.md#c)"),
+            "{f}"
+        );
+        assert!(f.contains("and gone."), "{f}");
+    }
+
     #[test]
     fn links_follow_their_pages_and_the_front_matter_is_added() {
         let c = run(&estate(), Level::Auto);
@@ -1307,7 +1482,7 @@ mod tests {
         assert!(order.contains("status: approved\n"));
         assert!(order.contains("last_updated: 2026-12-08T09:00:00Z\n"));
         assert!(order.contains("ledger_commit: 0123456789ab\n"));
-        assert!(order.contains("ekos_docs_profile: data-project@1\n"));
+        assert!(order.contains("ekos_docs_profile: data-project@2\n"));
         assert!(
             order.contains("title: \"C_ORDER\"\n"),
             "the generator's title is kept"
