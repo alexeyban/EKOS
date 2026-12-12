@@ -625,16 +625,29 @@ fn model_codes_section(m: &Model, name: &str, t: &KirObject) -> String {
     if codes.is_empty() {
         return String::new();
     }
+    // The column as the table states it (`DOCSTATUS`, `rating`); a value with no label has an
+    // empty meaning cell, which the table helper says once in a sentence (R9).
+    let stated: BTreeMap<String, String> = t
+        .properties
+        .get("columns")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.get("name").and_then(Value::as_str))
+        .map(|n| (n.to_ascii_lowercase(), n.to_string()))
+        .collect();
     let rows: Vec<Vec<String>> = codes
         .iter()
         .flat_map(|(col, values)| {
+            let name = stated
+                .get(col)
+                .cloned()
+                .unwrap_or_else(|| col.to_ascii_uppercase());
             values.iter().map(move |(v, label)| {
                 vec![
-                    code(&col.to_ascii_uppercase()),
+                    code(&name),
                     code(v),
-                    label
-                        .as_deref()
-                        .map_or_else(|| "label unknown".into(), cell),
+                    label.as_deref().map(cell).unwrap_or_default(),
                 ]
             })
         })

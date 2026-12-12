@@ -2235,7 +2235,8 @@ mod tests {
             "{row}"
         );
         assert!(page.contains("## Codes"), "{page}");
-        assert!(page.contains("| `RATING` | `PG-13` |"), "{page}");
+        assert!(page.contains("| `rating` | `PG-13` |"), "{page}");
+        assert!(!page.contains("label unknown"), "{page}");
     }
 
     /// RFC 0293: a header with its lines, a translation table, a column every table carries and a
