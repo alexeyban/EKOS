@@ -480,7 +480,12 @@ fn routine_detail(row: &[String], r: &dyn Fn(&str) -> String) -> serde_json::Val
 /// *and* in `pg_trigger` with `tgisinternal = false`, so the trigger pass above already records it;
 /// taking it here as well would count it twice. Found on a real schema (LedgerSMB's
 /// `account_link.prohibit_multiple_summary_account_links`), where `discover` failed outright with
-/// `unknown pg_constraint.contype "t"`. Any other unknown type still fails loudly rather than being
+/// `unknown pg_constraint.contype "t"`.
+///
+/// `n` is a `NOT NULL` constraint: PostgreSQL 18 records every one in `pg_constraint` as well as in
+/// `pg_attribute.attnotnull`, which the column pass above already reads into each column's
+/// nullability. Found on Pagila in the PostgreSQL 18 sandbox, where `build` failed outright with
+/// `unknown pg_constraint.contype "n"`. Any other unknown type still fails loudly rather than being
 /// dropped: a constraint kind nobody has classified is exactly what a migration must not lose.
 fn constraint_kind(contype: &str) -> Result<Option<ObjectKind>, PgError> {
     Ok(Some(match contype {
@@ -489,7 +494,7 @@ fn constraint_kind(contype: &str) -> Result<Option<ObjectKind>, PgError> {
         "u" => ObjectKind::UniqueConstraint,
         "c" => ObjectKind::CheckConstraint,
         "x" => ObjectKind::ExclusionConstraint,
-        "t" => return Ok(None),
+        "t" | "n" => return Ok(None),
         other => return Err(PgError::UnknownConstraintType(other.to_string())),
     }))
 }
@@ -570,7 +575,7 @@ mod tests {
     }
 
     #[test]
-    fn constraint_triggers_are_left_to_the_trigger_pass_and_unknown_types_still_fail() {
+    fn not_null_rows_and_constraint_triggers_are_recorded_elsewhere() {
         assert_eq!(constraint_kind("f").unwrap(), Some(ObjectKind::ForeignKey));
         assert_eq!(
             constraint_kind("x").unwrap(),
@@ -581,9 +586,14 @@ mod tests {
             None,
             "recorded once, as a Trigger"
         );
+        assert_eq!(
+            constraint_kind("n").unwrap(),
+            None,
+            "PostgreSQL 18's NOT NULL rows: nullability is read from pg_attribute"
+        );
         assert!(matches!(
-            constraint_kind("n"),
-            Err(PgError::UnknownConstraintType(t)) if t == "n"
+            constraint_kind("z"),
+            Err(PgError::UnknownConstraintType(t)) if t == "z"
         ));
     }
 
