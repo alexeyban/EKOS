@@ -587,6 +587,34 @@ pub(super) fn coded_values(
             }
         }
     }
+    // A PostgreSQL enum column's labels, read from the database's type (the catalog puts them
+    // on the column as `enum_values`): the allowed values, with no meaning beyond the label.
+    for col in t
+        .properties
+        .get("columns")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let (Some(col_name), Some(values)) = (
+            col.get("name").and_then(Value::as_str),
+            col.get("enum_values").and_then(Value::as_array),
+        ) else {
+            continue;
+        };
+        let key = col_name.to_ascii_lowercase();
+        if out.contains_key(&key) {
+            continue;
+        }
+        let listed: Vec<(String, Option<String>)> = values
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|v| (v.to_string(), None))
+            .collect();
+        if !listed.is_empty() {
+            out.insert(key, listed);
+        }
+    }
     out
 }
 
@@ -612,7 +640,7 @@ fn model_codes_section(m: &Model, name: &str, t: &KirObject) -> String {
         })
         .collect();
     let mut b = format!(
-        "## Codes\n\nThe values the application's code names for {} coded column(s), each with its label. The labels come from the application model; no value is read from a row.\n\n",
+        "## Codes\n\nThe values the application's code or the database's enum types name for {} coded column(s), each with its label where one is recorded. No value is read from a row.\n\n",
         codes.len()
     );
     b.push_str(&table(&["column", "value", "meaning"], &rows));

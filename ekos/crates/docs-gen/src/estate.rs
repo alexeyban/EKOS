@@ -941,6 +941,17 @@ fn column_values(list: Option<&Vec<(String, Option<String>)>>, boolean: bool) ->
             String::new()
         };
     };
+    // Values with no label at all (a database enum type): the values are the whole story, so
+    // list them plainly — up to six — rather than repeating "label unknown".
+    if list.iter().all(|(_, l)| l.is_none()) {
+        let shown: Vec<String> = list.iter().take(6).map(|(v, _)| code(v)).collect();
+        let more = list.len().saturating_sub(6);
+        return if more > 0 {
+            format!("one of {}, [{more} more](#codes)", shown.join(", "))
+        } else {
+            format!("one of {}", shown.join(", "))
+        };
+    }
     let shown: Vec<String> = list
         .iter()
         .take(3)
@@ -2199,6 +2210,32 @@ mod tests {
             email.contains("⚠️ may hold personal data (email)"),
             "{email}"
         );
+    }
+
+    /// RFC 0298 follow-up: a PostgreSQL enum column's labels (`enum_values`, from the live
+    /// catalog) are its allowed values — on the column row and in the codes section.
+    #[test]
+    fn the_table_page_shows_the_labels_of_a_database_enum_type() {
+        let film = obj(
+            ObjectKind::Table,
+            "FILM",
+            json!({"source": "pagila", "dialect": "postgres", "primary_key": ["film_id"], "columns": [
+                {"name": "film_id", "data_type": "integer", "not_null": true},
+                {"name": "rating", "data_type": "mpaa_rating", "enum_values": ["G", "PG", "PG-13", "R", "NC-17"]},
+            ]}),
+        );
+        let pages = render(&[film], &[]);
+        let page = body(&pages, "data-model/other/film.md");
+        let row = page
+            .lines()
+            .find(|l| l.contains("`rating`") && l.starts_with('|'))
+            .expect("a rating row");
+        assert!(
+            row.contains("one of `G`, `PG`, `PG-13`, `R`, `NC-17`"),
+            "{row}"
+        );
+        assert!(page.contains("## Codes"), "{page}");
+        assert!(page.contains("| `RATING` | `PG-13` |"), "{page}");
     }
 
     /// RFC 0293: a header with its lines, a translation table, a column every table carries and a

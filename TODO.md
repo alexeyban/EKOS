@@ -7639,6 +7639,8 @@ with a coverage page. Default level `auto`.
   sight, reader-first home); `guide/` (ranking, entities, areas, processes, questions, attention, `source/scope.md`,
   `_model/ranking.json`, fact sidecars); `--narrate` with the claim check and review markers; publishers put the
   guide first. iDempiere 12,097 → 326 warnings, 0 → 5/5 reader questions; Pagila 566 → 72, 0 → 5/5
-- [ ] Follow-up (RFC 0298): enum values of a PostgreSQL enum type in the estate (pg-live reads the type, not its
-  labels; Pagila's `rating` values now show only on the silver page); a live `--narrate` run on a hosted model (only
-  local llama3 was run); a live Azure DevOps wiki check of `<details>`
+- [x] Follow-up (RFC 0298, 2026-12-12, devlog_399): a PostgreSQL enum type's labels in the estate — pg-live reads
+  `pg_enum`, the postgres plugin puts them on each column of that type, the catalog pass keeps them as
+  `enum_values`, and the table page and its codes section list them (Pagila's `film.rating`)
+- [ ] Follow-up (RFC 0298): a live `--narrate` run on a hosted model (only local llama3 was run); a live Azure
+  DevOps wiki check of `<details>`

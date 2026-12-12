@@ -33,7 +33,7 @@ use uuid::Uuid;
 
 /// Bump when the mapping's output changes.
 /// `/6`: RFC 0256 — the dictionary's processes become `AppProcess` objects.
-pub const LOGIC_VERSION: &str = "oracle-catalog/6";
+pub const LOGIC_VERSION: &str = "oracle-catalog/7";
 
 /// The custom kind of the per-owner summary object.
 pub const CATALOG_KIND: &str = "OracleCatalog";
@@ -544,6 +544,8 @@ fn add_table(
                 // RFC 0235: PostgreSQL identity and generated columns.
                 ("identity", "identity"),
                 ("generated", "generated"),
+                // RFC 0298 follow-up: a PostgreSQL enum column's labels, in declared order.
+                ("values", "enum_values"),
             ] {
                 if let Some(v) = col.get(from) {
                     out[to] = v.clone();

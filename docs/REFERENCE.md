@@ -1319,7 +1319,8 @@ the Pagila fixture, all 17 artifacts are generated and Must coverage reaches 20 
   in `<page>.facts.json`.
 - **The reference** keeps every fact but reads better: one page per source table (the lakehouse's
   `source/tables/` pages are stubs pointing there for one release), code values with their labels (`CO`
-  Completed, from the application model's list constants, or "label unknown"), repeated items said once with the
+  Completed, from the application model's list constants, or "label unknown"; a PostgreSQL enum column lists
+  its type's labels, read from `pg_enum`), repeated items said once with the
   count and the exceptions listed (a transformation's 19 Y/N flags, the mapping's unchanged columns, the
   constraint and data-quality registers), mostly empty table columns said in a sentence, one-value columns said
   once above the table, provenance in a collapsed footer. A manual section nobody filled renders nothing: its

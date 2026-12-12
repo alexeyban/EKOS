@@ -380,7 +380,9 @@ pub fn introspect(
 
     // ── user types ──
     for row in src.rows(&format!(
-        "SELECT n.nspname, t.typname, t.typtype \
+        "SELECT n.nspname, t.typname, t.typtype, \
+                COALESCE((SELECT json_agg(e.enumlabel ORDER BY e.enumsortorder)::text \
+                          FROM pg_enum e WHERE e.enumtypid = t.oid), '[]') \
          FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace \
          WHERE {} AND t.typtype IN ('e', 'd', 'r') \
            AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind <> 'c') \
@@ -397,7 +399,7 @@ pub fn introspect(
             kind,
             qualified_name: format!("{}.{}", row[0], row[1]),
             schema: Some(row[0].clone()),
-            detail: serde_json::json!({}),
+            detail: type_detail(kind, &row[3], &r),
         });
     }
 
@@ -551,6 +553,24 @@ pub fn reconcile(
         });
     }
     Ok(())
+}
+
+/// A user type's detail: an enum's labels in declared order (EKOS RFC 0298 follow-up), each
+/// redacted like any other catalog text. Labels are part of the type's definition, not data.
+fn type_detail(
+    kind: ObjectKind,
+    labels_json: &str,
+    r: &dyn Fn(&str) -> String,
+) -> serde_json::Value {
+    if kind != ObjectKind::Enum {
+        return serde_json::json!({});
+    }
+    let labels: Vec<String> = serde_json::from_str::<Vec<String>>(labels_json)
+        .unwrap_or_default()
+        .iter()
+        .map(|l| r(l))
+        .collect();
+    serde_json::json!({ "labels": labels })
 }
 
 #[cfg(test)]

@@ -288,6 +288,7 @@ pub fn normalize(snapshot: &CatalogSnapshot, schemas: &[String]) -> Vec<OwnerCat
                 .push(o);
         }
     }
+    let enums = enum_labels(snapshot);
     for o in &snapshot.objects {
         let Some(schema) = o.schema.clone() else {
             continue;
@@ -306,17 +307,50 @@ pub fn normalize(snapshot: &CatalogSnapshot, schemas: &[String]) -> Vec<OwnerCat
         if let Some(t) = census_type(o.kind) {
             c.census.entry(t.to_string()).or_default().valid += 1;
         }
-        if let Some(object) = live_object(o, &schema, &columns) {
+        if let Some(object) = live_object(o, &schema, &columns, &enums) {
             c.objects.push(object);
         }
     }
     owners.into_values().collect()
 }
 
+/// Enum labels by `schema.type`, in declared order. Pure.
+fn enum_labels(snapshot: &CatalogSnapshot) -> BTreeMap<String, Value> {
+    snapshot
+        .of_kind(ObjectKind::Enum)
+        .filter_map(|o| {
+            let labels = o.detail.get("labels")?.as_array()?;
+            (!labels.is_empty()).then(|| (o.qualified_name.clone(), Value::from(labels.clone())))
+        })
+        .collect()
+}
+
+/// The labels of the enum a column's type names, if it is one: `format_type` writes the type
+/// bare when its schema is on the search path, else `schema.type`, quoted when it must be.
+/// An array of an enum is not the enum.
+fn enum_of<'a>(
+    schema: &str,
+    data_type: &str,
+    enums: &'a BTreeMap<String, Value>,
+) -> Option<&'a Value> {
+    if data_type.ends_with(']') {
+        return None;
+    }
+    let unquote = |p: &str| p.trim().trim_matches('"').to_string();
+    let parts: Vec<String> = data_type.split('.').map(unquote).collect();
+    let key = match parts.as_slice() {
+        [name] => format!("{schema}.{name}"),
+        [s, name] => format!("{s}.{name}"),
+        _ => return None,
+    };
+    enums.get(&key)
+}
+
 fn live_object(
     o: &CatalogObject,
     schema: &str,
     columns: &BTreeMap<(String, String), Vec<&CatalogObject>>,
+    enums: &BTreeMap<String, Value>,
 ) -> Option<LiveObject> {
     let d = &o.detail;
     let make = |kind: &str, name: String, detail: Value| LiveObject {
@@ -344,6 +378,9 @@ fn live_object(
                         if let Some(v) = c.detail.get(k) {
                             col[k] = v.clone();
                         }
+                    }
+                    if let Some(labels) = enum_of(schema, &text(&c.detail, "type"), enums) {
+                        col["values"] = labels.clone();
                     }
                     col
                 })
@@ -639,6 +676,53 @@ mod tests {
             !c.objects.iter().any(|o| o.kind == "index"),
             "counted, not emitted"
         );
+    }
+
+    #[test]
+    fn a_column_of_an_enum_type_carries_its_labels() {
+        let mut snap = snapshot();
+        snap.objects.push(obj(
+            ObjectKind::Enum,
+            "shop.order_state",
+            json!({ "labels": ["open", "paid", "shipped"] }),
+        ));
+        for (name, ty) in [
+            ("state", "order_state"),
+            ("old_state", "shop.\"order_state\""),
+            ("history", "order_state[]"),
+            ("other", "other.order_state"),
+        ] {
+            snap.objects.push(obj(
+                ObjectKind::Column,
+                &format!("shop.orders.{name}"),
+                json!({ "relation": "orders", "name": name, "type": ty, "not_null": false }),
+            ));
+        }
+        let c = normalize(&snap, &["shop".into()]);
+        let orders = c[0].objects.iter().find(|o| o.name == "orders").unwrap();
+        let col = |n: &str| {
+            orders.detail["columns"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["name"] == n)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(col("state")["values"], json!(["open", "paid", "shipped"]));
+        assert_eq!(
+            col("old_state")["values"],
+            json!(["open", "paid", "shipped"])
+        );
+        assert!(
+            col("history").get("values").is_none(),
+            "an array of the enum"
+        );
+        assert!(
+            col("other").get("values").is_none(),
+            "another schema's type"
+        );
+        assert!(col("total").get("values").is_none());
     }
 
     #[test]
