@@ -1700,7 +1700,7 @@ pub async fn run_with(
         CatalogDialect::Informix,
         CatalogDialect::DuckDb,
     ] {
-        let ids = collect_artifact_ids_for_connector(&*artifact_store, dialect.observer());
+        let ids = collect_latest_catalog_read_ids(&*artifact_store, dialect.observer());
         if ids.is_empty() {
             continue;
         }
@@ -2137,6 +2137,70 @@ pub fn collect_artifact_ids_for_connector(
     ids
 }
 
+/// The database of a live-catalog target (`postgres://pagila/public/table/film` → `pagila`).
+fn catalog_database(target: &str) -> &str {
+    let rest = target.split_once("://").map_or(target, |(_, r)| r);
+    rest.split('/').next().unwrap_or(rest)
+}
+
+/// RFC 0211/0235: the artifacts of each database's **latest read** — those the newest build index
+/// that read the database lists. Choosing the newest artifact per target by `created_at` (what
+/// [`collect_artifact_ids_for_connector`] does) is wrong for a database that goes back to an
+/// earlier state: artifacts are content-addressed, so the build re-finds the old artifact with its
+/// old timestamp, and the in-between state looks newer. Found on Pagila: a column added and then
+/// dropped stayed in the compiled model. A database no stored index names keeps the timestamp
+/// choice.
+pub fn collect_latest_catalog_read_ids(
+    store: &dyn ArtifactStore,
+    connector_name: &str,
+) -> Vec<ArtifactId> {
+    let Ok(all_ids) = store.list() else {
+        return Vec::new();
+    };
+    let prefix = format!("{connector_name}/");
+    // database → (build id, the ids that build read for it)
+    let mut read: HashMap<String, (String, Vec<ArtifactId>)> = HashMap::new();
+    for id in &all_ids {
+        let Ok(Some(json)) = store.read(id) else {
+            continue;
+        };
+        if json["artifact_type"].as_str() != Some("index") {
+            continue;
+        }
+        let build = json["build_id"].as_str().unwrap_or_default().to_string();
+        let mut this: HashMap<String, Vec<ArtifactId>> = HashMap::new();
+        if let Some(entries) = json["entries"].as_object() {
+            for (key, value) in entries {
+                if let (Some(target), Some(v)) = (key.strip_prefix(&prefix), value.as_str()) {
+                    this.entry(catalog_database(target).to_string())
+                        .or_default()
+                        .push(ArtifactId(v.to_string()));
+                }
+            }
+        }
+        for (db, ids) in this {
+            if read.get(&db).is_none_or(|(b, _)| *b < build) {
+                read.insert(db, (build.clone(), ids));
+            }
+        }
+    }
+    let mut ids: Vec<ArtifactId> = read.values().flat_map(|(_, ids)| ids.clone()).collect();
+    for id in collect_artifact_ids_for_connector(store, connector_name) {
+        let target = store
+            .read(&id)
+            .ok()
+            .flatten()
+            .and_then(|j| j["target"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        if !read.contains_key(catalog_database(&target)) {
+            ids.push(id);
+        }
+    }
+    ids.sort_by_key(std::string::ToString::to_string);
+    ids.dedup();
+    ids
+}
+
 /// Collect ArtifactIds for all git commit and repo artifacts currently in the store.
 fn collect_git_artifact_ids(store: &dyn ArtifactStore) -> (Vec<ArtifactId>, Option<ArtifactId>) {
     let mut ids = collect_artifact_ids_for_connector(store, "git");
@@ -2459,6 +2523,73 @@ mod tests {
         }
         let kept = present_files(&store, ids.clone(), &[ws.path().to_path_buf()]);
         assert_eq!(kept, [ids[0].clone()]);
+    }
+
+    /// A database that goes back to an earlier state: its catalog artifact is the first read's,
+    /// with the first read's timestamp. The latest build's index decides, not the timestamp.
+    #[test]
+    fn a_database_back_in_an_earlier_state_is_read_as_the_latest_build_saw_it() {
+        let dir = tempdir().unwrap();
+        let store = PackArtifactStore::open(dir.path()).unwrap();
+        let film = |cols: &str, at: i64| {
+            let mut a = ObservationArtifact::new(
+                "postgres",
+                "postgres://pagila/public/table/film",
+                serde_json::json!({ "columns": cols }),
+            );
+            a.meta.created_at = chrono::DateTime::from_timestamp(at, 0).unwrap();
+            store
+                .write(&a.id, &serde_json::to_value(&a).unwrap())
+                .unwrap();
+            a.id
+        };
+        let original = film("film_id,title", 1_000);
+        let added = film("film_id,title,streaming_url", 2_000);
+        // A second database, read only once, without an index: the timestamp choice stays.
+        let other = ObservationArtifact::new(
+            "postgres",
+            "postgres://dvd/public/table/x",
+            serde_json::json!({}),
+        );
+        store
+            .write(&other.id, &serde_json::to_value(&other).unwrap())
+            .unwrap();
+        let index = |build: &str, id: &ArtifactId| {
+            let i = ekos_artifact::IndexArtifact::new(
+                build,
+                HashMap::from([(
+                    "postgres/postgres://pagila/public/table/film".to_string(),
+                    id.clone(),
+                )]),
+            );
+            store
+                .write(&i.id, &serde_json::to_value(&i).unwrap())
+                .unwrap();
+        };
+        index("20261212T050000Z", &original);
+        index("20261212T051000Z", &added);
+        // The column is dropped: the build finds the first artifact again.
+        index("20261212T052000Z", &original);
+
+        assert_eq!(
+            collect_artifact_ids_for_connector(&store, "postgres")
+                .into_iter()
+                .filter(|i| *i != other.id)
+                .collect::<Vec<_>>(),
+            std::slice::from_ref(&added),
+            "by timestamp the in-between read wins (the bug)"
+        );
+        let ids = collect_latest_catalog_read_ids(&store, "postgres");
+        assert!(ids.contains(&original) && !ids.contains(&added), "{ids:?}");
+        assert!(
+            ids.contains(&other.id),
+            "a database no index names keeps the timestamp choice"
+        );
+        assert_eq!(
+            catalog_database("postgres://pagila/public/table/film"),
+            "pagila"
+        );
+        assert_eq!(catalog_database("postgres://pagila"), "pagila");
     }
 
     #[test]
