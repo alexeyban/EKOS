@@ -2237,6 +2237,10 @@ mod tests {
         assert!(page.contains("## Codes"), "{page}");
         assert!(page.contains("| `rating` | `PG-13` |"), "{page}");
         assert!(!page.contains("label unknown"), "{page}");
+        assert!(
+            page.contains("The values the database's enum types name for 1 coded column(s)"),
+            "{page}"
+        );
     }
 
     /// RFC 0293: a header with its lines, a translation table, a column every table carries and a

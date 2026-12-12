@@ -652,8 +652,22 @@ fn model_codes_section(m: &Model, name: &str, t: &KirObject) -> String {
             })
         })
         .collect();
+    let from_enum = t
+        .properties
+        .get("columns")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|c| c.get("enum_values").is_some());
+    let named_by = if from_enum && m.model_tables.contains_key(name) {
+        "The values the application's code or the database's enum types name"
+    } else if from_enum {
+        "The values the database's enum types name"
+    } else {
+        "The values the application's code names"
+    };
     let mut b = format!(
-        "## Codes\n\nThe values the application's code or the database's enum types name for {} coded column(s), each with its label where one is recorded. No value is read from a row.\n\n",
+        "## Codes\n\n{named_by} for {} coded column(s), each with its label where one is recorded. No value is read from a row.\n\n",
         codes.len()
     );
     b.push_str(&table(&["column", "value", "meaning"], &rows));
