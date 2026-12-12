@@ -7625,5 +7625,11 @@ with a coverage page. Default level `auto`.
   choice (asked at a terminal, refused without one, `ekos docs twin`), `ekos docs check` (ledger, twin,
   manual-section drift, coverage; `--live` on `lakehouse docs check`), publishers `--twin attach|skip`. iDempiere +
   Pagila: 913 twin files, check clean fresh and failing on a hand edit; 17 OpenLineage files valid
+- [x] Data-project demo on Pagila (2026-12-12, devlog_397; ekos-lakehouse devlog_54, `docs/demos/data-project/`):
+  four EKOS fixes found by it — PostgreSQL 18 catalog (`contype 'n'`), a database back in an earlier state read as the
+  latest build saw it, `[docs-estate] exclude`, extension members left to the extension
+- [ ] Follow-up (demo): `ekos coverage` reports `ZERO dbt` for a lakehouse pipeline whose dbt models are in the ledger
+  (the count misses them); the data-project home's purpose section could take lakehouse-docs.toml's `purpose`;
+  `lakehouse docs twin` writes an empty `[docs]` table header before `[docs.twin]`
 - [ ] Follow-up (RFC 0297): source-column classification in the source datasets (today only on the bronze datasets);
   check that a twin dataset agrees with its page's content, not only that the page exists

@@ -1299,6 +1299,14 @@ the Pagila fixture, all 17 artifacts are generated and Must coverage reaches 20 
   Any finding exits 1. `ekos-lakehouse lakehouse docs check --live` also compares the source with the documented
   physical model. The lakehouse's Generate runs the check and the Documentation page shows the result.
 
+**What the source estate holds.** `[docs-estate] exclude` names tables and views that are not the estate (`*` matches
+any run of characters, case is ignored, quotes are dropped): a project that compiles its own pipeline's SQL would
+otherwise document the tables the pipeline writes as source tables. `ekos-lakehouse lakehouse docs` adds its target
+catalog (`iceberg.*`) by default. A PostgreSQL catalog leaves out an extension's own members (pgvector's functions,
+PostGIS's tables); the extension itself is recorded once. A worked example on Pagila, from an empty stack to the
+documentation and every kind of `docs check` finding, is in ekos-lakehouse
+[`docs/demos/data-project/`](https://github.com/alexeyban/ekos-lakehouse/tree/main/docs/demos/data-project).
+
 ### Oracle as a lakehouse source (RFC 0216)
 
 [EKOS Lakehouse](https://github.com/alexeyban/ekos-lakehouse) reads Oracle as well as PostgreSQL. In
