@@ -59,7 +59,8 @@ pub fn narrate_all(
             let model = llm.model_name().to_string();
             for b in &bundles {
                 let file = cache_file(&cache, b, &model);
-                let answer = match std::fs::read_to_string(&file)
+                let answer = match tokio::fs::read_to_string(&file)
+                    .await
                     .ok()
                     .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
                     .and_then(|v| v["answer"].as_str().map(str::to_string))
@@ -83,7 +84,7 @@ pub fn narrate_all(
                             .map_err(|e| anyhow::anyhow!("narration of {}: {e}", b.key))?;
                         out.called += 1;
                         let v = serde_json::json!({"key": b.key, "model": model, "answer": resp.content});
-                        std::fs::write(&file, format!("{v:#}\n"))?;
+                        tokio::fs::write(&file, format!("{v:#}\n")).await?;
                         resp.content
                     }
                 };

@@ -105,6 +105,14 @@ and marks it stale when it changes. `commands/docs_narrate.rs` makes the calls o
 `<state>/docs/narration/`, and is reached by `docs generate --layout data-project --narrate [--allow-metered]`
 (a model that is not local needs the flag — `migrate_logic::model_call_allowed`).
 
+**Live run (iDempiere, local llama3 through Ollama, no billed call):** 40 blocks, 40 model calls; 39 kept
+narrated text, 1 kept the template text, 53 sentences removed by the check (the model's "Here is a short
+paragraph…" preambles, sentences citing nothing, a sentence naming an identifier its facts did not hold). Reading
+the kept text against the fact lists found no unsupported sentence. Runs 2 and 3 were answered by EKOS's LLM
+response cache (`llm-cache/`, keyed by the prompt), not by the model again — identical by construction, so
+"three runs" here measures one model pass. The scratch home that ran it had its own `ekos.toml` copy with
+`[llm] provider = "ollama"`; the project's own file was not touched.
+
 Sign-off is the marker's `status="reviewed"`, a file-level decision like the manual sections, not an RFC 0213
 review subject: a paragraph is not a subject a team signs as a whole.
 
@@ -129,6 +137,10 @@ review subject: a paragraph is not a subject a team signs as a whole.
   generator must be keyed by its last segment.
 - An iDempiere "business name" is sometimes the column's own name (`A_Asset_Transfer_ID`): treat a name with an
   underscore and no space as none.
+- Narration answers pass through two caches: `<state>/docs/narration/` (by bundle hash and model) and the LLM
+  router's response cache (by prompt). Moving the first away does not make the model answer again.
+- SonarCloud flags blocking `std::fs` calls inside an `async` block (rust:S7493) as a bug, even on a thread with
+  its own runtime: use `tokio::fs` there.
 - `du -sh` counts 4 KB blocks: 3,890 small files make 38 MB on disk for 29 MB of text.
 
 ---
