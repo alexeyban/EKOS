@@ -7642,5 +7642,8 @@ with a coverage page. Default level `auto`.
 - [x] Follow-up (RFC 0298, 2026-12-12, devlog_399): a PostgreSQL enum type's labels in the estate — pg-live reads
   `pg_enum`, the postgres plugin puts them on each column of that type, the catalog pass keeps them as
   `enum_values`, and the table page and its codes section list them (Pagila's `film.rating`)
-- [ ] Follow-up (RFC 0298): a live `--narrate` run on a hosted model (only local llama3 was run); a live Azure
-  DevOps wiki check of `<details>`
+- [x] Follow-up (RFC 0298, 2026-12-14, devlog_400): a live `--narrate` run on a hosted model — Sonnet 5.5 through
+  OpenCode Zen, iDempiere's 40 blocks, $0.08; it found the claim check splitting `… table. [F1]` wrongly (fixed)
+- [ ] Follow-up (RFC 0298): the guide's fact texts name referenced tables by their table names ("refer to c
+  bpartner") and keep odd casing ("asset Disposed", "a asset"); narration repeats them, so the fix is in the facts
+- [ ] Follow-up (RFC 0298): a live Azure DevOps wiki check of `<details>`

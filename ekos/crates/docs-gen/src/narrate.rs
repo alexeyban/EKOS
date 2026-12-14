@@ -91,21 +91,49 @@ fn sentences(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let chars: Vec<char> = text.chars().collect();
-    for (i, c) in chars.iter().enumerate() {
-        cur.push(*c);
-        let end = matches!(c, '.' | '!' | '?')
-            && chars.get(i + 1).is_none_or(|n| char::is_whitespace(*n));
-        // A citation after the full stop belongs to the sentence: `… done. [F1]` is rare, but
-        // `… done [F1].` is the asked form; both end here or after the bracket.
-        if end {
-            out.push(cur.trim().to_string());
-            cur.clear();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        cur.push(c);
+        i += 1;
+        let end = matches!(c, '.' | '!' | '?') && chars.get(i).is_none_or(|n| n.is_whitespace());
+        if !end {
+            continue;
         }
+        // A citation after the full stop belongs to the sentence: `… done [F1].` is the asked
+        // form, but models also write `… done. [F1]` (Sonnet 5.5 did, 2026-12-14).
+        while let Some(len) = trailing_citation(&chars[i..]) {
+            cur.extend(&chars[i..i + len]);
+            i += len;
+        }
+        out.push(cur.trim().to_string());
+        cur.clear();
     }
     if !cur.trim().is_empty() {
         out.push(cur.trim().to_string());
     }
     out.into_iter().filter(|s| !s.is_empty()).collect()
+}
+
+/// The length of whitespace plus one `[F1]` / `[F1, F2]` group at the start of `rest`, if that is
+/// what it starts with.
+fn trailing_citation(rest: &[char]) -> Option<usize> {
+    let ws = rest.iter().take_while(|c| c.is_whitespace()).count();
+    if rest.get(ws) != Some(&'[') {
+        return None;
+    }
+    let close = rest[ws..].iter().position(|c| *c == ']')?;
+    let inside: String = rest[ws + 1..ws + close].iter().collect();
+    let ids: Vec<&str> = inside
+        .split([',', ' '])
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .collect();
+    let all_facts = !ids.is_empty()
+        && ids.iter().all(|x| {
+            x.len() > 1 && x.starts_with('F') && x[1..].chars().all(|c| char::is_ascii_digit(&c))
+        });
+    all_facts.then_some(ws + close + 1)
 }
 
 /// The ids a sentence cites, and the sentence without its citations.
@@ -380,6 +408,21 @@ mod tests {
             ]
         );
         assert_eq!(v.cites, vec!["column:C_ORDER.DOCSTATUS", "table:1"]);
+    }
+
+    /// Sonnet 5.5 put the citation after the full stop (`… table. [F1] Each row …`): the
+    /// citation is the first sentence's, not the next one's.
+    #[test]
+    fn a_citation_after_the_full_stop_belongs_to_its_sentence() {
+        let answer = "Each row of C_ORDER is one order. [F1] A drafted order has DOCSTATUS DR. [F2] \
+            It links to invoices.";
+        let v = check(answer, &bundle());
+        assert_eq!(
+            v.text,
+            "Each row of C_ORDER is one order. A drafted order has DOCSTATUS DR."
+        );
+        let why: Vec<&str> = v.rejected.iter().map(|(_, w)| w.as_str()).collect();
+        assert_eq!(why, vec!["cites no fact"], "{:?}", v.rejected);
     }
 
     #[test]
