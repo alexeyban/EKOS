@@ -7658,4 +7658,8 @@ with a coverage page. Default level `auto`.
 - [ ] Follow-up (RFC 0298): the claim check verifies citations, not meaning — llama3's cited "payments made to
   customers" was kept (Pagila, 2026-12-14). A check that the sentence's subject/direction matches its fact, or
   a second-model verifier, before a narrated block can be marked anything but drafted
+- [ ] Follow-up (RFC 0298, found re-recording the demo on 0fa6b941): after the claim check removes sentences, a kept
+  one can open with an anaphoric "This means that / This allows us / This ensures" pointing at a removed sentence
+  (Pagila: category, film_actor, film_category, film_embedding with llama3). Drop "This means that" as a
+  connective; for a bare "This …" with nothing kept before it, prefer the template text
 - [ ] Follow-up (RFC 0298): a live Azure DevOps wiki check of `<details>`
