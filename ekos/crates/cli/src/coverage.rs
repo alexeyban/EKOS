@@ -110,11 +110,38 @@ impl CoverageReport {
 /// this returns a set and the object is counted once in each row. Rows therefore may sum above
 /// `total_objects`; the report says so rather than picking an arbitrary primary kind and
 /// under-reporting the other.
-fn kinds_of<'a, I>(sources: I, classifier: &Classifier) -> BTreeSet<SourceKind>
+///
+/// The dbt analyzer writes its paths relative to the
+/// dbt project (`models/x.sql`, `models/sources.yml`), which the workspace-relative classifier
+/// would read as plain SQL or nothing: evidence at a dbt object's own model file, or in a YAML
+/// file, is dbt. `dbt_path` is that object's `source_path` when it is a dbt object.
+fn evidence_kinds<'a, I>(
+    sources: I,
+    dbt_path: Option<Option<&str>>,
+    classifier: &Classifier,
+) -> BTreeSet<SourceKind>
 where
     I: Iterator<Item = &'a str>,
 {
-    sources.filter_map(|s| classifier.classify(s)).collect()
+    sources
+        .filter_map(|s| match dbt_path {
+            Some(own) if own == Some(s) || s.ends_with(".yml") || s.ends_with(".yaml") => {
+                Some(SourceKind::Dbt)
+            }
+            _ => classifier.classify(s),
+        })
+        .collect()
+}
+
+/// `Some(source_path)` for an object the dbt analyzer wrote (it stamps `dbt_project` on each).
+fn dbt_path(
+    properties: &std::collections::HashMap<String, serde_json::Value>,
+) -> Option<Option<&str>> {
+    properties.contains_key("dbt_project").then(|| {
+        properties
+            .get("source_path")
+            .and_then(serde_json::Value::as_str)
+    })
 }
 
 /// Pure: join a detection against a compiled model.
@@ -124,9 +151,18 @@ pub fn compute_coverage(detection: &Detection, model: &CkModel) -> CoverageRepor
     let mut objects: BTreeMap<SourceKind, usize> = BTreeMap::new();
     let mut relationships: BTreeMap<SourceKind, usize> = BTreeMap::new();
     let mut unattributed = 0usize;
+    let dbt_objects: std::collections::HashMap<ekos_kir::KirId, Option<&str>> = model
+        .objects
+        .iter()
+        .filter_map(|o| dbt_path(&o.properties).map(|p| (o.id, p)))
+        .collect();
 
     for obj in &model.objects {
-        let kinds = kinds_of(obj.evidence.iter().map(|e| e.source.as_str()), &classifier);
+        let kinds = evidence_kinds(
+            obj.evidence.iter().map(|e| e.source.as_str()),
+            dbt_path(&obj.properties),
+            &classifier,
+        );
         if kinds.is_empty() {
             unattributed += 1;
             continue;
@@ -137,7 +173,11 @@ pub fn compute_coverage(detection: &Detection, model: &CkModel) -> CoverageRepor
     }
 
     for rel in &model.relationships {
-        let kinds = kinds_of(rel.evidence.iter().map(|e| e.source.as_str()), &classifier);
+        let kinds = evidence_kinds(
+            rel.evidence.iter().map(|e| e.source.as_str()),
+            dbt_objects.get(&rel.from).copied(),
+            &classifier,
+        );
         for k in kinds {
             *relationships.entry(k).or_insert(0) += 1;
         }
@@ -339,6 +379,7 @@ mod tests {
     use crate::detect::DetectedSource;
     use ekos_kir::{KirId, ObjectKind, RelationshipKind};
     use ekos_semantic::{CkmObject, CkmRelationship, EvidenceRecord};
+    use serde_json::json;
 
     fn detection(kinds: &[(SourceKind, usize)]) -> Detection {
         Detection {
@@ -396,6 +437,38 @@ mod tests {
             relationships,
             evidence_index: Default::default(),
         }
+    }
+
+    /// The dbt analyzer's paths are relative to the dbt project (`models/x.sql`), not to the
+    /// workspace: a lakehouse pipeline under `pipeline/dbt/` read as `ZERO dbt` (Pagila demo).
+    #[test]
+    fn dbt_objects_count_as_dbt_whatever_their_paths_are_relative_to() {
+        let d = detection(&[(SourceKind::Dbt, 3), (SourceKind::Sql, 1)]);
+        let mut model_obj = object(&["models/silver/a.sql"]);
+        model_obj
+            .properties
+            .insert("dbt_project".into(), json!("pipeline:dbt"));
+        model_obj
+            .properties
+            .insert("source_path".into(), json!("models/silver/a.sql"));
+        let mut source_obj = object(&["models/sources.yml"]);
+        source_obj
+            .properties
+            .insert("dbt_project".into(), json!("pipeline:dbt"));
+        let mut edge = relationship(&["models/silver/a.sql"]);
+        edge.from = model_obj.id;
+        let m = model(
+            vec![model_obj, source_obj, object(&["db/schema.sql"])],
+            vec![edge],
+        );
+
+        let report = compute_coverage(&d, &m);
+        let row = |k| report.rows.iter().find(|r| r.kind == k).unwrap();
+        assert_eq!(row(SourceKind::Dbt).objects_produced, 2);
+        assert_eq!(row(SourceKind::Dbt).relationships_produced, 1);
+        assert_eq!(row(SourceKind::Dbt).status, CoverageStatus::Ok);
+        assert_eq!(row(SourceKind::Sql).objects_produced, 1);
+        assert_eq!(report.unattributed_objects, 0);
     }
 
     /// The core join: the same workspace, one kind healthy and one kind silently dead.

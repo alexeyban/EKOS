@@ -7601,8 +7601,10 @@ with a coverage page. Default level `auto`.
   steps rendered from the SQL AST), system-level lineage, pipeline catalog, error handling, business rules (`BR`),
   requirements (`REQ` from a file, `CON` by default), stable ids in `_ekos/ids.json`. iDempiere + Pagila fixture: all
   seven generated, Must 8 → 11 of 20, 39,801 links, 0 broken; 0 of 10 specifications partial
-- [ ] Follow-up (found by RFC 0294's publisher run): the curated `SequenceDiagrams.md` of iDempiere holds 33,576
-  diagrams in 13.6 MB — cap or split it in the data-project layout (the publishers now take it; nobody can read it)
+- [x] Follow-up (found by RFC 0294's publisher run): the curated `SequenceDiagrams.md` of iDempiere holds 33,576
+  diagrams in 13.6 MB — capped by RFC 0298 (a14ca41f): 30 drawn (155 KB), the rest counted
+- [ ] Follow-up: the 30 sequences drawn in iDempiere's `SequenceDiagrams.md` are all migration scripts with
+  participants named `file.sql#1:20` — prefer pipeline transformations, name steps by what they do
 - [ ] Follow-up (RFC 0294): requirements from ledger documents tagged as requirements; specifications straight from
   the recovered Pentaho/Talend IR (today: from their dbt translations)
 - [x] RFC 0296 (2026-12-11, devlog_394; lakehouse devlog_51) — DQ rules in standard form (`DQ-nnn`: dimension,
@@ -7628,9 +7630,10 @@ with a coverage page. Default level `auto`.
 - [x] Data-project demo on Pagila (2026-12-12, devlog_397; ekos-lakehouse devlog_54, `docs/demos/data-project/`):
   four EKOS fixes found by it — PostgreSQL 18 catalog (`contype 'n'`), a database back in an earlier state read as the
   latest build saw it, `[docs-estate] exclude`, extension members left to the extension
-- [ ] Follow-up (demo): `ekos coverage` reports `ZERO dbt` for a lakehouse pipeline whose dbt models are in the ledger
-  (the count misses them); the data-project home's purpose section could take lakehouse-docs.toml's `purpose`;
-  `lakehouse docs twin` writes an empty `[docs]` table header before `[docs.twin]`
+- [x] Follow-up (demo, 2026-12-14, devlog_402): `ekos coverage` reported `ZERO dbt` for a lakehouse pipeline (dbt
+  evidence is project-relative; SQL steps cite `file.sql#n`) — fixed; `docs twin` wrote an empty `[docs]` — fixed
+- [ ] Follow-up (demo): the data-project home's purpose section could take lakehouse-docs.toml's `purpose` (needs the
+  twin to carry it; today the demo's is written by hand)
 - [ ] Follow-up (RFC 0297): source-column classification in the source datasets (today only on the bronze datasets);
   check that a twin dataset agrees with its page's content, not only that the page exists
 - [x] RFC 0298 (2026-12-12, devlog_398; lakehouse devlog_55) — documentation people can read: `docs check

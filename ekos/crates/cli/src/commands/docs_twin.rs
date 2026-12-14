@@ -30,9 +30,12 @@ pub fn config_file(config: &EkosConfig, cwd: &Path) -> PathBuf {
 /// `config_text` with `[docs.twin] publish = <choice>`; everything else, comments included, kept.
 pub fn with_twin(config_text: &str, choice: TwinPublish) -> Result<String> {
     let mut doc: toml_edit::DocumentMut = config_text.parse().context("parsing ekos.toml")?;
+    // A new `[docs]` is implicit: the file gets `[docs.twin]` alone, not an empty `[docs]` above it.
+    let mut implicit = toml_edit::Table::new();
+    implicit.set_implicit(true);
     let docs = doc
         .entry("docs")
-        .or_insert(toml_edit::Item::Table(toml_edit::Table::new()));
+        .or_insert(toml_edit::Item::Table(implicit));
     let Some(docs) = docs.as_table_like_mut() else {
         bail!("ekos.toml: `docs` is not a table");
     };
@@ -314,10 +317,10 @@ mod tests {
         let again = with_twin(&out, TwinPublish::None).unwrap();
         let c: EkosConfig = toml::from_str(&again).unwrap();
         assert_eq!(c.docs.twin.unwrap().publish, TwinPublish::None);
-        assert!(
-            with_twin("", TwinPublish::Wiki)
-                .unwrap()
-                .contains("publish = \"wiki\"")
+        // No `[docs]` yet: only `[docs.twin]` is written, never an empty `[docs]` header.
+        assert_eq!(
+            with_twin("[workspace]\nroot = \".\"\n", TwinPublish::Wiki).unwrap(),
+            "[workspace]\nroot = \".\"\n\n[docs.twin]\npublish = \"wiki\"\n"
         );
     }
 

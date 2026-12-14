@@ -227,7 +227,8 @@ impl Classifier {
 
     /// The single kind this path belongs to, or `None` for a path EKOS does not recover from.
     pub fn classify(&self, path: &str) -> Option<SourceKind> {
-        let path = normalize(path);
+        // A transformation step cites `file.sql#<statement>`: the file is what is classified.
+        let path = normalize(path.split_once('#').map_or(path, |(file, _)| file));
         if SourceKind::Dbt.matches_path(&path) {
             return Some(SourceKind::Dbt);
         }
@@ -1041,6 +1042,7 @@ mod tests {
              total DDL-recovery failure"
         );
         assert_eq!(c.classify("db/schema.sql"), Some(SourceKind::Sql));
+        assert_eq!(c.classify("db/load.sql#0"), Some(SourceKind::Sql));
     }
 
     #[test]
