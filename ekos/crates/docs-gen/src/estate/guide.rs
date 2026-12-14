@@ -318,7 +318,7 @@ fn shown(f: &TableFacts) -> String {
 }
 
 /// The business name of a table: its key column's (`C_Order_ID` → "Order"), else its name in words.
-fn business_name(f: &TableFacts) -> String {
+fn business_name(m: &Model, f: &TableFacts) -> String {
     let key = format!("{}_ID", f.name);
     f.cols
         .iter()
@@ -326,7 +326,82 @@ fn business_name(f: &TableFacts) -> String {
         .and_then(|c| c.business.clone())
         // A "business name" that is the column's own name says nothing.
         .filter(|b| b.contains(' ') || !b.contains('_'))
-        .unwrap_or_else(|| words_of(&f.name))
+        .unwrap_or_else(|| without_module(product(m), &f.name))
+}
+
+/// A business name the application dictionary gives its key column (`C_BPartner_ID` →
+/// "Business Partner"), when it says more than the column's own name.
+fn dictionary_name(m: &Model, t: &str) -> Option<String> {
+    let key = format!("{t}_ID");
+    let mt = *m.model_tables.get(t)?;
+    let cols = mt.properties.get("columns")?.as_object()?;
+    let (_, col) = cols.iter().find(|(k, _)| k.eq_ignore_ascii_case(&key))?;
+    let b = m.text(mt, Some(col.get("business_name")?.as_str()?))?;
+    (b.contains(' ') || !b.contains('_')).then_some(b)
+}
+
+/// Any table's name for a heading or a list: `c_bpartner` → "Business Partner", `film_actor` →
+/// "Film actor".
+fn table_words(m: &Model, t: &str) -> String {
+    dictionary_name(m, t).unwrap_or_else(|| without_module(product(m), t))
+}
+
+/// A table name in words without the product's module prefix when two words or more remain
+/// (`A_Asset_Transfer` → "Asset transfer"; `GL_Journal` keeps its "GL").
+fn without_module(p: Option<&Product>, t: &str) -> String {
+    let bare = t.rsplit('.').next().unwrap_or(t);
+    let module = bare.split_once('_').filter(|(prefix, _)| {
+        p.is_some_and(|p| p.areas.iter().any(|(k, _)| k.eq_ignore_ascii_case(prefix)))
+    });
+    match module {
+        Some((_, rest)) if rest.contains('_') => words_of(rest),
+        // A kept prefix is an abbreviation: "GL journal".
+        Some((prefix, rest)) => format!(
+            "{} {}",
+            prefix.to_ascii_uppercase(),
+            words_of(rest).to_lowercase()
+        ),
+        None => words_of(bare),
+    }
+}
+
+/// Any table's name inside a sentence: "business partner", "RMA line".
+fn table_noun(m: &Model, t: &str) -> String {
+    in_sentence(&table_words(m, t))
+}
+
+/// A name as it reads inside a sentence: a capitalised word is lowered ("Asset Disposed" → "asset
+/// disposed"); an acronym or a mixed-case word keeps its spelling ("RMA", "BPartner").
+fn in_sentence(s: &str) -> String {
+    s.split(' ')
+        .map(|w| {
+            let mut c = w.chars();
+            match c.next() {
+                Some(f) if f.is_uppercase() && c.clone().all(|x| !x.is_uppercase()) => {
+                    f.to_lowercase().collect::<String>() + c.as_str()
+                }
+                _ => w.to_string(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The indefinite article for a noun inside a sentence: "an asset", "a business partner".
+fn a(word: &str) -> &'static str {
+    let plain = word.trim_start_matches('[');
+    let first = plain.split([' ', ']']).next().unwrap_or(plain);
+    // An acronym is read letter by letter: "an RMA", "an MRP run".
+    let acronym = first.len() > 1 && first.chars().all(char::is_uppercase);
+    if acronym && first.starts_with(['A', 'E', 'F', 'H', 'I', 'L', 'M', 'N', 'O', 'R', 'S', 'X']) {
+        "an"
+    } else if acronym {
+        "a"
+    } else if plain.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
+        "an"
+    } else {
+        "a"
+    }
 }
 
 fn lower_first(s: &str) -> String {
@@ -695,16 +770,20 @@ fn what_it_is(c: &Ctx) -> (Section, narrate::Bundle) {
             continue;
         };
         level1.push_str(&format!(
-            " {} splits the records: `Y` is a {y} {one}, `N` a {n} {one} — filter on it to count one side only.",
-            field(x)
+            " {} splits the records: `Y` is {} {y} {one}, `N` {} {n} {one} — filter on it to count one side only.",
+            field(x),
+            a(y),
+            a(n)
         ));
         what.push(cid(f, &x.name));
         bundle_facts.push(fact(
             cid(f, &x.name),
             format!(
-                "Column {} ({}) is Y for a {y} {one} and N for a {n} {one}.",
+                "Column {} ({}) is Y for {} {y} {one} and N for {} {n} {one}.",
                 x.name,
-                x.business.clone().unwrap_or_default()
+                x.business.clone().unwrap_or_default(),
+                a(y),
+                a(n)
             ),
         ));
     }
@@ -715,10 +794,14 @@ fn what_it_is(c: &Ctx) -> (Section, narrate::Bundle) {
         .filter_map(|x| x.references.clone())
         .collect();
     if !parents.is_empty() {
-        let names: Vec<String> = parents.iter().map(|t| words_of(t).to_lowercase()).collect();
+        let names: Vec<String> = parents
+            .iter()
+            .map(|t| table_noun(c.m, t))
+            .map(|n| format!("{} {n}", a(&n)))
+            .collect();
         bundle_facts.push(fact(
             tid(f),
-            format!("Each {one} must refer to: {}.", names.join(", ")),
+            format!("Each {one} must refer to {}.", and_list(&names)),
         ));
     }
     for x in c.r.marts.iter().filter(|x| x.reads.contains(&f.name)) {
@@ -757,11 +840,7 @@ fn status_label(status: &Col, v: &str) -> Option<String> {
 }
 
 fn article(word: &str) -> &'static str {
-    if word.starts_with(['a', 'e', 'i', 'o', 'u']) {
-        "An"
-    } else {
-        "A"
-    }
+    if a(word) == "an" { "An" } else { "A" }
 }
 
 /// 2. Lifecycle: the statuses in their order, with labels.
@@ -831,11 +910,11 @@ fn reading_marts(c: &Ctx) -> Vec<String> {
 }
 
 /// What a key field means: its labelled values, the table it points to, or its description.
-fn meaning(x: &Col) -> String {
+fn meaning(m: &Model, x: &Col) -> String {
     if !x.codes.is_empty() {
         labelled(&x.codes, 4)
     } else if let Some(t) = &x.references {
-        format!("→ {}", words_of(t))
+        format!("→ {}", table_words(m, t))
     } else {
         x.description
             .as_deref()
@@ -880,7 +959,7 @@ fn key_fields(c: &Ctx) -> Section {
                 group.to_string(),
                 x.business.as_deref().map(cell).unwrap_or_default(),
                 code(&x.name),
-                meaning(x),
+                meaning(c.m, x),
             ]);
             key_facts.push(cid(f, &x.name));
             used.insert(x.name.as_str());
@@ -915,7 +994,7 @@ fn key_fields(c: &Ctx) -> Section {
 
 /// A table named in a sentence: linked when it has an entity page.
 fn entity_ref(c: &Ctx, t: &str) -> String {
-    let words = words_of(t).to_lowercase();
+    let words = table_noun(c.m, t);
     match c.ranks.get(t).filter(|r| r.tier == 1) {
         Some(_) => format!("[{words}](@estate/{})", entity_path(t)),
         None => words,
@@ -945,14 +1024,20 @@ fn parent_sentences(c: &Ctx, facts: &mut Vec<String>) -> Vec<String> {
         let via: Vec<String> = cols.iter().map(|x| code(&x.name)).collect();
         out.push(if cols.len() > 1 {
             format!(
-                "Each {one} refers to a {target} in {} roles ({}).",
+                "Each {one} refers to {} {target} in {} roles ({}).",
+                a(&target),
                 cols.len(),
                 names_list(&via)
             )
         } else if cols.iter().any(|x| x.not_null) {
             format!("Each {one} belongs to one {target} ({}).", via[0])
         } else {
-            format!("A {one} may refer to a {target} ({}).", via[0])
+            format!(
+                "{} {one} may refer to {} {target} ({}).",
+                article(one),
+                a(&target),
+                via[0]
+            )
         });
         facts.extend(cols.iter().map(|x| cid(f, &x.name)));
     }
@@ -975,12 +1060,16 @@ fn relationships(c: &Ctx) -> Option<Section> {
         .collect();
     let is_line = |t: &str| t == format!("{}LINE", f.name) || t == format!("{}_LINE", f.name);
     for l in children.iter().filter(|t| is_line(t)) {
-        sentences.push(format!("A {one} has many lines ({}).", code(l)));
+        sentences.push(format!(
+            "{} {one} has many lines ({}).",
+            article(one),
+            code(l)
+        ));
     }
     let mut others: Vec<&str> = children.iter().copied().filter(|t| !is_line(t)).collect();
     others.sort_by_key(|t| (c.ranks.get(t).map_or(9, |r| r.tier), *t));
     if !others.is_empty() {
-        let names: Vec<String> = others.iter().map(|t| words_of(t).to_lowercase()).collect();
+        let names: Vec<String> = others.iter().map(|t| table_noun(m, t)).collect();
         sentences.push(format!(
             "{} table(s) point to it, among them {}.",
             others.len(),
@@ -1135,7 +1224,7 @@ fn entity_page(
     ranks: &BTreeMap<&str, &Rank>,
     bundles: &mut Vec<narrate::Bundle>,
 ) -> (EstatePage, Facts) {
-    let bn = business_name(f);
+    let bn = business_name(m, f);
     let c = Ctx {
         m,
         r,
@@ -1143,7 +1232,7 @@ fn entity_page(
         f,
         ranks,
         path: entity_path(&f.name),
-        one: lower_first(&bn),
+        one: in_sentence(&bn),
         bn,
     };
     let mut facts = Facts::new(&c.path);
@@ -1204,7 +1293,7 @@ fn area_page(
     for f in core {
         b.push_str(&format!(
             "- [{}](@estate/{}) — {} column(s)\n",
-            business_name(f),
+            business_name(m, f),
             entity_path(&f.name),
             f.cols.len()
         ));
@@ -1227,7 +1316,7 @@ fn area_page(
             b.push_str(&format!(
                 "  {}[\"{}\"]\n",
                 super::m_id(&f.name),
-                business_name(f).replace('"', "'")
+                business_name(m, f).replace('"', "'")
             ));
         }
         for (a, c) in &edges {
@@ -1243,7 +1332,11 @@ fn area_page(
     (page(path, &name, 5, b), facts)
 }
 
-fn questions_page(r: &ReaderInput, ranks: &BTreeMap<&str, &Rank>) -> (EstatePage, Facts) {
+fn questions_page(
+    m: &Model,
+    r: &ReaderInput,
+    ranks: &BTreeMap<&str, &Rank>,
+) -> (EstatePage, Facts) {
     let path = "guide/questions.md".to_string();
     let mut facts = Facts::new(&path);
     let mut b = format!(
@@ -1266,12 +1359,8 @@ fn questions_page(r: &ReaderInput, ranks: &BTreeMap<&str, &Rank>) -> (EstatePage
             .reads
             .iter()
             .map(|t| match ranks.get(t.as_str()).filter(|r| r.tier == 1) {
-                Some(_) => format!(
-                    "[{}](@estate/{})",
-                    words_of(t).to_lowercase(),
-                    entity_path(t)
-                ),
-                None => words_of(t).to_lowercase(),
+                Some(_) => format!("[{}](@estate/{})", table_noun(m, t), entity_path(t)),
+                None => table_noun(m, t),
             })
             .collect();
         b.push_str(&format!(
@@ -1332,7 +1421,7 @@ fn attention_page(m: &Model, r: &ReaderInput, ranking: &[Rank]) -> (EstatePage, 
         let group = |pick: &dyn Fn(&str) -> bool| -> Vec<String> {
             cs.iter()
                 .filter(|(t, _)| pick(t))
-                .map(|(t, n)| format!("[{}](@estate/{}) ({n})", words_of(t), m.table_path(t)))
+                .map(|(t, n)| format!("[{}](@estate/{}) ({n})", table_words(m, t), m.table_path(t)))
                 .collect()
         };
         let marts = group(&|t| read.contains(t));
@@ -1377,7 +1466,7 @@ fn attention_page(m: &Model, r: &ReaderInput, ranking: &[Rank]) -> (EstatePage, 
                 .filter_map(|c| c.get("name").and_then(Value::as_str))
                 .filter(|c| ekos_common::pii::classify_name(c).is_some())
                 .count();
-            (n > 0).then(|| format!("{} ({n})", words_of(&x.table)))
+            (n > 0).then(|| format!("{} ({n})", table_words(m, &x.table)))
         })
         .collect();
     b.push_str("\n## Personal data\n\n");
@@ -1704,7 +1793,7 @@ fn process_page(
         .iter()
         .zip(&facts_of)
         .map(|(t, f)| match f {
-            Some(f) => format!("{} ({})", business_name(f), code(&shown(f))),
+            Some(f) => format!("{} ({})", business_name(m, f), code(&shown(f))),
             None => code(t),
         })
         .collect();
@@ -1721,7 +1810,7 @@ fn process_page(
     for (t, f) in flow.tables.iter().zip(&facts_of).take(9) {
         let label = f
             .as_ref()
-            .map_or_else(|| words_of(t), business_name)
+            .map_or_else(|| table_words(m, t), |f| business_name(m, f))
             .replace('"', "'");
         b.push_str(&format!("  {}[\"{label}\"]\n", super::m_id(t)));
     }
@@ -1736,7 +1825,12 @@ fn process_page(
     let mut step_facts = Vec::new();
     for (i, (t, f)) in flow.tables.iter().zip(&facts_of).enumerate() {
         let Some(f) = f else { continue };
-        let mut s = format!("{}. **{}** ({})", i + 1, business_name(f), code(&shown(f)));
+        let mut s = format!(
+            "{}. **{}** ({})",
+            i + 1,
+            business_name(m, f),
+            code(&shown(f))
+        );
         if i > 0 {
             let prev = &flow.tables[i - 1];
             let via: Vec<String> = f
@@ -1749,19 +1843,16 @@ fn process_page(
             if !via.is_empty() {
                 s.push_str(&format!(
                     ": created from the {} it refers to ({}).",
-                    words_of(prev).to_lowercase(),
+                    table_noun(m, prev),
                     via.join(", ")
                 ));
                 step_facts.extend(via.iter().map(|c| cid(f, c.trim_matches('`'))));
             } else if back {
-                s.push_str(&format!(
-                    ": the {} refers to it.",
-                    words_of(prev).to_lowercase()
-                ));
+                s.push_str(&format!(": the {} refers to it.", table_noun(m, prev)));
             } else {
                 s.push_str(&format!(
                     ": follows the {}; no declared reference joins them (the application links them).",
-                    words_of(prev).to_lowercase()
+                    table_noun(m, prev)
                 ));
             }
         } else {
@@ -1780,12 +1871,8 @@ fn process_page(
             .collect::<BTreeSet<_>>()
             .into_iter()
             .map(|x| match ranks.get(x).filter(|r| r.tier == 1) {
-                Some(_) => format!(
-                    "[{}](@estate/{})",
-                    words_of(x).to_lowercase(),
-                    entity_path(x)
-                ),
-                None => words_of(x).to_lowercase(),
+                Some(_) => format!("[{}](@estate/{})", table_noun(m, x), entity_path(x)),
+                None => table_noun(m, x),
             })
             .collect();
         if !also.is_empty() {
@@ -1882,7 +1969,7 @@ pub fn build(input: &EstateInput<'_>, r: &ReaderInput) -> Guide {
         pages.push(pg);
         pages.push(facts.page());
     }
-    let (q, qf) = questions_page(r, &ranks);
+    let (q, qf) = questions_page(&m, r, &ranks);
     pages.push(q);
     pages.push(qf.page());
     let (a, af) = attention_page(&m, r, &ranking);
@@ -1890,7 +1977,7 @@ pub fn build(input: &EstateInput<'_>, r: &ReaderInput) -> Guide {
     pages.push(af.page());
     let names: Vec<(String, String)> = core
         .iter()
-        .map(|f| (f.name.clone(), business_name(f)))
+        .map(|f| (f.name.clone(), business_name(&m, f)))
         .collect();
     let processes: Vec<String> = flows.iter().map(|f| f.name.clone()).collect();
     let index = index_page(r, has_split, &names, &processes);
@@ -1927,6 +2014,26 @@ mod tests {
             ("XX".to_string(), None),
         ];
         assert_eq!(labelled(&mixed, 4), "`CO` Completed, `XX` (label unknown)");
+    }
+
+    #[test]
+    fn names_read_as_words_inside_a_sentence() {
+        assert_eq!(in_sentence("Business Partner"), "business partner");
+        assert_eq!(in_sentence("Asset Disposed"), "asset disposed");
+        assert_eq!(in_sentence("RMA Line"), "RMA line");
+        assert_eq!(in_sentence("BPartner"), "BPartner");
+        assert_eq!(a("asset"), "an");
+        assert_eq!(a("[order](@estate/x.md)"), "an");
+        assert_eq!(a("business partner"), "a");
+        assert_eq!(article("asset"), "An");
+        assert_eq!(a("[RMA](@estate/x.md)"), "an");
+        assert_eq!(a("GL category"), "a");
+        assert_eq!(
+            without_module(Some(&IDEMPIERE), "A_Asset_Transfer"),
+            "Asset transfer"
+        );
+        assert_eq!(without_module(Some(&IDEMPIERE), "GL_Journal"), "GL journal");
+        assert_eq!(without_module(None, "film_actor"), "Film actor");
     }
     use ekos_kir::{KirId, KirRelationship, ObjectKind, RelationshipKind};
     use serde_json::json;

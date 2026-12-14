@@ -7644,6 +7644,7 @@ with a coverage page. Default level `auto`.
   `enum_values`, and the table page and its codes section list them (Pagila's `film.rating`)
 - [x] Follow-up (RFC 0298, 2026-12-14, devlog_400): a live `--narrate` run on a hosted model — Sonnet 5.5 through
   OpenCode Zen, iDempiere's 40 blocks, $0.08; it found the claim check splitting `… table. [F1]` wrongly (fixed)
-- [ ] Follow-up (RFC 0298): the guide's fact texts name referenced tables by their table names ("refer to c
-  bpartner") and keep odd casing ("asset Disposed", "a asset"); narration repeats them, so the fix is in the facts
+- [x] Follow-up (RFC 0298, 2026-12-14, devlog_401): the guide names a referenced table by its dictionary business
+  name in sentence case ("refer to a business partner", not "c bpartner"), drops a module prefix ("Asset
+  transfer") and picks "a"/"an" ("an RMA"); the narration facts use the same words
 - [ ] Follow-up (RFC 0298): a live Azure DevOps wiki check of `<details>`
