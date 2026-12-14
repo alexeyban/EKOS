@@ -88,6 +88,28 @@ pub struct Verdict {
 
 /// Sentences, split after `.`, `!` or `?` followed by a space (or the end).
 fn sentences(text: &str) -> Vec<String> {
+    // A blank line ends a sentence whatever its last character: a model's lead-in line
+    // ("Here is the documentation:") is a sentence of its own, not the start of the next one.
+    paragraphs(text).flat_map(|p| sentences_in(&p)).collect()
+}
+
+/// `text` split at blank lines, each paragraph's lines joined by a space.
+fn paragraphs(text: &str) -> impl Iterator<Item = String> {
+    let mut parts: Vec<Vec<&str>> = vec![Vec::new()];
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            parts.push(Vec::new());
+        } else if let Some(last) = parts.last_mut() {
+            last.push(line.trim());
+        }
+    }
+    parts
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .map(|p| p.join(" "))
+}
+
+fn sentences_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let chars: Vec<char> = text.chars().collect();
@@ -205,7 +227,12 @@ pub fn check(answer: &str, b: &Bundle) -> Verdict {
     let mut kept = Vec::new();
     let mut cites = Vec::new();
     let mut rejected = Vec::new();
+    // Whether the sentence before the current one was kept: a connective ("Additionally, …")
+    // that would point back to a removed sentence, or to nothing, is dropped.
+    let mut prev_kept = false;
     for s in sentences(answer) {
+        let after_a_gap = !prev_kept;
+        prev_kept = false;
         let (ids, plain) = citations(&s);
         if ids.is_empty() {
             rejected.push((s, "cites no fact".into()));
@@ -232,7 +259,12 @@ pub fn check(answer: &str, b: &Bundle) -> Verdict {
             continue;
         }
         cites.extend(facts.iter().map(|f| f.source.clone()));
-        kept.push(plain);
+        kept.push(if after_a_gap {
+            without_connective(&plain)
+        } else {
+            plain
+        });
+        prev_kept = true;
     }
     cites.sort();
     cites.dedup();
@@ -249,6 +281,33 @@ pub fn check(answer: &str, b: &Bundle) -> Verdict {
         narrated: true,
         cites,
         rejected,
+    }
+}
+
+/// Words that tie a sentence to the one before it, and say nothing of their own.
+const CONNECTIVES: &[&str] = &[
+    "additionally",
+    "also",
+    "furthermore",
+    "moreover",
+    "in addition",
+    "besides",
+];
+
+/// `s` without a leading connective and its comma, its first letter upper-cased.
+fn without_connective(s: &str) -> String {
+    let Some(rest) = CONNECTIVES.iter().find_map(|c| {
+        s.get(..c.len())
+            .filter(|head| head.eq_ignore_ascii_case(c))
+            .and_then(|_| s[c.len()..].strip_prefix(','))
+            .map(str::trim_start)
+    }) else {
+        return s.to_string();
+    };
+    let mut chars = rest.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => s.to_string(),
     }
 }
 
@@ -423,6 +482,31 @@ mod tests {
         );
         let why: Vec<&str> = v.rejected.iter().map(|(_, w)| w.as_str()).collect();
         assert_eq!(why, vec!["cites no fact"], "{:?}", v.rejected);
+    }
+
+    /// llama3 opened with a lead-in line ending in a colon, then a blank line: the lead-in is a
+    /// sentence of its own and cites nothing, so it goes (it used to ride on the next one).
+    #[test]
+    fn a_lead_in_line_is_its_own_sentence() {
+        let answer =
+            "Here is the plain English documentation:\n\nEach row of C_ORDER is one order [F1].";
+        let v = check(answer, &bundle());
+        assert_eq!(v.text, "Each row of C_ORDER is one order.");
+        assert_eq!(v.rejected.len(), 1, "{:?}", v.rejected);
+        assert!(v.rejected[0].0.starts_with("Here is"));
+    }
+
+    /// When the sentence before it was removed, a kept sentence does not open with a word that
+    /// points back to it: "Additionally, every film …" became the whole paragraph once.
+    #[test]
+    fn a_connective_left_without_its_sentence_goes() {
+        let answer = "The Order table holds orders. Additionally, each row of C_ORDER is one order [F1]. \
+            Also, a drafted order has DOCSTATUS DR [F2].";
+        let v = check(answer, &bundle());
+        assert_eq!(
+            v.text,
+            "Each row of C_ORDER is one order. Also, a drafted order has DOCSTATUS DR."
+        );
     }
 
     #[test]

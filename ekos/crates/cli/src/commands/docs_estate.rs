@@ -210,15 +210,28 @@ pub fn write_pages(out: &Path, pages: &[estate::EstatePage]) -> Result<Written> 
 /// not rewritten, and a Markdown page no longer produced is deleted only when its front matter
 /// carries one of `markers` (a hand-written page, or another generator's, is never touched).
 pub fn write_files(out: &Path, files: &[(String, String)], markers: &[&str]) -> Result<Written> {
+    write_files_with(out, files, markers, |_| {})
+}
+
+/// [`write_files`], with `finish` run over every page's final text (manual sections carried
+/// over and settled) before anything is compared or written: a page made from the others, such
+/// as the guide's attention page, is then written once, and only when it changed.
+pub fn write_files_with(
+    out: &Path,
+    files: &[(String, String)],
+    markers: &[&str],
+    finish: impl FnOnce(&mut [(String, String)]),
+) -> Result<Written> {
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     let mut w = Written::default();
     let mut produced = BTreeSet::new();
+    let mut olds = Vec::with_capacity(files.len());
+    let mut settled = Vec::with_capacity(files.len());
     for (path, body) in files {
-        let target = out.join(path);
-        if let Some(dir) = target.parent() {
-            std::fs::create_dir_all(dir)?;
+        if !produced.insert(path.clone()) {
+            anyhow::bail!("two pages share the path {path}");
         }
-        let old = std::fs::read_to_string(&target).ok();
+        let old = std::fs::read_to_string(out.join(path)).ok();
         let text = match &old {
             // RFC 0298 §4.4: a narrated block a person reviewed stays while its facts do.
             Some(o) => ekos_docs_gen::narrate::keep_reviewed(&keep_manual(body, o), o),
@@ -230,15 +243,21 @@ pub fn write_files(out: &Path, files: &[(String, String)], markers: &[&str]) -> 
         } else {
             text
         };
-        if !produced.insert(path.clone()) {
-            anyhow::bail!("two pages share the path {path}");
-        }
+        olds.push(old);
+        settled.push((path.clone(), text));
+    }
+    finish(&mut settled);
+    for ((path, text), old) in settled.into_iter().zip(olds) {
         if old.as_deref() == Some(text.as_str()) {
-            w.unchanged.push(path.clone());
+            w.unchanged.push(path);
             continue;
         }
+        let target = out.join(&path);
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
         std::fs::write(&target, text)?;
-        w.written.push(path.clone());
+        w.written.push(path);
     }
     let mut stack = vec![out.to_path_buf()];
     let mut dirs = Vec::new();

@@ -7650,4 +7650,12 @@ with a coverage page. Default level `auto`.
 - [x] Follow-up (RFC 0298, 2026-12-14, devlog_401): the guide names a referenced table by its dictionary business
   name in sentence case ("refer to a business partner", not "c bpartner"), drops a module prefix ("Asset
   transfer") and picks "a"/"an" ("an RMA"); the narration facts use the same words
+- [x] Follow-up (RFC 0298, 2026-12-14, devlog_403, found recording the "EKOS + AI" demo video): the claim check
+  splits at blank lines (a model's "Here is the documentation:" lead-in is its own sentence and goes) and drops
+  a connective ("Additionally,") left without the sentence it pointed back to; the attention page is filled in
+  memory before writing, so a second `docs generate` writes nothing; ekos-lakehouse `lakehouse docs generate
+  --narrate [--allow-metered]` (the target-catalog exclusion holds for a narrated run)
+- [ ] Follow-up (RFC 0298): the claim check verifies citations, not meaning — llama3's cited "payments made to
+  customers" was kept (Pagila, 2026-12-14). A check that the sentence's subject/direction matches its fact, or
+  a second-model verifier, before a narrated block can be marked anything but drafted
 - [ ] Follow-up (RFC 0298): a live Azure DevOps wiki check of `<details>`

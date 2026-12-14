@@ -245,18 +245,12 @@ fn spec_pages(dir: &Path) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// RFC 0298 §4.5: after writing, the attention page counts the manual sections nobody filled.
-fn fill_attention(output: &Path) -> Result<()> {
-    let path = output.join("guide").join("attention.md");
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Ok(());
-    };
-    if !text.contains(ekos_docs_gen::estate::guide::TO_FILL_MARK) {
-        return Ok(());
-    }
+/// RFC 0298 §4.5: the attention page counts the manual sections nobody filled, over the other
+/// pages' final text (so it is written once per run, and not at all when nothing changed).
+fn fill_attention(pages: &mut [(String, String)]) {
     let mut by_dir: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    for (rel, body) in read_tree(output)? {
-        if !rel.ends_with(".md") || rel == "guide/attention.md" {
+    for (rel, body) in pages.iter() {
+        if !rel.ends_with(".md") || rel == ATTENTION {
             continue;
         }
         let waiting = body.matches(ekos_docs_gen::md::TO_FILL).count();
@@ -271,6 +265,12 @@ fn fill_attention(output: &Path) -> Result<()> {
         let e = by_dir.entry(dir).or_default();
         e.0 += 1;
         e.1 += sections;
+    }
+    let Some((_, text)) = pages.iter_mut().find(|(rel, _)| rel == ATTENTION) else {
+        return;
+    };
+    if !text.contains(ekos_docs_gen::estate::guide::TO_FILL_MARK) {
+        return;
     }
     let total: usize = by_dir.values().map(|(_, s)| s).sum();
     let mut said = if total == 0 {
@@ -291,12 +291,11 @@ fn fill_attention(output: &Path) -> Result<()> {
             rows.join("\n")
         ));
     }
-    let new = text.replace(ekos_docs_gen::estate::guide::TO_FILL_MARK, &said);
-    if new != text {
-        std::fs::write(&path, new)?;
-    }
-    Ok(())
+    *text = text.replace(ekos_docs_gen::estate::guide::TO_FILL_MARK, &said);
 }
+
+/// The guide's attention page, filled from the others.
+const ATTENTION: &str = "guide/attention.md";
 
 /// `ekos docs generate --layout data-project`
 pub fn generate(
@@ -458,8 +457,7 @@ pub fn generate_with(
         .iter()
         .map(|p| (p.path.clone(), p.text.clone()))
         .collect();
-    let w = docs_estate::write_files(output, &files, MARKERS)?;
-    fill_attention(output)?;
+    let w = docs_estate::write_files_with(output, &files, MARKERS, fill_attention)?;
     let coverage = serde_json::to_value(&composed.coverage)?;
     let twin_files = super::docs_twin::files(&super::docs_twin::TwinInput {
         choice: twin,
@@ -565,5 +563,38 @@ mod tests {
         let t = read_tree(d).unwrap();
         let paths: Vec<&str> = t.iter().map(|(p, _)| p.as_str()).collect();
         assert_eq!(paths, vec!["a.md", "b/x.md"]);
+    }
+
+    /// The attention page is filled from the other pages before anything is written, so a run
+    /// over an unchanged tree writes nothing (it was rewritten every time, with the same bytes).
+    #[test]
+    fn a_second_run_rewrites_no_page_the_attention_page_included() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = vec![
+            (
+                ATTENTION.to_string(),
+                format!(
+                    "---\nekos_docs_profile: x\n---\n# What needs attention\n\n{}\n",
+                    ekos_docs_gen::estate::guide::TO_FILL_MARK
+                ),
+            ),
+            (
+                "source/t.md".to_string(),
+                "---\nekos_docs_profile: x\n---\n# T\n\nA table.\n\n<!-- ekos:manual id=\"t.notes\" -->\n<!-- Who owns it. -->\n<!-- /ekos:manual -->\n".to_string(),
+            ),
+        ];
+        let first =
+            docs_estate::write_files_with(dir.path(), &files, MARKERS, fill_attention).unwrap();
+        assert_eq!(first.written.len(), 2);
+        let page = std::fs::read_to_string(dir.path().join(ATTENTION)).unwrap();
+        assert!(
+            page.contains("1 section(s) on 1 page(s) wait for a person"),
+            "{page}"
+        );
+        assert!(page.contains("| `source/` | 1 | 1 |"), "{page}");
+        let second =
+            docs_estate::write_files_with(dir.path(), &files, MARKERS, fill_attention).unwrap();
+        assert!(second.written.is_empty(), "{:?}", second.written);
+        assert_eq!(second.unchanged.len(), 2);
     }
 }
