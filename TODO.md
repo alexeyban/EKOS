@@ -7663,3 +7663,27 @@ with a coverage page. Default level `auto`.
   (Pagila: category, film_actor, film_category, film_embedding with llama3). Drop "This means that" as a
   connective; for a bare "This …" with nothing kept before it, prefer the template text
 - [ ] Follow-up (RFC 0298): a live Azure DevOps wiki check of `<details>`
+
+## RFC 0299–0302 — Data Platform program, Phase 1: ekos-cdc with Oracle (2026-12-15)
+
+Program RFC 0299 (seven tools, drafted as 0270–0291, filed +29). Code in `alexeyban/ekos-cdc`.
+
+- [x] P1.1 spike: LogMiner from Rust — GO with three conditions (`ekos-cdc/spikes/oracle-logminer/FINDINGS.md`)
+- [x] RFC 0300 (architecture), RFC 0301 (conformance harness), RFC 0302 (Oracle connector) — accepted
+- [x] P1.2 `cdc-core`: Connect schemas in the JSON converter's layout, envelope/key, logical types, config, filters
+- [x] P1.3 offsets (file, Debezium's keys, exact resume inside a transaction) and schema history (file)
+- [x] P1.4 transaction buffer with spill to disk (two-pass commit, property test)
+- [x] P1.5 Oracle snapshot (`AS OF SCN`, include-list order, Debezium's markers, ORA-01466 wait)
+- [x] P1.6 streaming: LogMiner windows, log switches, archived logs, DDL → schema history, hybrid decoder for `COL n` rows
+- [x] P1.7 type mapping (every type in RFC 0302 §6, all handling modes)
+- [x] P1.8 sinks: stdout, file, Kafka (idempotent), HTTP
+- [x] P1.9 conformance harness `cdc-conf` (live / record / golden / perf), 16 scenarios, Debezium 3.7.1 recordings
+- [x] P1.13 performance run against Debezium on the same host (`ekos-cdc/COMPATIBILITY.md`)
+- [x] P1.14 docs (quick start, configuration, migration from Debezium, operations), container image
+- [ ] P1.10 / RFC 0303: Iceberg bronze sink and ledger facts (`LakehouseCdcProgress`) — ekos-lakehouse
+- [ ] P1.11: EKOS lakehouse plan proposes `cdc` load mode when `preflight` passes; generated `cdc/<source>.properties`
+- [ ] P1.12 / RFC 0304: incremental snapshots and the signal table
+- [ ] Follow-up: NATS sink (RFC 0300 open question), PostgreSQL / Kafka-topic offset stores, `lob.enabled=true`
+- [ ] Follow-up: resumable snapshot by key ranges (RFC 0300; v0.1 restarts an interrupted snapshot, as Debezium)
+- [ ] Follow-up: RAC (several redo threads — modelled in the offset, not tested), Oracle 19c run of the harness
+- [ ] Follow-up: iDempiere end-to-end demo (Phase 1 exit) and the narrated video

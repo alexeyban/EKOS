@@ -7,7 +7,7 @@
 
 Dec 15, 2026 · @Alexey
 
-Status: draft for review. Number provisional. Part of the EKOS Data Platform program, Phase 0.
+Status: accepted (2026-12-15, the user's instruction to build Phase 1 end to end). Part of the EKOS Data Platform program, Phase 0.
 
 ## Summary
 
