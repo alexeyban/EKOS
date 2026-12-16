@@ -149,6 +149,9 @@ ekos:JsSymbol a rdfs:Class ;
 ekos:LakehouseApproval a rdfs:Class ;
 	rdfs:label "LakehouseApproval" ;
 	rdfs:comment "(change or mart, evidence hash, approver) — RFC 0190; approvals of one item differ only by evidence; also the approved extraction plan, one id per project whose versions are its approvals, RFC 0226, and each approved mart requirement, one id per mart, RFC 0215 (written by the ekos-lakehouse extension)" .
+ekos:LakehouseCdcProgress a rdfs:Class ;
+	rdfs:label "LakehouseCdcProgress" ;
+	rdfs:comment "(source, minute) — RFC 0303; ekos-cdc's position, events per table and lag, at most one a minute, never a row value (written by the ekos-lakehouse extension)" .
 ekos:LakehouseChange a rdfs:Class ;
 	rdfs:label "LakehouseChange" ;
 	rdfs:comment "(pipeline, source snapshot, change index) — RFC 0190; the same column change recurs across snapshots (written by the ekos-lakehouse extension)" .

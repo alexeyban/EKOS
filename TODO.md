@@ -7664,7 +7664,7 @@ with a coverage page. Default level `auto`.
   connective; for a bare "This …" with nothing kept before it, prefer the template text
 - [ ] Follow-up (RFC 0298): a live Azure DevOps wiki check of `<details>`
 
-## RFC 0299–0302 — Data Platform program, Phase 1: ekos-cdc with Oracle (2026-12-15)
+## RFC 0299–0304 — Data Platform program, Phase 1: ekos-cdc with Oracle (2026-12-15/16)
 
 Program RFC 0299 (seven tools, drafted as 0270–0291, filed +29). Code in `alexeyban/ekos-cdc`.
 
@@ -7680,10 +7680,14 @@ Program RFC 0299 (seven tools, drafted as 0270–0291, filed +29). Code in `alex
 - [x] P1.9 conformance harness `cdc-conf` (live / record / golden / perf), 16 scenarios, Debezium 3.7.1 recordings
 - [x] P1.13 performance run against Debezium on the same host (`ekos-cdc/COMPATIBILITY.md`)
 - [x] P1.14 docs (quick start, configuration, migration from Debezium, operations), container image
-- [ ] P1.10 / RFC 0303: Iceberg bronze sink and ledger facts (`LakehouseCdcProgress`) — ekos-lakehouse
-- [ ] P1.11: EKOS lakehouse plan proposes `cdc` load mode when `preflight` passes; generated `cdc/<source>.properties`
-- [ ] P1.12 / RFC 0304: incremental snapshots and the signal table
+- [x] P1.10 / RFC 0303: Iceberg bronze sink (ekos-cdc `cdc-sink-iceberg`), idempotent by position (`ekos-cdc.progress`), `LakehouseCdcProgress` facts (devlog_405)
+- [x] P1.11: `lakehouse plan` proposes `cdc` when `ekos-cdc preflight --json` passes (keyed tables without LOBs); `cdc/<source>.properties`; `lakehouse cdc preflight|run|status|resnapshot`; reconcile waits for bronze (devlog_405)
+- [x] P1.12 / RFC 0304: incremental snapshots and the signal table; conformance scenario `incremental-snapshot` (17 scenarios) (devlog_405)
+- [x] iDempiere end-to-end (Phase 1 exit): invoice created, changed, deleted in iDempiere 12's web UI on Oracle XE → Kafka and bronze with the same commit SCNs; 850 CDC tables reconciled (849 green; M_COST: the plan's measured scale is stale, caught as designed) (devlog_405)
 - [ ] Follow-up: NATS sink (RFC 0300 open question), PostgreSQL / Kafka-topic offset stores, `lob.enabled=true`
 - [ ] Follow-up: resumable snapshot by key ranges (RFC 0300; v0.1 restarts an interrupted snapshot, as Debezium)
 - [ ] Follow-up: RAC (several redo threads — modelled in the offset, not tested), Oracle 19c run of the harness
-- [ ] Follow-up: iDempiere end-to-end demo (Phase 1 exit) and the narrated video
+- [ ] Follow-up: the narrated Phase 1 video (the run is recorded in devlog_405; screenshots in the session only)
+- [ ] Follow-up: a 10-million-row snapshot run (the harness compares up to 1,000 rows; the Iceberg live test 60,000)
+- [ ] Follow-up: `lakehouse sync` re-measures an unconstrained NUMBER whose data outgrew the planned scale (M_COST)
+- [ ] Follow-up: an incremental-snapshot row replayed after a crash gets a new watermark position, so it can land twice in bronze (`load`, same values; silver unaffected)
