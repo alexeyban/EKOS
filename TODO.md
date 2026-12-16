@@ -7691,3 +7691,25 @@ Program RFC 0299 (seven tools, drafted as 0270–0291, filed +29). Code in `alex
 - [ ] Follow-up: a 10-million-row snapshot run (the harness compares up to 1,000 rows; the Iceberg live test 60,000)
 - [ ] Follow-up: `lakehouse sync` re-measures an unconstrained NUMBER whose data outgrew the planned scale (M_COST)
 - [ ] Follow-up: an incremental-snapshot row replayed after a crash gets a new watermark position, so it can land twice in bronze (`load`, same values; silver unaffected)
+
+## RFC 0305 — Data Platform program, Phase 2: ekos-cdc with SQL Server (2026-12-16)
+
+Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 0305). Code in `alexeyban/ekos-cdc`.
+
+- [x] P2.1 spike: Debezium 3.7.1's SQL Server connector recorded against SQL Server 2022 (every type, update pairing, LOB before images, PK update, defaults); `tiberius` 0.13 reads every type, TLS on and off; money needs a cast (RFC 0305 §3) (devlog_406)
+- [x] P2.2 RFC 0305 (accepted) with the contract findings against RFC 0300 (§11) (devlog_406)
+- [x] P2.3 test bed `conformance/compose/sqlserver.yaml` (SQL Server 2022 + Agent, Kafka, Connect) + `prepare-sqlserver.sh`; golden recordings for 28 scenarios (devlog_406)
+- [x] P2.4 streaming: LSN windows (`max.iteration.transactions`), `direct` and `function` modes, merge by commit LSN / command id / seqval / operation, 3+4 pairing, `event_serial_no`, LOB placeholders by update mask, resume inside a commit (devlog_406)
+- [x] P2.5 snapshot with the five isolation modes and Debezium's locking (devlog_406)
+- [x] P2.6 type map in every handling mode; defaults as Debezium parses them (quirks included) (devlog_406)
+- [x] P2.7 capture-instance switching (`ALTER`, `ddl: N/A`), a table enabled mid-stream (`CREATE`), history by LSN (devlog_406)
+- [x] P2.8 `database.names`: one offset and snapshot per database, topics with the database (devlog_406)
+- [x] P2.9 (ekos-cdc side) preflight + DBA script: CDC on database/tables, Agent, grants (by schema when the user sees nothing), capture instance vs table columns, types not captured, partial keys, hidden alias types (devlog_406)
+- [x] P2.10 conformance: 6 shared + 23 SQL Server scenarios identical to Debezium 3.7.1 live; `golden` in CI (`sqlserver-golden` job); `import --from-debezium` takes per-database offsets (devlog_406)
+- [x] Exit 3: AdventureWorks2022 → Kafka and Iceberg bronze; order created, changed, deleted; 68 of 68 tables reconciled (V1/V2/V3 + planted control) (`ekos-cdc/demo/adventureworks`) (devlog_406)
+- [ ] P2.9 (lakehouse side) / exit 4: a SQL Server source engine in ekos-lakehouse (RFC 0255 `EngineSpec`) and a live SQL Server catalog in EKOS (`[[databases]] kind = "sqlserver"`), then `lakehouse plan` proposes `cdc` — its own RFC (the size of RFC 0216)
+- [ ] Follow-up: incremental snapshots and the signal table for SQL Server (RFC 0304's design; the code is in the Oracle connector)
+- [ ] Follow-up: Entra ID logins (S3); heartbeats; SQL Server 2019 and Azure SQL runs (S1/S2)
+- [ ] Follow-up: detect a position lost to the cleanup job (needs each capture instance's object id remembered; Debezium has no check either)
+- [ ] Follow-up: the Iceberg sink's namespace template has no `{database}`: two captured databases with the same `schema.table` share a bronze table
+- [ ] Follow-up: the narrated Phase 2 demo video (the run is recorded in devlog_406 and `demo/adventureworks/results/`)

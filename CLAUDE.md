@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 EKOS has an implemented Rust (2024 edition) Cargo workspace — this is not a design-phase repo.
 Read `devlogs/devlog_*.md` (numbered chronologically — the highest-numbered file is the latest,
-`devlog_405.md` as of this writing) before starting non-trivial work: they are the project's
+`devlog_406.md` as of this writing) before starting non-trivial work: they are the project's
 long-term memory and record what shipped, why, and what was learned. `TODO.md` tracks the
 phase-by-phase roadmap; RFCs are split across two locations for historical reasons, not a
 meaningful distinction — `docs/rfcs/` (repo root) has `0001`–`0024`,
-`ekos/docs/rfcs/` has `0025`+ (highest: `0304`; 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten; 0299–0320 are reserved by the Data Platform program, RFC 0299 — ekos-cdc and its successors, whose documents were drafted as 0270–0291; ekos-cdc's code (RFC 0300–0304) lives in the public repo `alexeyban/ekos-cdc`, never in this workspace — RFC 0303's `cdc` load mode lives in ekos-lakehouse, and only its `LakehouseCdcProgress` registry row is here — its conformance harness against Debezium is the release gate). **Check both directories for the highest existing number before
+`ekos/docs/rfcs/` has `0025`+ (highest: `0305`; 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten; 0299–0320 are reserved by the Data Platform program, RFC 0299 — ekos-cdc and its successors, whose documents were drafted as 0270–0291; ekos-cdc's code (RFC 0300–0305; 0305 is the SQL Server connector) lives in the public repo `alexeyban/ekos-cdc`, never in this workspace — RFC 0303's `cdc` load mode lives in ekos-lakehouse, and only its `LakehouseCdcProgress` registry row is here — its conformance harness against Debezium is the release gate). **Check both directories for the highest existing number before
 picking one for a new RFC** — two RFCs have already collided on the same number once (0027) from
 sessions that only checked one location.
 
