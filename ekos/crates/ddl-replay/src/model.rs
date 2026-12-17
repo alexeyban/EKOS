@@ -1160,10 +1160,7 @@ fn alter_column_default(c: &Cur<'_>, t: &mut TableDef, a: usize, b: usize) -> Re
         return Err(format!("ALTER of unknown column `{name}`"));
     };
     if at(c, j + 1, b, "SET") && at(c, j + 2, b, "DEFAULT") {
-        col.default = Some(match c.toks.get(j + 3) {
-            Some(v) if v.kind == Kind::Str => v.string_value(c.src),
-            _ => c.text(j + 3, b),
-        });
+        col.default = Some(c.default_value(j + 3, c.expr_end(j + 3, b)));
     } else if at(c, j + 1, b, "DROP") {
         col.default = None;
     }
@@ -1287,10 +1284,7 @@ fn value_attribute(c: &Cur<'_>, j: usize, b: usize, col: &mut ColumnDef) -> Opti
         Some(j + 1)
     } else if t.is(c.src, "DEFAULT") {
         let e = c.expr_end(j + 1, b);
-        col.default = Some(match c.toks.get(j + 1) {
-            Some(v) if v.kind == Kind::Str && e == j + 2 => v.string_value(c.src),
-            _ => c.text(j + 1, e),
-        });
+        col.default = Some(c.default_value(j + 1, e));
         Some(e)
     } else if t.is(c.src, "ON") && at(c, j + 1, b, "UPDATE") {
         Some(c.expr_end(j + 2, b))
@@ -1762,8 +1756,44 @@ impl Cur<'_> {
                 (self.closing(j + 1) + 1).min(b)
             }
             Some(t) if t.is_punct(self.src, b'-') || t.is_punct(self.src, b'+') => (j + 2).min(b),
+            // An introduced literal: `b'101'`, `x'0A'`, `N'text'`, `_utf8mb4'text'`.
+            Some(_) if self.introducer(j) => (j + 2).min(b),
             Some(_) => (j + 1).min(b),
             None => j,
+        }
+    }
+
+    /// Whether the word at `j` introduces the string literal written right after it: a bit or
+    /// hex literal (`b'…'`, `x'…'`), a national string (`N'…'`) or a character-set introducer
+    /// (`_latin1'…'`).
+    fn introducer(&self, j: usize) -> bool {
+        let (Some(t), Some(n)) = (self.toks.get(j), self.toks.get(j + 1)) else {
+            return false;
+        };
+        if t.kind != Kind::Word || n.kind != Kind::Str || n.start != t.end {
+            return false;
+        }
+        let w = &self.src[t.start..t.end];
+        w.eq_ignore_ascii_case("b")
+            || w.eq_ignore_ascii_case("x")
+            || w.eq_ignore_ascii_case("n")
+            || w.starts_with('_')
+    }
+
+    /// A default as `information_schema.COLUMNS.COLUMN_DEFAULT` shows it: a string's value
+    /// (introducer dropped), a bit or hex literal as written (`b'101'`), anything else as text.
+    fn default_value(&self, j: usize, e: usize) -> String {
+        match self.toks.get(j) {
+            Some(v) if v.kind == Kind::Str && e == j + 1 => v.string_value(self.src),
+            Some(v) if e == j + 2 && self.introducer(j) => {
+                let w = &self.src[v.start..v.end];
+                if w.eq_ignore_ascii_case("b") || w.eq_ignore_ascii_case("x") {
+                    self.text(j, e)
+                } else {
+                    self.toks[j + 1].string_value(self.src)
+                }
+            }
+            _ => self.text(j, e),
         }
     }
 

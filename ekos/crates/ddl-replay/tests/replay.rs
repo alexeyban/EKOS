@@ -159,3 +159,24 @@ fn what_is_not_understood_is_an_error_and_marks_the_table() {
         Err(ReplayError::UnknownTable { .. })
     ));
 }
+
+#[test]
+fn introduced_literal_defaults_read_as_information_schema_shows_them() {
+    let (mut m, ctx) = model();
+    m.apply(
+        "CREATE TABLE lit (id int PRIMARY KEY, b bit(3) DEFAULT b'101', h varbinary(4) DEFAULT x'0A0B',
+           n varchar(5) DEFAULT N'abc', u varchar(5) CHARACTER SET utf8mb4 DEFAULT _utf8mb4'xyz', m int DEFAULT -1)",
+        &ctx,
+    )
+    .unwrap();
+    m.apply("ALTER TABLE lit ALTER COLUMN b SET DEFAULT b'11'", &ctx)
+        .unwrap();
+    let t = m.table(&id("lit")).unwrap();
+    let d = |c: &str| t.column(c).unwrap().default.clone();
+    assert_eq!(d("b").as_deref(), Some("b'11'"));
+    assert_eq!(d("h").as_deref(), Some("x'0A0B'"));
+    assert_eq!(d("n").as_deref(), Some("abc"));
+    assert_eq!(d("u").as_deref(), Some("xyz"));
+    assert_eq!(d("m").as_deref(), Some("-1"));
+    assert_eq!(t.columns.len(), 6);
+}
