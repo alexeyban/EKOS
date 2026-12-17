@@ -7770,3 +7770,17 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P3.10 Debezium offset import verified; end to end on Pagila (PostgreSQL 18.6): 14 tables streamed, 16/16 reconciled green (iDempiere PostgreSQL test bed no longer present) (devlog_410)
 - [ ] Batched-load throughput (12.6k vs Debezium's 16.0k events/s); heartbeat action query; pgvector types recorded against Debezium; partitions without `publish_via_partition_root`; `sslmode` beyond prefer; PostgreSQL 14/15/17 runs; Azure / RDS
 - [ ] Phase 3 lanes A/B: RFC 0306 MySQL / MariaDB connector on the binlog (uses `ekos-ddl-replay`)
+
+## RFC 0306 — Data Platform program, Phase 3 lanes A/B: ekos-cdc with MySQL and MariaDB (2026-12-18)
+
+- [x] P3.1 spike: `mysql` 28 / `mysql_common` read the binlog; MariaDB's events parsed by the connector (devlog_411)
+- [x] P3.3 RFC 0306 (accepted) with four contract findings (devlog_411)
+- [x] P3.11 test beds (`compose/mysql.yaml` MySQL 8.4, `compose/mariadb.yaml` MariaDB 11.4) and Debezium 3.7.1 goldens for 16 scenarios on each (devlog_411)
+- [x] P3.12 binlog streaming: offsets in Debezium's fields, mid-transaction resume, heartbeats on a quiet source (devlog_411)
+- [x] P3.13 snapshot under a brief global read lock, Debezium's snapshot schema-change sequence (devlog_411)
+- [x] P3.14 DDL through `ekos-ddl-replay` (pinned), schema history; model fixes `b'…'` defaults and `display_width` (devlog_411)
+- [x] P3.15 type map in every handling mode, binary JSON as Debezium writes it; 16/16 live on MySQL, 16/16 on MariaDB; golden CI (devlog_411)
+- [x] P3.16 preflight + Debezium offset import verified; performance at parity, 21–60 MiB vs ~1.2 GiB (devlog_411)
+- [x] P3.17 lakehouse: Sakila 16/16 green on MySQL 8.4 and MariaDB 11.4 (devlog_411, lakehouse devlog_61)
+- [ ] Compressed transactions, partial JSON, spatial / VECTOR columns, tagged GTIDs, GTID-based resume (failover), heartbeat v2, MySQL 5.7/8.0 and MariaDB 10.x runs, RDS / Azure
+- [ ] RFC 0325 Dolibarr estate end to end (MySQL / MariaDB + PHP + CDC demo)

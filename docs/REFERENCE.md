@@ -932,6 +932,17 @@ On Dolibarr 24.0.4:
 constants = { MAIN_DB_PREFIX = "llx_" }   # only when the code does not define it
 ```
 
+### MySQL and MariaDB change data capture (RFC 0306)
+
+ekos-cdc (`alexeyban/ekos-cdc`) reads the MySQL and MariaDB binlog as a replica, in pure Rust, with output
+identical to Debezium 3.7.1's MySQL and MariaDB connectors: 16 of 16 conformance scenarios on each server,
+live, event by event (types in every handling mode, binary JSON, defaults, schema-change events, columns
+added, dropped, retyped and renamed while streaming, large transactions, `kill -9`). The table structure at
+every binlog position comes from EKOS's `ekos-ddl-replay`, recorded in a schema history. `ekos-cdc import
+--from-debezium` takes over a Debezium connector's offset as written. In ekos-lakehouse a MySQL-engine source
+streams with `[extensions.lakehouse.cdc]` (`flavor = "mariadb"` for MariaDB); a table with a spatial or `VECTOR`
+column keeps its batch mode. Sakila: 16 of 16 reconciled green on MySQL 8.4 and on MariaDB 11.4.
+
 ### PostgreSQL change data capture (RFC 0307)
 
 ekos-cdc (`alexeyban/ekos-cdc`) streams PostgreSQL through a logical replication slot with `pgoutput`, in
