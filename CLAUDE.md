@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 EKOS has an implemented Rust (2024 edition) Cargo workspace — this is not a design-phase repo.
 Read `devlogs/devlog_*.md` (numbered chronologically — the highest-numbered file is the latest,
-`devlog_407.md` as of this writing) before starting non-trivial work: they are the project's
+`devlog_408.md` as of this writing) before starting non-trivial work: they are the project's
 long-term memory and record what shipped, why, and what was learned. `TODO.md` tracks the
 phase-by-phase roadmap; RFCs are split across two locations for historical reasons, not a
 meaningful distinction — `docs/rfcs/` (repo root) has `0001`–`0024`,
-`ekos/docs/rfcs/` has `0025`+ (highest: `0322`; 0321 is T-SQL as a language, 0322 SQL Server as a lakehouse source; 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten; 0299–0320 are reserved by the Data Platform program, RFC 0299 — ekos-cdc and its successors, whose documents were drafted as 0270–0291; ekos-cdc's code (RFC 0300–0305; 0305 is the SQL Server connector) lives in the public repo `alexeyban/ekos-cdc`, never in this workspace — RFC 0303's `cdc` load mode lives in ekos-lakehouse, and only its `LakehouseCdcProgress` registry row is here — its conformance harness against Debezium is the release gate). **Check both directories for the highest existing number before
+`ekos/docs/rfcs/` has `0025`+ (highest: `0323`; 0321 is T-SQL as a language, 0322 SQL Server as a lakehouse source, 0323 MySQL / MariaDB (Phase 3 stage 3.0; 0324 PHP and 0325 the Dolibarr estate are next); 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten; 0299–0320 are reserved by the Data Platform program, RFC 0299 — ekos-cdc and its successors, whose documents were drafted as 0270–0291; ekos-cdc's code (RFC 0300–0305; 0305 is the SQL Server connector) lives in the public repo `alexeyban/ekos-cdc`, never in this workspace — RFC 0303's `cdc` load mode lives in ekos-lakehouse, and only its `LakehouseCdcProgress` registry row is here — its conformance harness against Debezium is the release gate). **Check both directories for the highest existing number before
 picking one for a new RFC** — two RFCs have already collided on the same number once (0027) from
 sessions that only checked one location.
 
@@ -194,6 +194,17 @@ gets `ddl::views_same_length` (byte offsets kept). SQL Server's canonical form i
 `migrate-validate/src/sqlserver.rs` (`Dialect::Registered`, UTF-8 `varchar` with a BIN2 collation,
 SQL Server 2019+), its reader `plugins/sqlserver/src/reader.rs`; the conformance kit runs in
 `plugins/sqlserver/tests/live.rs`.
+RFC 0323: `crates/mysqlpsm` is MySQL / MariaDB's front end — `lex` (backslash escapes, backticks, `#` / `-- `
+comments; a line-initial `--word` is a comment as installers read it; executable comments `/*!…*/` are code),
+`script` (`DELIMITER`, also inside `mysqldump`'s executable comments, `source` lines, Dolibarr's `-- VMYSQL`
+markers) — **read units from the text as written, never from `same_length`'s copy**, `ddl` (measured
+line-preserving rewrites, `create_tables` attributes, `is_dump_control`), `parse` (procedures, functions,
+triggers, events → `ProcedureIr`, `LoopKind::Repeat`). `recovery/src/mysql_{analyzer,footprint,routines}.rs`;
+`crates/ddl-replay` is the table model ekos-cdc consumes (no ledger dependency; its live tests compare it with
+`information_schema` — never reuse a fixture's database name there). `plugins/mysql`: `[[databases]] kind =
+"mysql"` (alias `mariadb`), read-only transaction in UTC, `SHOW GRANTS` write check, triggers / events
+invisible without `TRIGGER` / `EVENT` (reported as `not_visible`). `migrate-validate/src/mysql.rs` is the
+canonical form: no backslash in generated MySQL text (`CHAR(92)`), `CONCAT` not `||`.
 `recovery/src/schema_history.rs` (RFC 0210) turns every `<yyyyMMddHHmm[ss]>_<description>.sql`
 migration script into a keyed `SchemaChangeSet` + one `SchemaChange` per DDL operation, classified
 from tokens (sqlparser 0.53 reads Oracle `MODIFY c NOT NULL` as a column of type `NOT`), including

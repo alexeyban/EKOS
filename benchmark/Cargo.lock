@@ -638,6 +638,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ekos-mysqlpsm"
+version = "1.8.3"
+dependencies = [
+ "ekos-plpgsql",
+]
+
+[[package]]
 name = "ekos-observation-sdk"
 version = "1.8.3"
 dependencies = [
@@ -733,6 +740,7 @@ dependencies = [
 name = "ekos-plugin-sql-dialect-mysql"
 version = "1.8.3"
 dependencies = [
+ "ekos-mysqlpsm",
  "ekos-sql-dialect-sdk",
  "sqlparser",
 ]
@@ -790,6 +798,7 @@ dependencies = [
  "ekos-compiler-core",
  "ekos-kir",
  "ekos-ledger",
+ "ekos-mysqlpsm",
  "ekos-ossie",
  "ekos-plpgsql",
  "ekos-plsql",

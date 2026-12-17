@@ -23,6 +23,7 @@ use std::sync::Arc;
 pub mod catalog;
 pub mod probe;
 pub mod profile;
+pub mod reader;
 pub mod session;
 
 pub use ekos_observation_sdk::profile::ProfileTier;

@@ -1112,10 +1112,10 @@ fn apply_mysql_attributes(graph: &mut KirGraph, tables: &[ekos_mysqlpsm::ddl::Ta
         for c in &t.columns {
             let entry = columns
                 .iter_mut()
-                .filter_map(|e| e.as_object_mut())
+                .filter_map(serde_json::Value::as_object_mut)
                 .find(|m| {
                     m.get("name")
-                        .and_then(|n| n.as_str())
+                        .and_then(serde_json::Value::as_str)
                         .is_some_and(|n| unquoted(n).eq_ignore_ascii_case(&c.name))
                 });
             if let Some(map) = entry {

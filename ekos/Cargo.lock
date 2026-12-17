@@ -2172,6 +2172,7 @@ version = "1.8.3"
 dependencies = [
  "async-trait",
  "ekos-common",
+ "ekos-migrate-validate",
  "ekos-observation-sdk",
  "ekos-sql-dialect-sdk",
  "mysql",

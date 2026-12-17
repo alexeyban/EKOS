@@ -715,7 +715,8 @@ mod tests {
         };
         assert!(add(&p, args("pg", "postgres", "https://h:8123")).is_err());
         assert!(add(&p, args("ch", "clickhouse", "h:5432/shop")).is_err());
-        assert!(add(&p, args("x", "mysql", "h/x")).is_err());
+        // RFC 0323: MySQL is a kind; an unknown one is refused.
+        assert!(add(&p, args("x", "db2", "h/x")).is_err());
         add(&p, args("pg", "postgres", "db.local:5432/shop")).unwrap();
         add(&p, args("ch", "clickhouse", "http://ch.local:8123")).unwrap();
         let c: EkosConfig = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();

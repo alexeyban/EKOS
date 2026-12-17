@@ -28,7 +28,7 @@ fn head_of(body: &str) -> String {
     let words: Vec<String> = body
         .split_whitespace()
         .take(2)
-        .map(|w| w.to_ascii_uppercase())
+        .map(str::to_ascii_uppercase)
         .collect();
     let take = if words.first().is_some_and(|w| w == "ALTER" || w == "CREATE") {
         2

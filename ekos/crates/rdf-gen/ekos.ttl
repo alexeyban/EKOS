@@ -203,6 +203,9 @@ ekos:Model a rdfs:Class ;
 ekos:ModelTable a rdfs:Class ;
 	rdfs:label "ModelTable" ;
 	rdfs:comment "(application family, table name) — RFC 0209; a code claim, never merged into a database Table" .
+ekos:MySqlCatalog a rdfs:Class ;
+	rdfs:label "MySqlCatalog" ;
+	rdfs:comment "(connection, database) — RFC 0323, a live MySQL / MariaDB catalog read" .
 ekos:ObservationWindow a rdfs:Class ;
 	rdfs:label "ObservationWindow" ;
 	rdfs:comment "the database — RFC 0256 §3.2; the window, truncation and per-table write counters of one observation" .
@@ -305,6 +308,9 @@ ekos:RustModule a rdfs:Class ;
 ekos:RustSymbol a rdfs:Class ;
 	rdfs:label "RustSymbol" ;
 	rdfs:comment "(file path, qualified name) — RFC 0041" .
+ekos:ScheduledEvent a rdfs:Class ;
+	rdfs:label "ScheduledEvent" ;
+	rdfs:comment "(file, event name) — RFC 0323, a MySQL event and its schedule" .
 ekos:SchemaChange a rdfs:Class ;
 	rdfs:label "SchemaChange" ;
 	rdfs:comment "(migration script path, ordinal) — RFC 0210; the same ADD COLUMN recurs across releases" .

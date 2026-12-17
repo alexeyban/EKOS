@@ -97,7 +97,7 @@ fn is_release(v: &str) -> bool {
     (2..=4).contains(&parts.len())
         && parts
             .iter()
-            .all(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit()))
+            .all(|p| !p.is_empty() && p.len() <= 5 && p.as_bytes().iter().all(u8::is_ascii_digit))
 }
 
 /// RFC 0323: `19.0.0-20.0.0.sql` — the script that migrates release `19.0.0` to `20.0.0`.

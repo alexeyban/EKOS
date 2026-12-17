@@ -40,6 +40,7 @@ pub mod duckdb;
 pub mod fixtures;
 pub mod hash;
 pub mod metrics;
+pub mod mysql;
 pub mod reader;
 pub mod sqlserver;
 pub mod tiers;

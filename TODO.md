@@ -7726,3 +7726,21 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] SQL Server built-in function reference for lint L015
 - [ ] `sqlcmd` variables (`$(Name)`) left in the text; T-SQL lowering (RFC 0164) not started
 - [ ] `lakehouse install --source` for SQL Server; Windows/Entra logins for the lakehouse session
+
+
+## RFC 0323 — MySQL and MariaDB in EKOS core (Phase 3 stage 3.0, 2026-12-17)
+
+- [x] P3.A1 corpus and baseline: Dolibarr 24.0.4, Sakila, employees, `mysqldump` (MySQL 8.4, MariaDB 11.4); 801 of 56,752 Dolibarr statements rejected before (devlog_408)
+- [x] P3.A2 scanner (`DELIMITER`, executable comments, backticks, backslash escapes) and measured rewrites; `mariadb` dialect; Dolibarr 0 rejected (devlog_408)
+- [x] P3.A3 MySQL attributes on `Table` objects, `COMMENT` clauses as descriptions (devlog_408)
+- [x] P3.A4 `crates/ddl-replay`: equal to `information_schema` after every statement on MySQL 8.4 and MariaDB 11.4 (random sequences, Sakila, Dolibarr install) (devlog_408)
+- [x] P3.A5 stored programs, triggers, events into `ProcedureIr`; Sakila and dumps 36/36 routines at statement fidelity (devlog_408)
+- [x] P3.A6 schema history: version-pair scripts, `CHANGE COLUMN`; Dolibarr 4,730 changes, 0 unrecognised (devlog_408)
+- [x] P3.A7 live catalog `kind = "mysql"`: census = compiled on both servers; triggers/events reported as not visible without the privilege (devlog_408)
+- [x] P3.A8 dialect facts verified live; `ekos sql check --database` probes on MySQL (devlog_408)
+- [x] P3.A9 lakehouse source: canonical form passes the conformance kit on both servers; Sakila plan 16/16, reconcile 16/16 green with the control on MySQL and MariaDB (devlog_408)
+- [ ] DDL replay on MySQL 8.0 and MariaDB 10.11; publish `ekos-ddl-replay` (and `ekos-mysqlpsm`) to crates.io for ekos-cdc
+- [ ] TLS for the live MySQL connection; `performance_schema` usage statistics; `CHECK (c IN …)` lists
+- [ ] `ALTER TABLE … PARTITION BY` and option-only `ALTER TABLE` through the grammar (5 named gaps)
+- [ ] `sql_mode` per path (`ANSI_QUOTES`) for scripts on disk
+- [ ] Dolibarr loaded into bronze and silver with scheduled loads (with RFC 0325's environment)

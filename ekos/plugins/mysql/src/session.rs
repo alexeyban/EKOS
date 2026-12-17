@@ -100,6 +100,8 @@ impl Session {
         };
         for setup in [
             "SET NAMES utf8mb4",
+            // A `TIMESTAMP` (stored as UTC) reads as UTC, as the canonical form expects.
+            "SET time_zone = '+00:00'",
             &limit,
             "SET SESSION lock_wait_timeout = 10",
             "SET SESSION TRANSACTION READ ONLY",
@@ -133,7 +135,7 @@ impl Session {
 
     /// Column names and rows of `sql`, for a probe preview.
     pub fn query(&mut self, sql: &str) -> Result<(Vec<String>, Rows), String> {
-        let mut result = self.conn.query_iter(sql).map_err(|e| e.to_string())?;
+        let mut result = self.conn.query_iter(sql).map_err(|e| format!("{e}"))?;
         let columns: Vec<String> = result
             .columns()
             .as_ref()
@@ -142,7 +144,7 @@ impl Session {
             .collect();
         let mut rows = vec![];
         for row in result.by_ref() {
-            let row = row.map_err(|e| e.to_string())?;
+            let row = row.map_err(|e| format!("{e}"))?;
             rows.push(row.unwrap().into_iter().map(text).collect());
         }
         Ok((columns, rows))

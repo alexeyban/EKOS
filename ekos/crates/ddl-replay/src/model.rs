@@ -970,7 +970,10 @@ impl TableModel {
         let (cs, co) = c.charset_options(a, b);
         let (cs, co) = self.resolve_charset(cs, co, (&t.charset, &t.collation));
         let old_width = charset_width(&t.charset);
-        for col in t.columns.iter_mut().filter(|col| col.is_character()) {
+        for col in &mut t.columns {
+            if !col.is_character() {
+                continue;
+            }
             let from = col.charset.as_deref().map_or(old_width, charset_width);
             promote_text(col, from, charset_width(&cs));
             col.charset = Some(cs.clone());

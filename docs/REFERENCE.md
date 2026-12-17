@@ -837,6 +837,47 @@ ekos recover   # … PL/SQL routines: …   Schema history: 2154 migration scrip
 ekos ekl "FIND Object WHERE kind = 'SchemaChange' AND table = 'C_Invoice'"
 ```
 
+### MySQL and MariaDB scripts and stored programs (RFC 0323)
+
+Files resolved to the `mysql` dialect (or `mariadb`) are read as the `mysql` client reads them:
+`DELIMITER` changes the terminator (also inside `mysqldump`'s `/*!50003 … */;;`), strings take
+backslash escapes, names are backticked, `#` and `-- ` are comments, executable comments
+`/*!50100 … */` are code (`/*M! … */` too under `mariadb`), and `source` lines are set aside.
+Installer directives `-- VMYSQL4.1 <statement>` (Dolibarr) are read as the statement. Scripted DDL
+the SQL parser lacks is restated line for line: `DOUBLE(24,8)` / `FLOAT(p,s)`, `DROP INDEX / KEY /
+FOREIGN KEY` inside `ALTER TABLE`, `DROP INDEX i ON t`, index prefix lengths, `COLLATE` in `MODIFY`,
+multi-table `UPDATE a, b`, `SRID`, `DEFINER=` / `ALGORITHM=` on views, `CREATE DATABASE` options;
+`LOCK TABLES` and other dump control is set aside. A `Table` keeps what MySQL states beyond the
+grammar: `engine`, `charset`, `collation`, `row_format`, `partitioning`, and per column
+`declared_type` as written, `unsigned`, `zerofill`, `charset`, `collation`, `values` of an `ENUM` /
+`SET`, `default`, `on_update`, `generated`, `auto_increment`. `COMMENT '…'` clauses are descriptions.
+
+Procedures, functions, triggers and events are read statement by statement into the same procedural
+IR as PL/pgSQL, PL/SQL and T-SQL (`BEGIN … END` with `DECLARE`s and handlers, `IF`, `CASE`, `WHILE`,
+`REPEAT … UNTIL`, `LOOP`, `LEAVE` / `ITERATE`, cursors, `SET`, `SELECT … INTO`, `CALL`,
+`PREPARE` / `EXECUTE` as dynamic SQL, `SIGNAL`), with a computed fidelity label. A trigger is a
+`Procedure` plus a `Trigger` (`level: ROW`); an event a `Procedure` plus a `ScheduledEvent` with its
+schedule. Migration scripts named by release pair (`19.0.0-20.0.0.sql`) are schema history, the
+release being the target version; `CHANGE COLUMN` is a rename plus a restatement.
+
+On Dolibarr 24.0.4's install and migration scripts: 0 of 57,023 statements rejected (801 before),
+410 tables, 30 migration change sets with 4,730 changes, none unrecognised. Sakila and `mysqldump`
+output: every routine at statement fidelity.
+
+`ekos-ddl-replay` follows table structure by replaying DDL (for ekos-cdc's MySQL connector): its
+model equals `information_schema` after every statement on MySQL 8.4 and MariaDB 11.4.
+
+A live server is `[[databases]] kind = "mysql"` (`connect = "host[:port]"`, `owners` = databases):
+read in one `START TRANSACTION READ ONLY`, routines and events from `SHOW CREATE`, the write check
+from `SHOW GRANTS`. MySQL lists triggers and events only to a user with the `TRIGGER` / `EVENT`
+privilege; `ekos database test` says so when the user lacks it. Profiling, data signals and
+`ekos sql check --database` work on MySQL.
+
+```bash
+ekos database add shop --kind mysql --connect db.local:3306 --user ekos_ro --password-env SHOP_PW --owner shop
+ekos database test shop
+```
+
 ### SQL Server scripts and T-SQL (RFC 0321)
 
 Files resolved to the `mssql` dialect (also `tsql`, `synapse`) are read as `sqlcmd` reads them:

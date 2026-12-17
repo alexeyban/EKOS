@@ -1047,6 +1047,7 @@ dependencies = [
  "ekos-migrate-report",
  "ekos-migrate-target-clickhouse",
  "ekos-migrate-validate",
+ "ekos-mysqlpsm",
  "ekos-observation-sdk",
  "ekos-ossie",
  "ekos-pg-live",
@@ -1064,6 +1065,7 @@ dependencies = [
  "ekos-plugin-java",
  "ekos-plugin-javascript",
  "ekos-plugin-localdocs",
+ "ekos-plugin-mysql",
  "ekos-plugin-oracle",
  "ekos-plugin-pentaho",
  "ekos-plugin-perl",
@@ -1455,6 +1457,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ekos-mysqlpsm"
+version = "1.8.3"
+dependencies = [
+ "ekos-plpgsql",
+]
+
+[[package]]
 name = "ekos-observation-sdk"
 version = "1.8.3"
 dependencies = [
@@ -1747,6 +1756,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ekos-plugin-mysql"
+version = "1.8.3"
+dependencies = [
+ "async-trait",
+ "ekos-common",
+ "ekos-migrate-validate",
+ "ekos-observation-sdk",
+ "ekos-sql-dialect-sdk",
+ "mysql",
+ "serde_json",
+ "sqlparser",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "ekos-plugin-oracle"
 version = "1.8.3"
 dependencies = [
@@ -1884,6 +1909,7 @@ dependencies = [
 name = "ekos-plugin-sql-dialect-mysql"
 version = "1.8.3"
 dependencies = [
+ "ekos-mysqlpsm",
  "ekos-sql-dialect-sdk",
  "sqlparser",
 ]
@@ -2023,6 +2049,7 @@ dependencies = [
  "ekos-compiler-core",
  "ekos-kir",
  "ekos-ledger",
+ "ekos-mysqlpsm",
  "ekos-ossie",
  "ekos-plpgsql",
  "ekos-plsql",

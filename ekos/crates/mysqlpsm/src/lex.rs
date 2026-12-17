@@ -308,7 +308,7 @@ fn scan(b: &[u8], i: usize) -> (Kind, usize) {
         return number(b, i);
     }
     if is_word_byte(c) {
-        return (Kind::Word, while_from(b, i, is_word_byte));
+        return (Kind::Word, while_from(b, i, word_byte));
     }
     if let Some(op) = OPS.iter().find(|op| b[i..].starts_with(op.as_bytes())) {
         return (Kind::Op, i + op.len());
@@ -323,8 +323,13 @@ fn scan(b: &[u8], i: usize) -> (Kind, usize) {
 }
 
 /// The first index at or after `from` where `keep` fails.
-fn while_from(b: &[u8], from: usize, keep: impl Fn(u8) -> bool) -> usize {
-    (from..b.len()).find(|&j| !keep(b[j])).unwrap_or(b.len())
+fn while_from(b: &[u8], from: usize, keep: impl Fn(&u8) -> bool) -> usize {
+    (from..b.len()).find(|&j| !keep(&b[j])).unwrap_or(b.len())
+}
+
+/// [`is_word_byte`] by reference, for [`while_from`].
+fn word_byte(b: &u8) -> bool {
+    is_word_byte(*b)
 }
 
 /// Past `@name`, `@@scope.name`, `@'quoted'` or `` @`quoted` `` at `i`.
@@ -337,7 +342,7 @@ fn variable_end(b: &[u8], i: usize) -> usize {
     match b.get(j) {
         Some(q @ (b'\'' | b'"')) => quoted_end(b, j + 1, *q),
         Some(b'`') => backtick_end(b, j + 1),
-        _ => while_from(b, j, |x| is_word_byte(x) || x == b'.'),
+        _ => while_from(b, j, |x| word_byte(x) || *x == b'.'),
     }
 }
 
@@ -345,20 +350,20 @@ fn variable_end(b: &[u8], i: usize) -> usize {
 /// (`1st_quarter`, which MySQL allows).
 fn number(b: &[u8], i: usize) -> (Kind, usize) {
     let mut j = if b[i] == b'0' && matches!(b.get(i + 1), Some(b'x' | b'X' | b'b' | b'B')) {
-        while_from(b, i + 2, |x| x.is_ascii_alphanumeric())
+        while_from(b, i + 2, u8::is_ascii_alphanumeric)
     } else {
-        let mantissa = while_from(b, i, |x| x.is_ascii_digit() || x == b'.');
+        let mantissa = while_from(b, i, |x| x.is_ascii_digit() || *x == b'.');
         let exponent = matches!(b.get(mantissa), Some(b'e' | b'E'))
             && b.get(mantissa + 1)
                 .is_some_and(|d| d.is_ascii_digit() || matches!(d, b'+' | b'-'));
         if exponent {
-            while_from(b, mantissa + 2, |x| x.is_ascii_digit())
+            while_from(b, mantissa + 2, u8::is_ascii_digit)
         } else {
             mantissa
         }
     };
     if j < b.len() && is_word_byte(b[j]) && !b[i..j].contains(&b'.') {
-        j = while_from(b, j, is_word_byte);
+        j = while_from(b, j, word_byte);
         return (Kind::Word, j);
     }
     (Kind::Number, j)
