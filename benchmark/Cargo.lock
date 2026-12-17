@@ -725,6 +725,7 @@ name = "ekos-plugin-sql-dialect-mssql"
 version = "1.8.3"
 dependencies = [
  "ekos-sql-dialect-sdk",
+ "ekos-tsql",
  "sqlparser",
 ]
 
@@ -805,6 +806,7 @@ dependencies = [
  "ekos-semantic",
  "ekos-sql-dialect-sdk",
  "ekos-talend",
+ "ekos-tsql",
  "glob",
  "hex",
  "oxc_allocator",
@@ -894,6 +896,13 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ekos-tsql"
+version = "1.8.3"
+dependencies = [
+ "ekos-plpgsql",
 ]
 
 [[package]]

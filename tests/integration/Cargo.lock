@@ -1084,6 +1084,7 @@ dependencies = [
  "ekos-sql-dialect-sdk",
  "ekos-sqlgen",
  "ekos-talend",
+ "ekos-tsql",
  "fs4 0.8.4",
  "hex",
  "rand 0.8.7",
@@ -1875,6 +1876,7 @@ name = "ekos-plugin-sql-dialect-mssql"
 version = "1.8.3"
 dependencies = [
  "ekos-sql-dialect-sdk",
+ "ekos-tsql",
  "sqlparser",
 ]
 
@@ -1934,6 +1936,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "ekos-common",
+ "ekos-migrate-validate",
  "ekos-observation-sdk",
  "ekos-sql-dialect-sdk",
  "hex",
@@ -2036,6 +2039,7 @@ dependencies = [
  "ekos-semantic",
  "ekos-sql-dialect-sdk",
  "ekos-talend",
+ "ekos-tsql",
  "glob",
  "hex",
  "oxc_allocator",
@@ -2176,6 +2180,13 @@ dependencies = [
  "roxmltree",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ekos-tsql"
+version = "1.8.3"
+dependencies = [
+ "ekos-plpgsql",
 ]
 
 [[package]]
