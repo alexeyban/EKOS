@@ -38,9 +38,9 @@ signature; files under the `mssql` dialect failed as one statement list (`GO` li
 
 ### Measured
 Microsoft `sql-server-samples` (AdventureWorks OLTP script, WideWorldImporters SSDT, Northwind,
-pubs; 340 files): tables 30 → 147 of 147, views 0 → 79 (all parsed), foreign keys 103, routines
+pubs; 340 files): tables 5 → 147 of 147, views 0 → 79 (all parsed), foreign keys 103, routines
 0 → 198 complete (1,965 statements, 11 triggers), footprints 1,406 of 1,431 statements parsed,
-references 79.5% → 97.8% resolved, no SQL005 left. Live AdventureWorks2022: 31 of 31 routines and
+references 13.9% → 98.6% resolved (36 → 776 checked), no SQL005 left. Live AdventureWorks2022: 31 of 31 routines and
 10 triggers complete (199 statements), 134 of 134 footprints, references 100%. No model calls.
 
 ### Decisions
@@ -81,6 +81,17 @@ references 79.5% → 97.8% resolved, no SQL005 left. Live AdventureWorks2022: 31
 ---
 
 ## Knowledge Captured
+
+- **Measure a baseline with the commit before the change, not a build from the middle of it.**
+  The first version of this devlog said "tables 30 → 147, references 79.5% → 97.8%"; those
+  "before" numbers came from an intermediate build that already held part of the change. The
+  demo recording (2026-12-17, binary from 13237c63 vs f4bb2e8b on the same 340 files) measured
+  the true baseline: 5 tables, 0 views, 0 routines, 36 references checked, 13.9% resolved.
+- **SQL Server in a container can lose its clock.** On the recording day the test bed's SQL Server
+  stamped a whole error log with one instant and `WAITFOR DELAY '00:00:02'` never returned, so the
+  CDC capture job hung in its polling wait after one scan. `docker restart` did not fix it; a full
+  `docker stop` + `docker start` did. A stalled capture shows as an empty change table while
+  `sys.dm_cdc_log_scan_sessions` has one session since start.
 
 - **`HASHBYTES` hashes bytes**: an `nvarchar` is UTF-16. The canonical form is
   `CAST(x COLLATE Latin1_General_100_BIN2_UTF8 AS VARCHAR(MAX))` (SQL Server 2019+), which also

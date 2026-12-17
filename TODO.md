@@ -7719,7 +7719,7 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] `crates/tsql`: `GO` batches, `sqlcmd` lines, nesting comments, routine headers, a statement parser into `ProcedureIr` (devlog_407)
 - [x] `TSqlAnalyzerPass` for `mssql`/`tsql`/`synapse` files; the live catalog's routines through the same reader (signature → statements) (devlog_407)
 - [x] `mssql` preprocess: batches, scripted DDL rewrites, line numbers kept; `MS_Description` as descriptions; views from T-SQL files; SQL Server built-ins in `ekos check refs` (devlog_407)
-- [x] Microsoft samples: tables 30 → 147, views 0 → 79, routines 0 → 198 complete, refs 79.5% → 97.8%; live AdventureWorks 31/31 routines complete, refs 100% (devlog_407)
+- [x] Microsoft samples: tables 5 → 147, views 0 → 79, routines 0 → 198 complete, refs 13.9% → 98.6%; live AdventureWorks 31/31 routines complete, refs 100% (devlog_407)
 - [x] SQL Server canonical form (`migrate-validate::sqlserver`, registered dialect) passes the conformance kit on SQL Server 2022 (devlog_407)
 - [x] ekos-lakehouse: `SqlServerSpec`, type map, `[[databases]]` provider, catalog, rights-based write check, seventh-digit measurement, SQL Server `CdcTarget`, LSN quiesce (devlog_407)
 - [ ] `CHECK (c IN …)` value lists from SQL Server (stored as `OR` chains)

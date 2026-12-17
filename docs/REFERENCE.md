@@ -861,9 +861,9 @@ FROM t AS c` writes `t`; `OUTPUT … INTO t` writes `t`. Calls to SQL Server's b
 `ekos check refs`.
 
 On Microsoft's sample databases (AdventureWorks OLTP script, WideWorldImporters SSDT project,
-Northwind, pubs — 340 files): tables 30 → 147 of 147, views 0 → 79 (all parsed), foreign keys 103,
+Northwind, pubs — 340 files): tables 5 → 147 of 147, views 0 → 79 (all parsed), foreign keys 103,
 routines 0 → 198 (198 complete, 1,965 statements, none unrecovered, 11 triggers), statement
-footprints 98% parsed, cross-references 79.5% → 97.8% resolved; no model calls.
+footprints 98% parsed, cross-references 13.9% → 98.6% resolved; no model calls.
 
 ```bash
 ekos recover   # … T-SQL routines: 198 (198 complete, 0 partial, 11 triggers), 1965 statements …
