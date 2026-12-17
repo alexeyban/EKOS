@@ -36,6 +36,7 @@ pub enum SourceKind {
     JavaScript,
     Elixir,
     Perl,
+    Php,
     Pentaho,
     Dbt,
     Documents,
@@ -57,6 +58,7 @@ impl SourceKind {
             JavaScript,
             Elixir,
             Perl,
+            Php,
             Pentaho,
             Documents,
             CargoManifest,
@@ -75,6 +77,7 @@ impl SourceKind {
             SourceKind::JavaScript => "JavaScript/TypeScript",
             SourceKind::Elixir => "Elixir",
             SourceKind::Perl => "Perl",
+            SourceKind::Php => "PHP",
             SourceKind::Pentaho => "Pentaho",
             SourceKind::Dbt => "dbt",
             SourceKind::Documents => "Documents",
@@ -107,7 +110,8 @@ impl SourceKind {
             | SourceKind::Python
             | SourceKind::JavaScript
             | SourceKind::Elixir
-            | SourceKind::Perl => {
+            | SourceKind::Perl
+            | SourceKind::Php => {
                 "the analyzer for this language runs unconditionally, so zero objects means the \
                  files were excluded before it ran (check `[observe] ignore-patterns` and \
                  `[security] extra-excluded-globs`) or every file failed to parse — see \
@@ -173,6 +177,8 @@ impl SourceKind {
             // `perl` shebang, which a path cannot tell us. Counting it here would report an
             // input that never reaches the analyzer.
             SourceKind::Perl => matches!(ext, "pl" | "pm" | "psgi") || ext == "t",
+            // RFC 0324: the observer skips Composer's `vendor/`.
+            SourceKind::Php => ext == "php" && !lower.split('/').any(|s| s == "vendor"),
             SourceKind::Pentaho => matches!(ext, "ktr" | "kjb"),
             SourceKind::Dbt => file_name == "dbt_project.yml",
             SourceKind::Documents => {
@@ -988,6 +994,7 @@ mod tests {
             (SourceKind::JavaScript, "web/ui/app.tsx", "web/ui/app.css"),
             (SourceKind::Elixir, "lib/plausible.ex", "lib/plausible.erl"),
             (SourceKind::Perl, "lib/LedgerSMB.pm", "lib/LedgerSMB.pod"),
+            (SourceKind::Php, "htdocs/main.inc.php", "vendor/x/y.php"),
             (SourceKind::Pentaho, "etl/load.ktr", "etl/load.xml"),
             (SourceKind::Dbt, "dbt_project.yml", "project.yml"),
             (SourceKind::Documents, "docs/spec.pdf", "docs/spec.pages"),

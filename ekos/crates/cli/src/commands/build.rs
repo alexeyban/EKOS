@@ -27,6 +27,7 @@ use ekos_plugin_oracle::{
 };
 use ekos_plugin_pentaho::PentahoObserver;
 use ekos_plugin_perl::PerlObserver;
+use ekos_plugin_php::PhpObserver;
 use ekos_plugin_postgres::{LiveReader as PostgresLiveReader, PgConnection, PostgresObserver};
 use ekos_plugin_python::PythonObserver;
 use ekos_plugin_rust::RustObserver;
@@ -247,6 +248,8 @@ fn configured_observers(config: &EkosConfig, ext: &Extensions) -> Vec<Box<dyn Ob
         // RFC 0147: local .pl/.pm/.t/.psgi files (and .cgi with a real perl shebang), no
         // credential to gate on — runs unconditionally, same as JavaScriptObserver.
         Box::new(PerlObserver::new()),
+        // RFC 0324: local .php files (Composer's vendor/ skipped); parsed by PhpAnalyzerPass.
+        Box::new(PhpObserver::new()),
         // RFC 0209: local .java sources, verbatim; parsed by JavaAnalyzerPass at recover.
         Box::new(JavaObserver::new()),
     ];

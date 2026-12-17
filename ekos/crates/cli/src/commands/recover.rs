@@ -15,13 +15,13 @@ use ekos_recovery::{
     GovernanceAnalyzerPass, JavaAnalyzerPass, JavaScriptAnalyzerPass, JavaScriptStats, JavaStats,
     LlmRouter, LocalDocAnalyzerPass, MockLlmProvider, MySqlAnalyzerPass, MySqlStats,
     OracleCatalogPass, OracleCatalogStats, OssieAnalyzerPass, PackageJsonAnalyzerPass,
-    PentahoAnalyzerPass, PentahoStats, PerlAnalyzerPass, PerlStats, PlPgSqlAnalyzerPass,
-    PlPgSqlStats, PlSqlAnalyzerPass, PlSqlStats, PythonAnalyzerPass, PythonStats,
-    RequirementsAnalyzerPass, RustAnalyzerPass, RustStats, SchemaHistoryPass, SchemaHistoryStats,
-    SqlAnalyzerPass, SqlTransformAnalyzerPass, SqlTransformStats, TSqlAnalyzerPass, TSqlStats,
-    TalendAnalyzerPass, TalendStats, Task, TreasuryAnalyzerPass, TriggerAnalyzerPass, TriggerStats,
-    VerifiedQueryAnalyzerPass, ViewAnalyzerPass, ViewStats, build_dialect_registry,
-    llm::LlmProvider, resolve_dialect_name,
+    PentahoAnalyzerPass, PentahoStats, PerlAnalyzerPass, PerlStats, PhpAnalyzerPass, PhpStats,
+    PlPgSqlAnalyzerPass, PlPgSqlStats, PlSqlAnalyzerPass, PlSqlStats, PythonAnalyzerPass,
+    PythonStats, RequirementsAnalyzerPass, RustAnalyzerPass, RustStats, SchemaHistoryPass,
+    SchemaHistoryStats, SqlAnalyzerPass, SqlTransformAnalyzerPass, SqlTransformStats,
+    TSqlAnalyzerPass, TSqlStats, TalendAnalyzerPass, TalendStats, Task, TreasuryAnalyzerPass,
+    TriggerAnalyzerPass, TriggerStats, VerifiedQueryAnalyzerPass, ViewAnalyzerPass, ViewStats,
+    build_dialect_registry, llm::LlmProvider, resolve_dialect_name,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -607,6 +607,8 @@ struct RecoverSummary {
     perl_stats: Option<Arc<std::sync::Mutex<PerlStats>>>,
     java_count: usize,
     java_stats: Option<Arc<std::sync::Mutex<JavaStats>>>,
+    php_count: usize,
+    php_stats: Option<Arc<std::sync::Mutex<PhpStats>>>,
     extension_reports: Vec<Box<dyn FnOnce() -> Vec<String> + Send>>,
     javascript_count: usize,
     javascript_stats: Option<Arc<std::sync::Mutex<JavaScriptStats>>>,
@@ -636,6 +638,7 @@ impl RecoverSummary {
             ("elixir_files", self.elixir_count),
             ("perl_files", self.perl_count),
             ("java_files", self.java_count),
+            ("php_files", self.php_count),
             ("javascript_files", self.javascript_count),
             ("package_json", self.package_json_count),
             ("requirements_txt", self.requirements_count),
@@ -687,6 +690,8 @@ impl RecoverSummary {
             perl_stats,
             java_count,
             java_stats,
+            php_count,
+            php_stats,
             extension_reports,
             javascript_count,
             javascript_stats,
@@ -757,6 +762,10 @@ impl RecoverSummary {
                 "  Perl packages/symbols recovered: {} packages, {} symbols",
                 s.packages_total, s.symbols_total
             );
+        }
+        count_line("PHP files analysed", php_count);
+        if let Some(stats) = &php_stats {
+            print_php_stats(&stats.lock().unwrap());
         }
         count_line("Java files analysed", java_count);
         if let Some(stats) = &java_stats {
@@ -1977,6 +1986,27 @@ pub async fn run_with(
         pass_manager.register(Box::new(perl_pass));
     }
 
+    // ── PHP .php artifacts (RFC 0324) ───────────────────────────────────────
+    let php_artifact_ids = present_files(
+        &*artifact_store,
+        collect_artifact_ids_for_connector(&*artifact_store, "php"),
+        &bases,
+    );
+    let php_count = php_artifact_ids.len();
+    let mut php_stats: Option<Arc<std::sync::Mutex<PhpStats>>> = None;
+    if !php_artifact_ids.is_empty() {
+        let php_pass = PhpAnalyzerPass::new(
+            cwd.file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .as_ref(),
+            php_artifact_ids,
+            config.recover.php.constants.clone(),
+        );
+        php_stats = Some(php_pass.stats_handle());
+        pass_manager.register(Box::new(php_pass));
+    }
+
     // ── Java .java artifacts (RFC 0209) ─────────────────────────────────────
     let java_artifact_ids = present_files(
         &*artifact_store,
@@ -2200,6 +2230,8 @@ pub async fn run_with(
         perl_stats,
         java_count,
         java_stats,
+        php_count,
+        php_stats,
         extension_reports,
         javascript_count,
         javascript_stats,
@@ -2209,6 +2241,37 @@ pub async fn run_with(
     };
     summary.log();
     summary.print(config, cwd, parallel, &report, &ctx)
+}
+
+/// RFC 0324: what the PHP pass read and how much of its SQL folded.
+fn print_php_stats(s: &PhpStats) {
+    if s.files == 0 {
+        // A pass served from the cache does not run, so it counted nothing.
+        println!("  PHP pass unchanged since the last recover (cached output kept)");
+        return;
+    }
+    println!(
+        "  PHP classes/methods recovered: {} classes, {} methods, {} functions, {} page scripts; {} syntax errors in {} files",
+        s.classes, s.methods, s.functions, s.scripts, s.parse_errors, s.files_with_errors
+    );
+    println!(
+        "  PHP SQL statements: {} ({} parsed, {} partial, {} unparsed); includes {}/{} resolved",
+        s.sql_statements,
+        s.sql_parsed,
+        s.sql_partial,
+        s.sql_unparsed,
+        s.includes_resolved,
+        s.includes
+    );
+    if s.model_tables > 0 {
+        println!(
+            "  PHP application model (dolibarr): {} tables, {} columns",
+            s.model_tables, s.model_columns
+        );
+    }
+    for (k, v) in &s.constants {
+        println!("  PHP constant {k} = {v}");
+    }
 }
 
 /// Every artifact for `connector_name` currently in the store, deduplicated by `target` — the

@@ -10,7 +10,7 @@ Read `devlogs/devlog_*.md` (numbered chronologically — the highest-numbered fi
 long-term memory and record what shipped, why, and what was learned. `TODO.md` tracks the
 phase-by-phase roadmap; RFCs are split across two locations for historical reasons, not a
 meaningful distinction — `docs/rfcs/` (repo root) has `0001`–`0024`,
-`ekos/docs/rfcs/` has `0025`+ (highest: `0323`; 0321 is T-SQL as a language, 0322 SQL Server as a lakehouse source, 0323 MySQL / MariaDB (Phase 3 stage 3.0; 0324 PHP and 0325 the Dolibarr estate are next); 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten; 0299–0320 are reserved by the Data Platform program, RFC 0299 — ekos-cdc and its successors, whose documents were drafted as 0270–0291; ekos-cdc's code (RFC 0300–0305; 0305 is the SQL Server connector) lives in the public repo `alexeyban/ekos-cdc`, never in this workspace — RFC 0303's `cdc` load mode lives in ekos-lakehouse, and only its `LakehouseCdcProgress` registry row is here — its conformance harness against Debezium is the release gate). **Check both directories for the highest existing number before
+`ekos/docs/rfcs/` has `0025`+ (highest: `0324`; 0321 is T-SQL as a language, 0322 SQL Server as a lakehouse source, 0323 MySQL / MariaDB (Phase 3 stage 3.0), 0324 PHP; 0325 the Dolibarr estate is next; 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten; 0299–0320 are reserved by the Data Platform program, RFC 0299 — ekos-cdc and its successors, whose documents were drafted as 0270–0291; ekos-cdc's code (RFC 0300–0305; 0305 is the SQL Server connector) lives in the public repo `alexeyban/ekos-cdc`, never in this workspace — RFC 0303's `cdc` load mode lives in ekos-lakehouse, and only its `LakehouseCdcProgress` registry row is here — its conformance harness against Debezium is the release gate). **Check both directories for the highest existing number before
 picking one for a new RFC** — two RFCs have already collided on the same number once (0027) from
 sessions that only checked one location.
 
@@ -205,6 +205,15 @@ triggers, events → `ProcedureIr`, `LoopKind::Repeat`). `recovery/src/mysql_{an
 "mysql"` (alias `mariadb`), read-only transaction in UTC, `SHOW GRANTS` write check, triggers / events
 invisible without `TRIGGER` / `EVENT` (reported as `not_visible`). `migrate-validate/src/mysql.rs` is the
 canonical form: no backslash in generated MySQL text (`CHAR(92)`), `CONCAT` not `||`.
+RFC 0324: PHP — `plugins/php` (every `.php`, `vendor/` skipped), `recovery/src/php_syntax.rs` (`mago-syntax`
+**pinned `=1.51.0`**, with the transitive Mago crates held at 1.51 in `Cargo.lock`: 1.66 needs rustc 1.100) reads a
+file into owned declarations and the SQL each body hands to `->query()` / `mysqli_query` as `Piece`s; `php_analyzer.rs`
+compiles the project as one: `PhpClass` / `PhpSymbol` (methods, functions, and `symbol_kind: "script"` for a page's
+top-level SQL), constants from `define()` (also through a one-literal variable) or `[recover.php] constants`,
+`$this->prop` through ancestors, statements in Java's `EmbeddedSql` shape parsed with the MySQL grammar,
+`reads`/`writes` linked at commit by `procedure_lineage`, include `DependsOn` edges, and the Dolibarr model
+(`$fields` + `$table_element` under `CommonObject`) as `ModelTable` family `dolibarr`, `coverage: "partial"` — which
+turns off RFC 0211's `table_without_model`. A relation name *containing* `ekos_expr` names no table (shared with Java).
 `recovery/src/schema_history.rs` (RFC 0210) turns every `<yyyyMMddHHmm[ss]>_<description>.sql`
 migration script into a keyed `SchemaChangeSet` + one `SchemaChange` per DDL operation, classified
 from tokens (sqlparser 0.53 reads Oracle `MODIFY c NOT NULL` as a column of type `NOT`), including

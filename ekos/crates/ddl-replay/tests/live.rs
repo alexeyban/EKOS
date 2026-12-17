@@ -17,10 +17,18 @@ fn live() -> bool {
     std::env::var("EKOS_MYSQL_LIVE").is_ok_and(|v| v == "1")
 }
 
+/// The fixture's root password (`docker-compose.mysql.yml`), from the environment: a
+/// password is never written in the source.
+fn root_password() -> String {
+    std::env::var("EKOS_MYSQL_ROOT_PW").unwrap_or_else(|_| {
+        panic!("set EKOS_MYSQL_ROOT_PW (or EKOS_MYSQL_LIVE_URL / EKOS_MARIADB_LIVE_URL)")
+    })
+}
+
 fn servers() -> Vec<(&'static str, String, ServerDefaults)> {
     let url = |var: &str, port: u16| {
         std::env::var(var)
-            .unwrap_or_else(|_| format!("mysql://root:ekos-root-local-only@127.0.0.1:{port}"))
+            .unwrap_or_else(|_| format!("mysql://root:{}@127.0.0.1:{port}", root_password()))
     };
     vec![
         (

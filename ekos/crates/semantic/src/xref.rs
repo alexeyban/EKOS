@@ -859,7 +859,9 @@ fn collect<'a>(objects: &'a [KirObject], opts: &Options<'_>) -> Vec<Reference<'a
         match custom_kind(o) {
             Some("Procedure" | "View") => footprint_refs(o, &lines, &mut refs),
             Some("TransformNode") => transform_ref(o, &mut refs),
-            Some("JavaMethod") => java_refs(o, opts, &mut refs),
+            Some("JavaMethod") => java_refs(o, opts, "java-sql", &mut refs),
+            // RFC 0324: a PHP method's SQL has Java's statement shape.
+            Some("PhpSymbol") => java_refs(o, opts, "php-sql", &mut refs),
             _ if o.kind == ObjectKind::Table
                 && o.properties.get("dbt_kind").and_then(|v| v.as_str()) == Some("source") =>
             {
@@ -1009,7 +1011,12 @@ fn transform_ref<'a>(o: &'a KirObject, out: &mut Vec<Reference<'a>>) {
     });
 }
 
-fn java_refs<'a>(o: &'a KirObject, opts: &Options<'_>, out: &mut Vec<Reference<'a>>) {
+fn java_refs<'a>(
+    o: &'a KirObject,
+    opts: &Options<'_>,
+    extractor: &'static str,
+    out: &mut Vec<Reference<'a>>,
+) {
     let Some(statements) = o.properties.get("sql").and_then(|v| v.as_array()) else {
         return;
     };
@@ -1029,7 +1036,7 @@ fn java_refs<'a>(o: &'a KirObject, opts: &Options<'_>, out: &mut Vec<Reference<'
                     source: o,
                     written,
                     access,
-                    extractor: "java-sql",
+                    extractor,
                     file: file.clone(),
                     line,
                     cross_system: true,
@@ -1047,7 +1054,7 @@ fn fingerprint(kind: DiagnosticKind, r: &Reference<'_>, normalized: &str) -> Str
     // A transformation step is named by its index in the file, which moves when a step is added.
     let name = match custom_kind(r.source) {
         Some("TransformNode") => String::new(),
-        Some("JavaMethod") => format!(
+        Some("JavaMethod" | "PhpSymbol") => format!(
             "{}.{}",
             str_prop(r.source, "owner").unwrap_or_default(),
             r.source.name

@@ -195,6 +195,11 @@ pub fn link_procedures(graph: &mut KirGraph) -> ProcedureLinkStats {
         // RFC 0276: a verified query reads its tables as a routine statement does.
         if is_custom(o, "ProcedureStatement") || is_custom(o, "VerifiedQuery") {
             links.statement(o, &tables);
+        } else if is_custom(o, "PhpSymbol") {
+            // RFC 0324: a PHP method's `reads` / `writes` are its statements' names — the edges
+            // a statement gets, and the `DependsOn` a routine gets.
+            links.statement(o, &tables);
+            links.routine(o, &tables, &NameIndex::default());
         } else if is_custom(o, "Procedure") || is_custom(o, "View") {
             // A view links from its own query's footprint exactly as a routine does — reads only.
             links.routine(o, &tables, &routines);
@@ -452,6 +457,34 @@ mod tests {
         assert_eq!(read.properties["match"], json!("unqualified"));
         // Every edge cites the evidence of the object whose SQL named the target.
         assert!(g.relationships.iter().all(|r| !r.evidence.is_empty()));
+    }
+
+    /// RFC 0324: a PHP method's `reads` / `writes` give it a statement's `ReadsFrom` / `WritesTo`
+    /// and a routine's `DependsOn` with the access mode.
+    #[test]
+    fn a_php_method_links_to_the_tables_its_sql_names() {
+        let mut g = KirGraph::new();
+        let bom = obj(&mut g, "llx_bom_bom", ObjectKind::Table, &[]);
+        let product = obj(&mut g, "llx_product", ObjectKind::Table, &[]);
+        let method = obj(
+            &mut g,
+            "validate",
+            ObjectKind::Custom("PhpSymbol".into()),
+            &[("reads", &["llx_product"]), ("writes", &["llx_bom_bom"])],
+        );
+        let stats = link_procedures(&mut g);
+        assert_eq!(
+            (stats.reads_from, stats.writes_to, stats.depends_on),
+            (1, 1, 2)
+        );
+        let mut want = vec![
+            ("DependsOn".to_string(), bom),
+            ("DependsOn".to_string(), product),
+            ("ReadsFrom".to_string(), product),
+            ("WritesTo".to_string(), bom),
+        ];
+        want.sort_by_key(|(k, id)| (k.clone(), id.0));
+        assert_eq!(edges(&g, method), want);
     }
 
     /// Two spellings of one target (`defaults` and `[% slschema %].defaults` in LedgerSMB) are one

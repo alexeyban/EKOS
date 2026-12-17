@@ -453,8 +453,14 @@ fn compare_tables(out: &mut Out, live: &ByName, models: &ByName) {
             Some(_) => out.stats.ambiguous += 1,
         }
     }
+    // RFC 0324: a model only some classes declare (Dolibarr's `$fields`) says nothing about a
+    // table it does not name.
+    let partial = models
+        .values()
+        .flatten()
+        .any(|m| prop(m, "coverage") == Some("partial"));
     for (name, relations) in live {
-        if models.contains_key(name) {
+        if partial || models.contains_key(name) {
             continue;
         }
         for table in relations.iter().filter(|r| r.kind == ObjectKind::Table) {
@@ -792,6 +798,32 @@ mod tests {
                 .any(|c| c["path"] == "oracle://erp/ADEMPIERE/table/C_INVOICE")
         );
         assert_eq!(g.relationships.len(), 5, "one Disputes link per conflict");
+    }
+
+    /// RFC 0324: Dolibarr declares `$fields` in some classes only, so its model is `partial` —
+    /// a live table no class models is not "a table without a model". Columns still compare.
+    #[test]
+    fn a_partial_model_never_reports_tables_it_does_not_name() {
+        let objects = vec![
+            live_table(
+                "llx_bom_bom",
+                json!([{ "name": "rowid", "data_type": "int" }, { "name": "ref", "data_type": "varchar(128)" }]),
+            ),
+            live_table("llx_c_country", json!([])),
+            model(
+                "llx_bom_bom",
+                json!({
+                    "ref": { "mandatory": true, "source": "htdocs/bom/class/bom.class.php:12" },
+                }),
+            )
+            .with_property("coverage", json!("partial")),
+        ];
+        let (g, stats) = detect(&objects);
+        assert_eq!(
+            types(&g),
+            [(MANDATORY_BUT_NULLABLE.into(), "columns.ref.nullable".into())]
+        );
+        assert_eq!(stats.table_without_model, 0);
     }
 
     /// A second database that holds none of the application's tables (the lakehouse's DuckDB

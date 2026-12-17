@@ -34,6 +34,8 @@ const CODE_KINDS: &[&str] = &[
     "ElixirSymbol",
     "PerlPackage",
     "PerlSymbol",
+    "PhpClass",
+    "PhpSymbol",
     "JavaType",
     "JavaMethod",
     // RFC 0209: a backticked table name in a doc links to the application model's table.

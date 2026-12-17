@@ -199,6 +199,16 @@ pub const REGISTRY: &[CustomKind] = &[
         note: "(owning package/file id, sub name) — RFC 0147",
     },
     CustomKind {
+        name: "PhpClass",
+        structurally_keyed: true,
+        note: "(project, qualified class name, case-folded) — RFC 0324; classes, interfaces, traits and enums",
+    },
+    CustomKind {
+        name: "PhpSymbol",
+        structurally_keyed: true,
+        note: "(owning class, method name) or (function name) or (script file) — RFC 0324; `fetch` exists in hundreds of classes",
+    },
+    CustomKind {
         name: "JavaType",
         structurally_keyed: true,
         note: "fully qualified type name — RFC 0209; org.compiere.model.* shares a prefix across ~1,500 types",
@@ -697,6 +707,8 @@ mod tests {
             "ElixirSymbol",
             "PerlPackage",
             "PerlSymbol",
+            "PhpClass",
+            "PhpSymbol",
             "JavaType",
             "JavaMethod",
             "ModelTable",

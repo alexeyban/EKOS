@@ -260,6 +260,12 @@ ekos:PerlSymbol a rdfs:Class ;
 ekos:Person a rdfs:Class ;
 	rdfs:label "Person" ;
 	rdfs:comment "A human contributor or stakeholder." .
+ekos:PhpClass a rdfs:Class ;
+	rdfs:label "PhpClass" ;
+	rdfs:comment "(project, qualified class name, case-folded) — RFC 0324; classes, interfaces, traits and enums" .
+ekos:PhpSymbol a rdfs:Class ;
+	rdfs:label "PhpSymbol" ;
+	rdfs:comment "(owning class, method name) or (function name) or (script file) — RFC 0324; `fetch` exists in hundreds of classes" .
 ekos:Pipeline a rdfs:Class ;
 	rdfs:label "Pipeline" ;
 	rdfs:comment "A data or build pipeline." .

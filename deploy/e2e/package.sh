@@ -115,7 +115,9 @@ for _ in $(seq 1 50); do grep -q "$LOCAL" "$WORK/wizard.txt" && break; sleep 0.2
 wlink="$(grep -o "$LOCAL[^ ]*" "$WORK/wizard.txt" | head -1)"  # NOSONAR
 P2="$(free_port)"
 rc=0
-(cd "$REPO/web/api" && HOME="$REAL_HOME" E2E_WIZARD="$wlink" E2E_HOME2="$WORK/home2" \
+# The wizard's own loopback link, plain HTTP like LOCAL: nothing leaves the machine.
+export E2E_WIZARD="$wlink"  # NOSONAR
+(cd "$REPO/web/api" && HOME="$REAL_HOME" E2E_HOME2="$WORK/home2" \
   E2E_PORT2="$P2" E2E_SOURCE="$WORK/src/shop" \
   uv run --quiet --with playwright python "$HERE/package_wizard.py") || rc=$?
 check "the wizard stage passed" "$stage_passed"

@@ -76,6 +76,7 @@ const MAX_SOURCE_LINES: usize = 400;
 const MODULE_KINDS: &[&str] = &[
     "ElixirModule",
     "PerlPackage",
+    "PhpClass",
     "JavaType",
     "RustModule",
     "PythonModule",
@@ -90,6 +91,7 @@ const SYMBOL_KINDS: &[&str] = &[
     "PythonSymbol",
     "JsSymbol",
     "PerlSymbol",
+    "PhpSymbol",
     "JavaMethod",
     "BinaryMethod",
     // RFC 0163 / 0169: both carry `source_span` and hang off their `File` (`Contains`), which is

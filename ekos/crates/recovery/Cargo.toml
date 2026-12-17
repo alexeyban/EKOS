@@ -45,6 +45,10 @@ oxc_parser = { workspace = true }
 oxc_allocator = { workspace = true }
 oxc_span = { workspace = true }
 oxc_ast = { workspace = true }
+mago-syntax.workspace = true
+mago-database.workspace = true
+mago-allocator.workspace = true
+mago-span.workspace = true
 ekos-sql-dialect-sdk.workspace = true
 ekos-plugin-sql-dialect-mysql.workspace = true
 ekos-plugin-sql-dialect-postgres.workspace = true

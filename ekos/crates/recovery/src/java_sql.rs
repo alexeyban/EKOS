@@ -146,7 +146,14 @@ pub fn harvest(
     s.scan()
 }
 
-fn looks_like_sql(text: &str) -> bool {
+/// A relation name with a placeholder in it (`ekos_expr`, or `llx_ekos_expr` when a known prefix
+/// was joined to a run-time value) names no table.
+fn names_placeholder(name: &str) -> bool {
+    name.to_ascii_lowercase().contains(PLACEHOLDER)
+}
+
+/// The text begins with a data statement's first word.
+pub fn looks_like_sql(text: &str) -> bool {
     let head: String = text
         .trim_start()
         .trim_start_matches('(')
@@ -463,10 +470,22 @@ impl Scanner<'_> {
 
 fn statement(line: u32, call: String, f: Folded) -> EmbeddedSql {
     let fp: Footprint = statement_footprint_in(&GenericDialect {}, &f.text);
+    embedded(line, call, f.text, f.partial, fp)
+}
+
+/// A statement from its folded text and its footprint: `partial` when the text holds
+/// [`PLACEHOLDER`]s; placeholder names never become relations. RFC 0324 builds PHP's statements
+/// through it, with the MySQL grammar's footprint.
+pub fn embedded(
+    line: u32,
+    call: String,
+    text: String,
+    partial: bool,
+    fp: Footprint,
+) -> EmbeddedSql {
+    let f = Folded { text, partial };
     let clean = |set: BTreeSet<String>| -> BTreeSet<String> {
-        set.into_iter()
-            .filter(|n| !n.eq_ignore_ascii_case(PLACEHOLDER))
-            .collect()
+        set.into_iter().filter(|n| !names_placeholder(n)).collect()
     };
     let error = fp.errors.first().cloned();
     let status = if error.is_some() {
@@ -496,12 +515,12 @@ fn statement(line: u32, call: String, f: Folded) -> EmbeddedSql {
         update_sets: fp
             .update_sets
             .into_iter()
-            .filter(|(t, _)| !t.eq_ignore_ascii_case(PLACEHOLDER))
+            .filter(|(t, _)| !names_placeholder(t))
             .collect(),
         delete_shapes: fp
             .delete_shapes
             .into_iter()
-            .filter(|(t, _)| !t.eq_ignore_ascii_case(PLACEHOLDER))
+            .filter(|(t, _)| !names_placeholder(t))
             .collect(),
         error,
     }

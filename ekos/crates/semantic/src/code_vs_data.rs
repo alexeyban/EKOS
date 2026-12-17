@@ -51,6 +51,7 @@ const CARRIERS: &[&str] = &[
     "TransformNode",
     "PerlSymbol",
     "PerlPackage",
+    "PhpSymbol",
 ];
 
 fn custom(o: &KirObject) -> Option<&str> {

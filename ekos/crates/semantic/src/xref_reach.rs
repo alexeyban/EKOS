@@ -169,6 +169,12 @@ pub static RULES: &[&dyn ReachabilityRules] = &[
         why: "no call graph is recovered: Perl dispatch is dynamic",
     },
     &Unsupported {
+        family: "php",
+        kinds: &["PhpSymbol"],
+        why: "no call graph is recovered: PHP dispatch through `$this` and `$object` is dynamic, \
+              and a page script is reached by a URL",
+    },
+    &Unsupported {
         family: "elixir",
         kinds: &["ElixirSymbol"],
         why: "no call graph is recovered",

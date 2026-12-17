@@ -872,6 +872,20 @@ impl Default for MarketingConfig {
 pub struct RecoverConfig {
     #[serde(default)]
     pub sql: SqlRecoverConfig,
+    /// RFC 0324: `[recover.php]`.
+    #[serde(default)]
+    pub php: PhpRecoverConfig,
+}
+
+/// RFC 0324: `[recover.php]` in `ekos.toml`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub struct PhpRecoverConfig {
+    /// Values for constants the code defines only at run time, used when folding SQL and include
+    /// paths: `constants = { MAIN_DB_PREFIX = "llx_" }`. A value here wins over a `define()` the
+    /// code states; a constant neither gives stays a placeholder.
+    #[serde(default)]
+    pub constants: std::collections::BTreeMap<String, String>,
 }
 
 fn default_sql_dialect() -> String {

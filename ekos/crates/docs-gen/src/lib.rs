@@ -832,6 +832,8 @@ pub fn is_entity_page_kind(kind: &ObjectKind) -> bool {
                     | "ElixirSymbol"
                     | "PerlPackage"
                     | "PerlSymbol"
+                    | "PhpClass"
+                    | "PhpSymbol"
                     // RFC 0209: Java types and methods, and the application model's tables.
                     | "JavaType"
                     | "JavaMethod"
@@ -3323,6 +3325,7 @@ fn is_symbol_kind(kind: &ObjectKind) -> bool {
                 || s == "ElixirSymbol"
                 || s == "JsSymbol"
                 || s == "PerlSymbol"
+                || s == "PhpSymbol"
                 || s == "JavaMethod"
                 || s == "BinaryMethod"
                 // RFC 0163: a SQL routine is a callable symbol, grouped under its `File`.
@@ -3375,7 +3378,7 @@ pub fn render_api(objects: &[KirObject], relationships: &[KirRelationship]) -> R
         .iter()
         .filter(|o| {
             matches!(&o.kind, ObjectKind::Custom(s)
-                if s == "ElixirModule" || s == "PerlPackage" || s == "BinaryType" || s == "JavaType")
+                if s == "ElixirModule" || s == "PerlPackage" || s == "PhpClass" || s == "BinaryType" || s == "JavaType")
         })
         .map(|o| (o.id, o))
         .collect();
@@ -3778,6 +3781,8 @@ const DOC_BEARING_CUSTOM_KINDS: &[&str] = &[
     "JsModule",
     "PerlSymbol",
     "PerlPackage",
+    "PhpSymbol",
+    "PhpClass",
     "JavaMethod",
     "JavaType",
     "BinaryMethod",

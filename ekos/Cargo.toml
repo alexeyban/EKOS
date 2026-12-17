@@ -68,6 +68,7 @@ members = [
     "plugins/rust",
     "plugins/elixir",
     "plugins/perl",
+    "plugins/php",
     "plugins/java",
     "plugins/javascript",
     "plugins/sql-dialect-mysql",
@@ -148,6 +149,7 @@ ekos-plugin-localdocs              = { path = "plugins/localdocs", version = "1.
 ekos-plugin-pentaho                = { path = "plugins/pentaho", version = "1.4.3" }
 ekos-plugin-talend                 = { path = "plugins/talend", version = "1.4.3" }
 ekos-plugin-perl                   = { path = "plugins/perl", version = "1.4.3" }
+ekos-plugin-php                    = { path = "plugins/php", version = "1.4.3" }
 ekos-plugin-java                   = { path = "plugins/java", version = "1.4.3" }
 ekos-plugin-python                 = { path = "plugins/python", version = "1.4.3" }
 ekos-plugin-rust                   = { path = "plugins/rust", version = "1.4.3" }
@@ -286,6 +288,14 @@ oxc_parser    = "=0.133.0"
 oxc_allocator = "=0.133.0"
 oxc_span      = "=0.133.0"
 oxc_ast       = "=0.133.0"
+
+# PHP source parsing (RFC 0324) — pure-Rust, MIT/Apache-2.0, PHP 5.6–8.x with error recovery
+# and byte spans; parsed Dolibarr 24.0.4's 4,462 files with 0 errors in 2.2 s (release). Pinned to
+# 1.51, the newest release whose MSRV fits this workspace's toolchain (1.66 needs a newer rustc).
+mago-syntax    = "=1.51.0"
+mago-database  = "=1.51.0"
+mago-allocator = "=1.51.0"
+mago-span      = "=1.51.0"
 
 # HTTP client (LLM API calls)
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }

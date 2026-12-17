@@ -364,7 +364,8 @@ fn collect_sites(
             || is_custom(o, "Procedure")
             || is_custom(o, "TransformNode")
             || is_custom(o, "PerlSymbol")
-            || is_custom(o, "PerlPackage"))
+            || is_custom(o, "PerlPackage")
+            || is_custom(o, "PhpSymbol"))
         {
             continue;
         }

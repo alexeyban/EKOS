@@ -1,0 +1,29 @@
+[package]
+name = "ekos-plugin-php"
+description = "PHP (.php) observer plugin: one artifact per source file, raw text captured (RFC 0324)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ekos-common.workspace = true
+ekos-observation-sdk.workspace = true
+ekos-artifact.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+
+tokio.workspace = true
+tracing.workspace = true
+walkdir.workspace = true
+sha2.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[dev-dependencies.tokio]
+workspace = true
+features = ["macros", "rt"]

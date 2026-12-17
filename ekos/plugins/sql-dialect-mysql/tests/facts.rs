@@ -6,10 +6,18 @@ use ekos_sql_dialect_sdk::{RowLimit, SqlDialectParser};
 use mysql::prelude::Queryable;
 use mysql::{Conn, Opts};
 
+/// The fixture's root password (`docker-compose.mysql.yml`), from the environment: a
+/// password is never written in the source.
+fn root_password() -> String {
+    std::env::var("EKOS_MYSQL_ROOT_PW").unwrap_or_else(|_| {
+        panic!("set EKOS_MYSQL_ROOT_PW (or EKOS_MYSQL_LIVE_URL / EKOS_MARIADB_LIVE_URL)")
+    })
+}
+
 fn servers() -> Vec<(&'static str, String)> {
     let url = |var: &str, port: u16| {
         std::env::var(var)
-            .unwrap_or_else(|_| format!("mysql://root:ekos-root-local-only@127.0.0.1:{port}"))
+            .unwrap_or_else(|_| format!("mysql://root:{}@127.0.0.1:{port}", root_password()))
     };
     vec![
         ("mysql", url("EKOS_MYSQL_LIVE_URL", 53306)),

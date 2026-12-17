@@ -878,6 +878,60 @@ ekos database add shop --kind mysql --connect db.local:3306 --user ekos_ro --pas
 ekos database test shop
 ```
 
+### PHP code and the SQL it runs (RFC 0324)
+
+Every `.php` file is observed (Composer's `vendor/` is skipped) and parsed with `mago-syntax`, a
+pure-Rust parser that recovers from errors. The whole tree is compiled as one project:
+
+- `PhpClass` per class, interface, trait and enum (namespace, modifiers, PHPDoc description,
+  literal constants), with `Extends`, `Implements` and `UsesTrait` edges to types the tree declares;
+  names go through the namespace and its `use` imports. Supertypes outside the tree are listed as
+  `external_supertypes`.
+- `PhpSymbol` per method and function (signature, parameters with types and defaults, return type,
+  visibility, static / abstract, PHPDoc description), and one `symbol_kind: "script"` symbol per
+  page whose top-level code runs SQL.
+- A `DependsOn` edge from file to file for each `require` / `include` that resolves:
+  `__DIR__.'/x.php'` relative to the file, `DOL_DOCUMENT_ROOT.'/core/x.php'` by its literal tail.
+
+**SQL in PHP.** Within a body, `$sql = …` and `$sql .= …` are followed to the call that runs the
+text: `->query()`, `->prepare()`, `mysqli_query()`, `pg_query()` and similar.
+
+- `if` / `else`, `switch` and `?:` arms become separate texts.
+- `MAIN_DB_PREFIX` and other constants come from the code's own `define()`s, or from
+  `[recover.php] constants`.
+- `$this->table_element` comes from the class or its nearest ancestor.
+- Anything known only at run time is a placeholder, never a table name.
+
+Each text is parsed with the MySQL grammar. A statement records what it reads, inserts, updates and
+deletes, and the columns it sets. At `ekos commit` it becomes `ReadsFrom` / `WritesTo` / `DependsOn`
+edges to the tables, which feed write behaviour and `ekos check refs`.
+
+**Dolibarr's application model.** A class under `CommonObject` that declares `$fields` and
+`$table_element` claims a `ModelTable` (`family: dolibarr`, `coverage: partial`). Each column
+carries its label, type, required flag, default, code → label values and the table it references.
+Because only some classes declare one, a database table with no model class is not reported as
+drift.
+
+On Dolibarr 24.0.4:
+
+| Measure | Result |
+|---|---|
+| Files | 4,343, with 0 syntax errors |
+| Classes | 3,066 |
+| Methods | 21,647 |
+| Functions | 1,610 |
+| Page scripts | 516 |
+| SQL call sites | 4,684 |
+| Distinct statement texts | 7,451 (3.5 % unparsed) |
+| Tables named | 391 |
+| Includes resolved | 13,402 of 15,264 |
+| Model tables | 94, with 1,964 columns |
+
+```toml
+[recover.php]
+constants = { MAIN_DB_PREFIX = "llx_" }   # only when the code does not define it
+```
+
 ### SQL Server scripts and T-SQL (RFC 0321)
 
 Files resolved to the `mssql` dialect (also `tsql`, `synapse`) are read as `sqlcmd` reads them:

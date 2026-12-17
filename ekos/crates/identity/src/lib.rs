@@ -302,6 +302,19 @@ fn is_expected_perl_package_symbol_pair<'a>(group: impl Iterator<Item = &'a KirO
     saw_package && saw_symbol
 }
 
+/// RFC 0324: a group of **only** `Custom("PhpClass")` and `Custom("PhpSymbol")` objects, for the
+/// reason [`is_expected_perl_package_symbol_pair`] gives its pair. PHP names are case-insensitive
+/// and `similarity::normalize` lowercases, so a class and a method of the same word meet
+/// constantly: a PHP 4-style constructor is named after its class (`class Header { function
+/// header() }`), and Dolibarr has classes `Validate`, `Export`, `Link` beside hundreds of methods
+/// `validate`, `export`, `link` — 101 such groups on Dolibarr 24.0.4, each a class and a function,
+/// never one entity. Any other kind in the group still conflicts.
+fn is_expected_php_declaration_group<'a>(group: impl Iterator<Item = &'a KirObject>) -> bool {
+    group
+        .into_iter()
+        .all(|o| matches!(&o.kind, ObjectKind::Custom(k) if k == "PhpClass" || k == "PhpSymbol"))
+}
+
 /// RFC 0148: a same-name-different-kind group drawn **only** from a compiled type's own
 /// declaration kinds — `Custom("BinaryType")`, `Custom("BinaryMethod")`, `Custom("BinaryField")` —
 /// is an expected, non-conflicting co-existence, the same narrowing
@@ -411,6 +424,7 @@ fn is_expected_sql_namespace_group<'a>(group: impl Iterator<Item = &'a KirObject
 /// |---|---|---|
 /// | database | `Table`, `View`, `Procedure`, `Trigger` | only tables, or only views/routines/triggers ([`is_expected_sql_namespace_group`]) |
 /// | Perl | `PerlPackage`, `PerlSymbol` | any mix ([`is_expected_perl_package_symbol_pair`]) |
+/// | PHP | `PhpClass`, `PhpSymbol` | any mix ([`is_expected_php_declaration_group`]) |
 /// | Java | `JavaType`, `JavaMethod` | any mix ([`is_expected_java_declaration_group`]) |
 /// | application model | `ModelTable` | always (one kind) |
 /// | JavaScript, Python, Rust, Elixir | `*Module`, `*Symbol` | one kind only |
@@ -427,6 +441,8 @@ fn is_expected_sql_namespace_group<'a>(group: impl Iterator<Item = &'a KirObject
 fn is_expected_cross_namespace_group<'a>(group: impl Iterator<Item = &'a KirObject>) -> bool {
     const LANGUAGES: &[(&str, &[&str])] = &[
         ("perl", &["PerlPackage", "PerlSymbol"]),
+        // RFC 0324: a PHP class is often named after its table (`Facture` / `facture`).
+        ("php", &["PhpClass", "PhpSymbol"]),
         ("java", &["JavaType", "JavaMethod"]),
         // RFC 0209: the application's own model of a table, read from its code. Beside the
         // database's `Table` of the same name it is the expected pair, not a conflict — RFC 0211
@@ -489,7 +505,7 @@ fn is_expected_cross_namespace_group<'a>(group: impl Iterator<Item = &'a KirObje
                 let routines = kinds.iter().any(|k| k != "Table");
                 tables != routines
             }
-            "perl" | "java" | "ossie" => true,
+            "perl" | "php" | "java" | "ossie" => true,
             _ => kinds.len() == 1,
         })
 }
@@ -515,6 +531,7 @@ fn detect_kind_conflicts(objects: &[KirObject]) -> Vec<ConflictReport> {
         if has_kind_mismatch {
             if is_expected_technology_jsmodule_pair(indices.iter().map(|&i| &objects[i]))
                 || is_expected_perl_package_symbol_pair(indices.iter().map(|&i| &objects[i]))
+                || is_expected_php_declaration_group(indices.iter().map(|&i| &objects[i]))
                 || is_expected_binary_declaration_group(indices.iter().map(|&i| &objects[i]))
                 || is_expected_java_declaration_group(indices.iter().map(|&i| &objects[i]))
                 || is_expected_sql_namespace_group(indices.iter().map(|&i| &objects[i]))
@@ -1288,6 +1305,27 @@ mod tests {
 
     /// Regression test for a real false-positive conflict found live against LedgerSMB's 272
     /// Perl packages (RFC 0147): `use Template;` (Template Toolkit) compiles to a
+    /// RFC 0324: `class Validate` beside `function validate` (and a JavaScript `validate`) is not a
+    /// conflict; a `Table` named like them still is.
+    #[test]
+    fn a_php_class_and_function_of_one_name_do_not_conflict() {
+        let php = |name: &str, kind: &str| KirObject::new(name, ObjectKind::Custom(kind.into()));
+        let expected = [
+            php("Validate", "PhpClass"),
+            php("validate", "PhpSymbol"),
+            php("validate", "PhpSymbol"),
+            php("validate", "JsSymbol"),
+        ];
+        assert!(detect_kind_conflicts(&expected).is_empty());
+        let mut with_table = expected.to_vec();
+        with_table.push(KirObject::new("validate", ObjectKind::Table));
+        with_table.push(KirObject::new(
+            "validate",
+            ObjectKind::Custom("View".into()),
+        ));
+        assert_eq!(detect_kind_conflicts(&with_table).len(), 1);
+    }
+
     /// `Custom("PerlPackage")` while `sub template` compiles to a `Custom("PerlSymbol")`, and
     /// `normalize` lowercases both to `template`. A namespace and a function inside one are
     /// categorically different entities, so there is nothing for a reviewer to decide — but

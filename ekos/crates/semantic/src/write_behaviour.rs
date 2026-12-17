@@ -123,13 +123,22 @@ fn method_name(m: &KirObject) -> String {
 
 /// Raw SQL in Java methods.
 fn java_sql(objects: &[KirObject], paths: &HashMap<KirId, String>, facts: &mut FactsByTable) {
-    for m in objects.iter().filter(|o| custom(o, "JavaMethod")) {
+    // RFC 0324: a PHP method's statements have the same shape; its file is a property.
+    for m in objects
+        .iter()
+        .filter(|o| custom(o, "JavaMethod") || custom(o, "PhpSymbol"))
+    {
         let Some(sql) = m.properties.get("sql").and_then(Value::as_array) else {
             continue;
         };
         let at = method_name(m);
+        let (source, path) = if custom(m, "PhpSymbol") {
+            ("php", prop(m, "source_path").map(str::to_string))
+        } else {
+            ("java", paths.get(&m.id).cloned())
+        };
         for st in sql {
-            let cite = json!({ "source": "java", "method": at, "path": paths.get(&m.id),
+            let cite = json!({ "source": source, "method": at, "path": path,
                                "line": st["line"] });
             record(facts, st, &cite);
         }

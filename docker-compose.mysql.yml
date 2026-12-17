@@ -9,6 +9,8 @@
 #   docker compose -f docker-compose.mysql.yml up -d
 #   deploy/fixtures/mysql/load.sh                  # Sakila into both, ekos_ro
 #   EKOS_MYSQL_LIVE=1 cargo test -p ekos-plugin-mysql --test live    (from ekos/)
+#   EKOS_MYSQL_LIVE=1 EKOS_MYSQL_ROOT_PW=<the root password below> \
+#     cargo test -p ekos-ddl-replay --test live      (also sql-dialect-mysql's facts test)
 #   docker compose -f docker-compose.mysql.yml down -v
 #
 # The passwords are deliberately local-only; the ports are bound to loopback.

@@ -7744,3 +7744,16 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] `ALTER TABLE … PARTITION BY` and option-only `ALTER TABLE` through the grammar (5 named gaps)
 - [ ] `sql_mode` per path (`ANSI_QUOTES`) for scripts on disk
 - [ ] Dolibarr loaded into bronze and silver with scheduled loads (with RFC 0325's environment)
+
+## RFC 0324 — PHP connector and structural analyzer (Phase 3 lane B, 2026-12-17)
+
+- [x] P3.B1 no PHP support existed; parser chosen by measurement: `mago-syntax` 1.51 (pure Rust, MIT/Apache), Dolibarr 24.0.4 0 syntax errors (devlog_409)
+- [x] P3.B2 `plugins/php` observer (`vendor/` skipped); registry rows and every touch point (identity, doc links, llm descriptions, docs-gen, reachability, `init --detect` / coverage) (devlog_409)
+- [x] P3.B3 `PhpAnalyzerPass`: classes, interfaces, traits, enums, methods, functions, page scripts, signatures, PHPDoc, spans (devlog_409)
+- [x] P3.B4 `use` resolution, `Extends` / `Implements` / `UsesTrait`, include `DependsOn` edges; PHP statements in `xref` (`php-sql`) (devlog_409)
+- [x] P3.B5 SQL assembly: `$sql .=` chains, exclusive branches as alternatives, constants, `$this->prop` through ancestors, MySQL grammar, `ReadsFrom` / `WritesTo` / `DependsOn` at commit; Dolibarr 7,451 statements, 3.5 % unparsed (devlog_409)
+- [x] P3.B6 Dolibarr application model (`$fields`, `$table_element`): 94 tables, 1,964 columns, `coverage: partial` (devlog_409)
+- [x] P3.B7 corpus test with asserted counts, RFC results, docs (devlog_409)
+- [ ] SQL built by helper methods one level deep; loops that build comma-first `SET` / `VALUES` lists (most of the remaining unparsed statements)
+- [ ] A second PHP corpus of a different style (framework + ORM)
+- [ ] Dolibarr module descriptors (`core/modules/mod*.class.php`) as table ownership facts
