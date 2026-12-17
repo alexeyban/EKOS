@@ -69,6 +69,8 @@ fn md5_hex(flavor: Flavor, expr: &str) -> Option<String> {
         Flavor::Sqlite => format!("md5({expr})"),
         // DuckDB's `md5` of a VARCHAR is lowercase hex.
         Flavor::DuckDb => format!("md5({expr})"),
+        // MySQL's `MD5` is lowercase hex of the text's bytes (the connection is `utf8mb4`).
+        Flavor::MySql => format!("MD5({expr})"),
     })
 }
 
@@ -80,12 +82,16 @@ fn substr(flavor: Flavor, expr: &str, from: usize, len: usize) -> String {
         Flavor::SqlServer => format!("SUBSTRING({expr}, {from}, {len})"),
         Flavor::Informix => format!("SUBSTR({expr}, {from}, {len})"),
         Flavor::Sqlite | Flavor::DuckDb => format!("substr({expr}, {from}, {len})"),
+        Flavor::MySql => format!("SUBSTRING({expr}, {from}, {len})"),
     }
 }
 
 fn concat(flavor: Flavor, parts: &[String]) -> String {
     match flavor {
-        Flavor::ClickHouse | Flavor::SqlServer => format!("CONCAT({})", parts.join(", ")),
+        // MySQL: `||` is `OR` in the default `sql_mode`.
+        Flavor::ClickHouse | Flavor::SqlServer | Flavor::MySql => {
+            format!("CONCAT({})", parts.join(", "))
+        }
         _ => parts.join(" || "),
     }
 }
@@ -99,6 +105,7 @@ fn as_text(flavor: Flavor, col: &str) -> String {
         Flavor::Informix => format!("CAST({col} AS LVARCHAR(4000))"),
         Flavor::Sqlite => format!("CAST({col} AS TEXT)"),
         Flavor::DuckDb => format!("CAST({col} AS VARCHAR)"),
+        Flavor::MySql => format!("CAST({col} AS CHAR)"),
     }
 }
 

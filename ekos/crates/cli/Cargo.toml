@@ -99,6 +99,7 @@ ekos-plugin-oracle.workspace = true
 ekos-plugin-duckdb.workspace = true
 ekos-plugin-postgres.workspace = true
 ekos-plugin-sqlserver.workspace = true
+ekos-plugin-mysql.workspace = true
 ekos-plugin-informix.workspace = true
 ekos-plugin-localdocs.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }

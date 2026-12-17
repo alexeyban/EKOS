@@ -89,6 +89,7 @@ fn flavor(kind: DatabaseKind) -> Flavor {
         DatabaseKind::Sqlserver => Flavor::SqlServer,
         DatabaseKind::Informix => Flavor::Informix,
         DatabaseKind::Duckdb => Flavor::DuckDb,
+        DatabaseKind::Mysql => Flavor::MySql,
     }
 }
 

@@ -55,6 +55,7 @@ members = [
     "plugins/snowflake",
     "plugins/clickhouse",
     "plugins/sqlserver",
+    "plugins/mysql",
     "plugins/informix",
     "plugins/crypto",
     "plugins/github",
@@ -133,6 +134,7 @@ ekos-plugin-oracle                 = { path = "plugins/oracle", version = "1.4.3
 ekos-plugin-duckdb                 = { path = "plugins/duckdb", version = "1.4.3" }
 ekos-plugin-postgres               = { path = "plugins/postgres", version = "1.4.3" }
 ekos-plugin-sqlserver              = { path = "plugins/sqlserver", version = "1.4.3" }
+ekos-plugin-mysql                  = { path = "plugins/mysql", version = "1.4.3" }
 ekos-plugin-informix               = { path = "plugins/informix", version = "1.4.3" }
 ekos-plugin-confluence             = { path = "plugins/confluence", version = "1.4.3" }
 ekos-plugin-crypto                 = { path = "plugins/crypto", version = "1.4.3" }
@@ -229,6 +231,7 @@ duckdb = { version = "=1.10506.1", features = ["bundled"] }
 # driver at run time). No GUI prompt (`prompt` pulls in winit), narrow strings.
 odbc-api = { version = "30.1", default-features = false, features = ["odbc_version_3_80"] }
 # RFC 0252 §3.5: SQL Server over TDS, TLS through rustls (no OpenSSL, no Windows auth).
+mysql = { version = "28", default-features = false, features = ["minimal-rust"] }
 tiberius = { version = "0.13", default-features = false, features = ["tds80", "rustls", "chrono"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 hex  = "0.4"

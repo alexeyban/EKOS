@@ -58,6 +58,7 @@ fn kind_dialect(kind: &DatabaseKind) -> &'static str {
         // No Informix grammar: the generic one, as the probe's guard uses.
         DatabaseKind::Informix => "generic",
         DatabaseKind::Duckdb => "duckdb",
+        DatabaseKind::Mysql => "mysql",
     }
 }
 
@@ -396,6 +397,14 @@ fn connect_database(
                 run_id,
                 allow_writable_role,
             )?;
+            (Box::new(p), c.label())
+        }
+        // RFC 0323.
+        DatabaseKind::Mysql => {
+            let c =
+                ekos_plugin_mysql::MySqlConnection::parse(&d.connect, &d.user, &d.password_env)?;
+            let p =
+                ekos_plugin_mysql::probe::MySqlProbe::connect(&c, &d.owners, allow_writable_role)?;
             (Box::new(p), c.label())
         }
         DatabaseKind::Informix => {

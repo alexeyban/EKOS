@@ -13,7 +13,7 @@ echo "$sha  $cache/sakila-db.tar.gz" | sha256sum -c --quiet
 tar -C "$cache" -xzf "$cache/sakila-db.tar.gz"
 
 grants="CREATE USER IF NOT EXISTS 'ekos_ro'@'%' IDENTIFIED BY 'ekos-ro-local-only';
-GRANT SELECT, SHOW VIEW, SHOW DATABASES, EXECUTE, PROCESS ON *.* TO 'ekos_ro'@'%';"
+GRANT SELECT, SHOW VIEW, SHOW DATABASES, PROCESS ON *.* TO 'ekos_ro'@'%';"
 
 for service in mysql mariadb; do
   client=mysql

@@ -416,6 +416,23 @@ fn database_observers(config: &EkosConfig, cwd: &Path) -> Result<Vec<(String, Bo
                         profile: profile_tier(d.profile),
                     }),
                 )),
+                // RFC 0323: MySQL and MariaDB; the owners are databases.
+                ekos_compiler_core::DatabaseKind::Mysql => {
+                    Box::new(ekos_plugin_mysql::MySqlObserver::new(
+                        d.name.clone(),
+                        Arc::new(ekos_plugin_mysql::LiveReader {
+                            connection: ekos_plugin_mysql::MySqlConnection::parse(
+                                &d.connect,
+                                &d.user,
+                                &d.password_env,
+                            )
+                            .map_err(|e| anyhow::anyhow!("database {}: {e}", d.name))?,
+                            databases: d.owners.clone(),
+                            redaction: config.redaction_config(),
+                            profile: profile_tier(d.profile),
+                        }),
+                    ))
+                }
                 // RFC 0252 §3.5.
                 ekos_compiler_core::DatabaseKind::Informix => Box::new(InformixObserver::new(
                     d.name.clone(),

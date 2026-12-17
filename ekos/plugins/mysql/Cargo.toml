@@ -1,0 +1,23 @@
+[package]
+name = "ekos-plugin-mysql"
+description = "RFC 0323 — live MySQL and MariaDB catalog observer, profiler and read-only probe: one artifact per catalog object"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ekos-common.workspace = true
+ekos-observation-sdk.workspace = true
+ekos-sql-dialect-sdk.workspace = true
+sqlparser.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+mysql.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

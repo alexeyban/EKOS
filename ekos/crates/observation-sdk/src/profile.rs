@@ -69,6 +69,9 @@ pub enum Flavor {
     /// RFC 0259 D5: DuckDB, a mart file read in process through a read-only, locked session. The
     /// owner is a schema of the file (`main`, `gold`); `md5` is built in.
     DuckDb,
+    /// RFC 0323: MySQL and MariaDB. The owner is a database; identifiers are quoted with
+    /// backticks; `MD5` is built in and returns lowercase hex.
+    MySql,
 }
 
 /// What a profile run did, for the summary line and the catalog object.
@@ -141,6 +144,20 @@ pub fn family(flavor: Flavor, data_type: &str) -> Family {
         Flavor::Informix => informix_family(data_type),
         Flavor::Sqlite => sqlite_family(data_type),
         Flavor::DuckDb => duckdb_family(data_type),
+        Flavor::MySql => mysql_family(data_type),
+    }
+}
+
+/// MySQL's and MariaDB's `COLUMN_TYPE` (`int unsigned`, `decimal(12,2)`, `varchar(30)`,
+/// `enum('a','b')`, `datetime(3)`). The text and blob types are counted only, as SQL Server's
+/// `max` types are.
+fn mysql_family(data_type: &str) -> Family {
+    match base_type(data_type).as_str() {
+        "tinyint" | "smallint" | "mediumint" | "int" | "integer" | "bigint" | "decimal"
+        | "numeric" | "float" | "double" | "real" | "year" => Family::Number,
+        "date" | "datetime" | "timestamp" | "time" => Family::Date,
+        "char" | "varchar" | "enum" | "set" => Family::Text,
+        _ => Family::Other,
     }
 }
 
@@ -313,6 +330,8 @@ pub fn ident(flavor: Flavor, name: &str) -> Result<String, String> {
         Flavor::Informix | Flavor::Sqlite | Flavor::DuckDb => {
             Ok(format!("\"{}\"", name.replace('"', "\"\"")))
         }
+        // A backtick inside is doubled.
+        Flavor::MySql => Ok(format!("`{}`", name.replace('`', "``"))),
     }
 }
 
@@ -400,6 +419,11 @@ impl Aggregate {
             (Flavor::DuckDb, Self::Min) => format!("CAST(min({col}) AS VARCHAR)"),
             (Flavor::DuckDb, Self::Max) => format!("CAST(max({col}) AS VARCHAR)"),
             (Flavor::DuckDb, Self::MaxLength) => format!("max(length(CAST({col} AS VARCHAR)))"),
+            (Flavor::MySql, Self::NonNull) => format!("COUNT({col})"),
+            (Flavor::MySql, Self::Min) => format!("CAST(MIN({col}) AS CHAR)"),
+            (Flavor::MySql, Self::Max) => format!("CAST(MAX({col}) AS CHAR)"),
+            // `CHAR_LENGTH` counts characters; `LENGTH` counts bytes.
+            (Flavor::MySql, Self::MaxLength) => format!("MAX(CHAR_LENGTH({col}))"),
         }
     }
 }
@@ -410,7 +434,7 @@ fn row_count(flavor: Flavor) -> &'static str {
         Flavor::Postgres => "count(*)",
         Flavor::ClickHouse => "count()",
         Flavor::SqlServer => "COUNT_BIG(*)",
-        Flavor::Informix | Flavor::Sqlite | Flavor::DuckDb => "COUNT(*)",
+        Flavor::Informix | Flavor::Sqlite | Flavor::DuckDb | Flavor::MySql => "COUNT(*)",
     }
 }
 

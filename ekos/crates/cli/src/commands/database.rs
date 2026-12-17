@@ -290,9 +290,10 @@ fn parse_kind(kind: Option<&str>) -> Result<DatabaseKind> {
         "sqlserver" | "mssql" => DatabaseKind::Sqlserver,
         "informix" => DatabaseKind::Informix,
         "duckdb" => DatabaseKind::Duckdb,
+        "mysql" | "mariadb" => DatabaseKind::Mysql,
         other => {
             bail!(
-                "--kind is oracle, postgres, clickhouse, sqlserver, informix or duckdb, not {other:?}"
+                "--kind is oracle, postgres, clickhouse, sqlserver, informix, duckdb or mysql, not {other:?}"
             )
         }
     })
@@ -322,6 +323,9 @@ fn check_connect(kind: DatabaseKind, connect: &str) -> Result<()> {
             .map(|_| ())
             .map_err(|e| anyhow::anyhow!("--{e}")),
         DatabaseKind::Duckdb => Ok(()),
+        DatabaseKind::Mysql => ekos_plugin_mysql::MySqlConnection::parse(connect, "", "")
+            .map(|_| ())
+            .map_err(|e| anyhow::anyhow!("--{e}")),
     }
 }
 
@@ -475,6 +479,19 @@ pub async fn test(config: &EkosConfig, cwd: &Path, name: &str, json_out: bool) -
             .await?
             .map_err(fail)?
         }
+        // RFC 0323.
+        DatabaseKind::Mysql => {
+            let connection =
+                ekos_plugin_mysql::MySqlConnection::parse(&d.connect, &d.user, &d.password_env)
+                    .map_err(fail)?;
+            let owners = d.owners.clone();
+            // The client is synchronous: off this runtime.
+            tokio::task::spawn_blocking(move || {
+                ekos_plugin_mysql::test_connection(&connection, &owners, &redaction)
+            })
+            .await?
+            .map_err(fail)?
+        }
         // RFC 0252 §3.5.
         DatabaseKind::Informix => {
             let connection = ekos_plugin_informix::InformixConnection::parse(
@@ -559,6 +576,14 @@ pub async fn test(config: &EkosConfig, cwd: &Path, name: &str, json_out: bool) -
         .unwrap_or_default();
     if !any.is_empty() {
         println!("  ANY privileges held: {}", any.join(", "));
+    }
+    // RFC 0323: what the user's grants keep out of the catalog (MySQL shows triggers and events
+    // only to a user who may also create them).
+    for note in result["not_visible"].as_array().into_iter().flatten() {
+        println!(
+            "  not visible to this user: {}",
+            note.as_str().unwrap_or_default()
+        );
     }
     println!("  {:<10} {:>8} {:>9}", "", "census", "compiled");
     for r in rows {

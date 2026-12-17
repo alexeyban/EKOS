@@ -80,7 +80,10 @@ pub fn sources(flavor: Flavor) -> &'static [UsageSource] {
         Flavor::Postgres => &[UsageSource::PgStatStatements, UsageSource::TableStats],
         // SQLite keeps no usage statistics; the benchmark reads its files, not a server.
         // A DuckDB file keeps no usage statistics either.
-        Flavor::Oracle | Flavor::ClickHouse | Flavor::Sqlite | Flavor::DuckDb => &[],
+        // MySQL: `performance_schema` digests are not read yet (RFC 0323 §4).
+        Flavor::Oracle | Flavor::ClickHouse | Flavor::Sqlite | Flavor::DuckDb | Flavor::MySql => {
+            &[]
+        }
     }
 }
 

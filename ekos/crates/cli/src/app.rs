@@ -1853,17 +1853,18 @@ enum ProfileCommands {
 
 #[derive(Subcommand, Debug)]
 enum DatabaseCommands {
-    /// Add a database (Oracle, PostgreSQL, ClickHouse, SQL Server, Informix, or a DuckDB file); a
-    /// server's password stays in an environment variable named here
+    /// Add a database (Oracle, PostgreSQL, ClickHouse, SQL Server, Informix, MySQL / MariaDB, or a
+    /// DuckDB file); a server's password stays in an environment variable named here
     Add {
         /// Database name: lowercase letters, digits, `-` and `_`
         name: String,
-        /// oracle (default), postgres, clickhouse, sqlserver, informix or duckdb
+        /// oracle (default), postgres, clickhouse, sqlserver, informix, mysql (also MariaDB) or duckdb
         #[arg(long)]
         kind: Option<String>,
         /// oracle: host:port/service; postgres: host[:port]/database; clickhouse:
         /// http[s]://host[:port]; sqlserver: host[:port]/database[?trust-server-certificate=true];
-        /// informix: host[:port]/database@server or drda://host[:port]/database
+        /// informix: host[:port]/database@server or drda://host[:port]/database; mysql:
+        /// host[:port]
         #[arg(long, conflicts_with = "path")]
         connect: Option<String>,
         /// A read-only user (EKOS refuses nothing else, but reports a user that can write)
@@ -1875,7 +1876,7 @@ enum DatabaseCommands {
         /// duckdb: the database file (opened read-only), relative to the workspace root
         #[arg(long, value_name = "FILE")]
         path: Option<String>,
-        /// A schema (a database, for ClickHouse) to read; repeat for several
+        /// A schema (a database, for ClickHouse and MySQL) to read; repeat for several
         #[arg(long = "owner", required = true)]
         owners: Vec<String>,
         /// What `ekos build` may measure: p0 (statistics), p1 (row counts), p2 (one scan per table)

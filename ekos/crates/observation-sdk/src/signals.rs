@@ -50,6 +50,7 @@ fn as_text(flavor: Flavor, col: &str) -> String {
         Flavor::Informix => format!("CAST({col} AS LVARCHAR(4000))"),
         Flavor::Sqlite => format!("CAST({col} AS TEXT)"),
         Flavor::DuckDb => format!("CAST({col} AS VARCHAR)"),
+        Flavor::MySql => format!("CAST({col} AS CHAR)"),
     }
 }
 
@@ -64,6 +65,7 @@ fn month(flavor: Flavor, expr: &str) -> String {
         Flavor::Informix => format!("TO_CHAR({expr}, '%Y-%m')"),
         Flavor::Sqlite => format!("strftime('%Y-%m', {expr})"),
         Flavor::DuckDb => format!("strftime({expr}, '%Y-%m')"),
+        Flavor::MySql => format!("DATE_FORMAT({expr}, '%Y-%m')"),
     }
 }
 
@@ -73,7 +75,7 @@ fn count(flavor: Flavor) -> &'static str {
         Flavor::Oracle => "COUNT(*)",
         Flavor::Postgres => "count(*)",
         Flavor::SqlServer => "COUNT_BIG(*)",
-        Flavor::Informix | Flavor::Sqlite | Flavor::DuckDb => "COUNT(*)",
+        Flavor::Informix | Flavor::Sqlite | Flavor::DuckDb | Flavor::MySql => "COUNT(*)",
     }
 }
 

@@ -35,6 +35,7 @@ pub mod llm_json;
 pub mod local_docs_analyzer;
 pub mod mysql_analyzer;
 pub mod mysql_footprint;
+pub mod mysql_routines;
 pub mod ollama;
 pub mod openai;
 pub mod openai_responses;

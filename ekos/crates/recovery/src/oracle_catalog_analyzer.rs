@@ -50,6 +50,8 @@ pub enum CatalogDialect {
     Informix,
     /// RFC 0259 D5: a DuckDB file.
     DuckDb,
+    /// RFC 0323: MySQL and MariaDB.
+    MySql,
 }
 
 impl CatalogDialect {
@@ -62,6 +64,7 @@ impl CatalogDialect {
             Self::SqlServer => "sqlserver",
             Self::Informix => "informix",
             Self::DuckDb => "duckdb",
+            Self::MySql => "mysql",
         }
     }
 
@@ -74,6 +77,7 @@ impl CatalogDialect {
             Self::SqlServer => "sqlserver",
             Self::Informix => "informix",
             Self::DuckDb => "duckdb",
+            Self::MySql => "mysql",
         }
     }
 
@@ -86,6 +90,7 @@ impl CatalogDialect {
             Self::SqlServer => "sqlserver",
             Self::Informix => "informix",
             Self::DuckDb => "duckdb",
+            Self::MySql => "mysql",
         }
     }
 
@@ -98,6 +103,7 @@ impl CatalogDialect {
             Self::SqlServer => "SqlServerCatalog",
             Self::Informix => "InformixCatalog",
             Self::DuckDb => "DuckDbCatalog",
+            Self::MySql => "MySqlCatalog",
         }
     }
 
@@ -109,6 +115,7 @@ impl CatalogDialect {
             Self::SqlServer => "MSLIVE",
             Self::Informix => "IFXLIVE",
             Self::DuckDb => "DUCKLIVE",
+            Self::MySql => "MYLIVE",
         };
         format!("{prefix}{n:03}")
     }
@@ -122,6 +129,7 @@ impl CatalogDialect {
             Self::SqlServer => "SQL Server",
             Self::Informix => "Informix",
             Self::DuckDb => "DuckDB",
+            Self::MySql => "MySQL",
         }
     }
 }
@@ -546,6 +554,10 @@ fn add_table(
                 ("generated", "generated"),
                 // RFC 0298 follow-up: a PostgreSQL enum column's labels, in declared order.
                 ("values", "enum_values"),
+                // RFC 0323: a MySQL column's character set, collation and `ON UPDATE`.
+                ("charset", "charset"),
+                ("collation", "collation"),
+                ("on_update", "on_update"),
             ] {
                 if let Some(v) = col.get(from) {
                     out[to] = v.clone();
@@ -680,6 +692,17 @@ fn add_view(graph: &mut KirGraph, d: CatalogDialect, i: &Item) -> bool {
                 &sql,
             )
         }
+        // RFC 0323: `information_schema.VIEWS` holds the query, re-headed with the catalog's name.
+        CatalogDialect::MySql => {
+            let Some(sql) = crate::mysql_routines::view_sql(&i.name, body) else {
+                return false;
+            };
+            read_views(
+                &ekos_plugin_sql_dialect_mysql::MySqlDialectParser::MYSQL,
+                &i.target,
+                &sql,
+            )
+        }
         CatalogDialect::Oracle => {
             let sql = format!("CREATE OR REPLACE VIEW \"{}\" AS {body}\n;\n", i.name);
             read_views(
@@ -760,6 +783,13 @@ fn add_routine(graph: &mut KirGraph, d: CatalogDialect, i: &Item) -> Option<PlSq
         (CatalogDialect::SqlServer, "function" | "procedure" | "trigger") => {
             let (routine_graph, stats) =
                 crate::tsql_routines::recover_routine(&i.target, &i.kind, &i.name, &i.detail);
+            merge_stamped(graph, d, routine_graph, i);
+            Some(stats)
+        }
+        // RFC 0323: through the MySQL stored-program reader, as a script's routines are.
+        (CatalogDialect::MySql, "function" | "procedure" | "trigger" | "event") => {
+            let (routine_graph, stats) =
+                crate::mysql_routines::recover_routine(&i.target, &i.kind, &i.name, &i.detail);
             merge_stamped(graph, d, routine_graph, i);
             Some(stats)
         }
@@ -855,6 +885,10 @@ impl CompilerPass for OracleCatalogPass {
         }
         if self.dialect == CatalogDialect::Informix {
             ids.push(crate::spl_routines::LOGIC_VERSION.to_string());
+        }
+        if self.dialect == CatalogDialect::MySql {
+            ids.push(crate::mysql_routines::LOGIC_VERSION.to_string());
+            ids.push(crate::mysql_analyzer::LOGIC_VERSION.to_string());
         }
         ids
     }

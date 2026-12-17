@@ -1391,6 +1391,7 @@ dependencies = [
  "ekos-plugin-java",
  "ekos-plugin-javascript",
  "ekos-plugin-localdocs",
+ "ekos-plugin-mysql",
  "ekos-plugin-oracle",
  "ekos-plugin-pentaho",
  "ekos-plugin-perl",
@@ -2163,6 +2164,21 @@ dependencies = [
  "tracing",
  "walkdir",
  "zip",
+]
+
+[[package]]
+name = "ekos-plugin-mysql"
+version = "1.8.3"
+dependencies = [
+ "async-trait",
+ "ekos-common",
+ "ekos-observation-sdk",
+ "ekos-sql-dialect-sdk",
+ "mysql",
+ "serde_json",
+ "sqlparser",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -170,6 +170,7 @@ fn as_text(flavor: Flavor, col: &str) -> String {
         Flavor::Informix => format!("CAST({col} AS LVARCHAR(4000))"),
         Flavor::Sqlite => format!("CAST({col} AS TEXT)"),
         Flavor::DuckDb => format!("CAST({col} AS VARCHAR)"),
+        Flavor::MySql => format!("CAST({col} AS CHAR)"),
     }
 }
 
@@ -194,6 +195,8 @@ fn bucket(flavor: Flavor, col: &str, grain: &str) -> Result<String, String> {
         (Flavor::Sqlite, _) => format!("strftime('%Y', {col})"),
         (Flavor::DuckDb, "month") => format!("strftime({col}, '%Y-%m')"),
         (Flavor::DuckDb, _) => format!("strftime({col}, '%Y')"),
+        (Flavor::MySql, "month") => format!("DATE_FORMAT({col}, '%Y-%m')"),
+        (Flavor::MySql, _) => format!("DATE_FORMAT({col}, '%Y')"),
     })
 }
 

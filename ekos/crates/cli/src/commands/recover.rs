@@ -367,6 +367,7 @@ fn print_live_catalog_stats(
         CatalogDialect::SqlServer => "SQL Server",
         CatalogDialect::Informix => "Informix",
         CatalogDialect::DuckDb => "DuckDB",
+        CatalogDialect::MySql => "MySQL",
     };
     // A pass served from cache does not run, so it fills no counters; zeros would read as an
     // empty database.
@@ -1827,6 +1828,7 @@ pub async fn run_with(
         CatalogDialect::SqlServer,
         CatalogDialect::Informix,
         CatalogDialect::DuckDb,
+        CatalogDialect::MySql,
     ] {
         let ids = collect_latest_catalog_read_ids(&*artifact_store, dialect.observer());
         if ids.is_empty() {

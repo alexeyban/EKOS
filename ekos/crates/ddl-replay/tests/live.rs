@@ -516,18 +516,27 @@ fn corpus_schemas_replay_to_the_servers_tables() {
     };
     for (label, url, defaults) in servers() {
         let mut conn = Conn::new(Opts::from_url(&url).unwrap()).unwrap();
-        // Sakila: the schema script creates and uses its own database.
-        conn.query_drop("DROP DATABASE IF EXISTS sakila").unwrap();
+        // Sakila: the schema script creates and uses its own database, renamed here so the
+        // fixture's `sakila` (with its data) is never touched.
+        let db = "ddl_replay_sakila";
         let mut model = TableModel::new(defaults.clone());
         let mut ctx = SessionContext::default();
-        let sakila = read(&root.join("sakila/sakila-schema.sql"));
+        let sakila = read(&root.join("sakila/sakila-schema.sql"))
+            .replace(
+                "SCHEMA IF EXISTS sakila;",
+                &format!("SCHEMA IF EXISTS {db};"),
+            )
+            .replace("CREATE SCHEMA sakila;", &format!("CREATE SCHEMA {db};"))
+            .replace("USE sakila;", &format!("USE {db};"))
+            .replace("sakila.", &format!("{db}."));
         replay_both(&mut conn, &mut model, &mut ctx, &sakila, label);
         compare(
             &mut conn,
             &model,
-            "sakila",
+            db,
             &format!("{label}: sakila-schema.sql"),
         );
+        conn.query_drop(format!("DROP DATABASE {db}")).unwrap();
 
         // Dolibarr's installer: every table script, then every key script, in name order.
         let db = "dolibarr_replay";

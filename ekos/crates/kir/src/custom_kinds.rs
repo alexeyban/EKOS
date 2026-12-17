@@ -319,6 +319,11 @@ pub const REGISTRY: &[CustomKind] = &[
         note: "migration script path — RFC 0210; twin engines' scripts share a name and are two change sets",
     },
     CustomKind {
+        name: "MySqlCatalog",
+        structurally_keyed: true,
+        note: "(connection, database) — RFC 0323, a live MySQL / MariaDB catalog read",
+    },
+    CustomKind {
         name: "ScheduledEvent",
         structurally_keyed: true,
         note: "(file, event name) — RFC 0323, a MySQL event and its schedule",

@@ -1637,6 +1637,10 @@ pub enum DatabaseKind {
     /// RFC 0259 D5: a DuckDB file named by `path` (no `connect`, no user, no password), opened
     /// read-only; `owners` are its schemas (`main`, `gold`).
     Duckdb,
+    /// RFC 0323: MySQL or MariaDB (told apart by the server's version); `connect` is
+    /// `host[:port]`, `owners` are databases.
+    #[serde(alias = "mariadb")]
+    Mysql,
 }
 
 impl DatabaseKind {
@@ -1648,6 +1652,7 @@ impl DatabaseKind {
             Self::Sqlserver => "sqlserver",
             Self::Informix => "informix",
             Self::Duckdb => "duckdb",
+            Self::Mysql => "mysql",
         }
     }
 }

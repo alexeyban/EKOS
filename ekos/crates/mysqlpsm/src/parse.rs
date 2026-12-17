@@ -1118,14 +1118,14 @@ impl P<'_> {
 
     /// `SELECT … INTO v, w …`: the targets, and the statement with its `INTO` clause blanked.
     fn select(&self, start: usize, end: usize, span: Span) -> ProcStmt {
-        let Some(k) = self.into_at(start, end) else {
+        let Some(k) = self.select_into_at(start, end) else {
             return ProcStmt::Sql {
                 sql: self.text(start, end),
                 into: None,
                 span,
             };
         };
-        let (targets, m) = self.into_targets(k + 1, end);
+        let (targets, m) = self.select_targets(k + 1, end);
         let base = self.toks[start].start;
         let mut sql = self.text(start, end).into_bytes();
         let blank_to = self.toks.get(m.saturating_sub(1)).map_or(0, |t| t.end) - base;
@@ -1138,7 +1138,7 @@ impl P<'_> {
     }
 
     /// The `INTO` of a `SELECT … INTO vars` at depth 0 (not `INTO OUTFILE` / `DUMPFILE`).
-    fn into_at(&self, start: usize, end: usize) -> Option<usize> {
+    fn select_into_at(&self, start: usize, end: usize) -> Option<usize> {
         let mut j = start;
         while j < end {
             let t = &self.toks[j];
@@ -1159,7 +1159,7 @@ impl P<'_> {
     }
 
     /// The targets after `INTO`: names and `@vars` separated by commas; and the index after them.
-    fn into_targets(&self, mut m: usize, end: usize) -> (Vec<String>, usize) {
+    fn select_targets(&self, mut m: usize, end: usize) -> (Vec<String>, usize) {
         let mut targets = vec![];
         while let Some(t) = self
             .toks

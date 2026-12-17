@@ -49,7 +49,7 @@ const NOTHING: &str = "'n/a', 'na', 'none', 'null', 'unknown', 'nan'";
 pub fn reads_patterns(flavor: Flavor) -> bool {
     matches!(
         flavor,
-        Flavor::Postgres | Flavor::Oracle | Flavor::ClickHouse | Flavor::DuckDb
+        Flavor::Postgres | Flavor::Oracle | Flavor::ClickHouse | Flavor::DuckDb | Flavor::MySql
     )
 }
 
@@ -58,6 +58,8 @@ fn regex(flavor: Flavor, x: &str, pattern: &str) -> String {
         Flavor::Postgres => format!("{x} ~ '{pattern}'"),
         Flavor::ClickHouse => format!("match({x}, '{pattern}')"),
         Flavor::DuckDb => format!("regexp_matches({x}, '{pattern}')"),
+        // MariaDB has no `REGEXP_LIKE`; both servers take the operator.
+        Flavor::MySql => format!("{x} REGEXP '{pattern}'"),
         _ => format!("REGEXP_LIKE({x}, '{pattern}')"),
     }
 }
@@ -83,6 +85,8 @@ fn length(flavor: Flavor, x: &str) -> String {
     match flavor {
         Flavor::ClickHouse => format!("lengthUTF8({x})"),
         Flavor::SqlServer => format!("LEN({x})"),
+        // `LENGTH` counts bytes in MySQL.
+        Flavor::MySql => format!("CHAR_LENGTH({x})"),
         _ => format!("LENGTH({x})"),
     }
 }
@@ -102,7 +106,8 @@ fn count_if(flavor: Flavor, cond: &str) -> String {
 /// `(empty, spaces)` counts of a text expression, or `None` where they cannot be told apart.
 fn blank_counts(flavor: Flavor, x: &str) -> Option<(String, String)> {
     match flavor {
-        Flavor::SqlServer | Flavor::Informix => None,
+        // MySQL's PAD SPACE collations compare `'   '` equal to `''`, as SQL Server does.
+        Flavor::SqlServer | Flavor::Informix | Flavor::MySql => None,
         // An empty string is NULL in Oracle.
         Flavor::Oracle => Some((
             "0".into(),
