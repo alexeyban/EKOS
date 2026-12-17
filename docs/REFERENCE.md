@@ -98,7 +98,8 @@ Every semantic conclusion is supported by evidence. Every change is auditable.
 `simulation` (RFC 0047-0055's opt-in World Engine — see below), `clickhouse-query` (RFC 0056's
 opt-in live NL-to-SQL query engine — see below), `evals` (RFC 0138's answer-grading harness — see
 below), `session` (RFC 0151 agent session memory), `plpgsql` (RFC 0163's PL/pgSQL parser and
-procedural IR), `plsql` (RFC 0210's Oracle script scanner and PL/SQL front end), `ora-live` (RFC 0211's
+procedural IR), `plsql` (RFC 0210's Oracle script scanner and PL/SQL front end), `tsql` (RFC 0321's
+T-SQL batch reader and statement parser), `ora-live` (RFC 0211's
 read-only Oracle catalog reader), and EKOS Migrate's `migrate`, `migrate-dq`, `migrate-logic`, `migrate-validate`, `migrate-approval`,
 `migrate-report`, `migrate-target-clickhouse` and `pg-live` (RFC 0154–0162 — see below). The same workspace also builds `ekos` with a generic extension seam (RFC 0149) that out-of-tree
 builds plug extra connectors and MCP tools into.
@@ -836,6 +837,39 @@ ekos recover   # … PL/SQL routines: …   Schema history: 2154 migration scrip
 ekos ekl "FIND Object WHERE kind = 'SchemaChange' AND table = 'C_Invoice'"
 ```
 
+### SQL Server scripts and T-SQL (RFC 0321)
+
+Files resolved to the `mssql` dialect (also `tsql`, `synapse`) are read as `sqlcmd` reads them:
+batches end at `GO` lines, `sqlcmd` lines (`:r`, `:setvar`) and session options are set aside, and
+statements need no semicolons. Scripted DDL that the SQL parser lacks is restated, keeping every
+line number: storage and index options (`ON [PRIMARY]`, `TEXTIMAGE_ON`, `WITH (PAD_INDEX …)`,
+`CLUSTERED`, `ASC`), `ROWGUIDCOL`, `NOT FOR REPLICATION`, `SPARSE`, `MASKED WITH`, system-versioning
+clauses go; a computed column becomes a generated one, `NEXT VALUE FOR` a function call,
+`ALTER TABLE … ADD CONSTRAINT a, CONSTRAINT b` two operations. `MS_Description` extended properties
+(`sp_addextendedproperty`) are table, column, view and routine descriptions, as `COMMENT ON` is.
+
+T-SQL procedures, functions and triggers are read statement by statement into the same procedural
+IR as PL/pgSQL and PL/SQL and written as the same `Procedure` / `ProcedureStatement` objects with a
+computed fidelity label: `IF … ELSE IF`, `WHILE`, `BEGIN TRY … BEGIN CATCH`, `DECLARE` (a value is
+an assignment where it stands), `SET @v`, `SELECT @v = …`, cursors, `EXEC` (a call),
+`EXEC (@sql)` / `sp_executesql` (dynamic SQL, a boundary), `RAISERROR` (an exception from severity
+11), `THROW`, `RETURN`, and an inline table function's query. `GOTO` and anything unrecognised is
+an `Unrecovered` statement, never dropped. A DML trigger is a `Procedure` plus a `Trigger` bound to
+its table (`level: STATEMENT`); a DDL trigger has no binding. Footprints are read with SQL Server's
+grammar; temporary tables, table variables and `inserted` / `deleted` are not relations; `UPDATE c …
+FROM t AS c` writes `t`; `OUTPUT … INTO t` writes `t`. Calls to SQL Server's built-ins are known to
+`ekos check refs`.
+
+On Microsoft's sample databases (AdventureWorks OLTP script, WideWorldImporters SSDT project,
+Northwind, pubs — 340 files): tables 30 → 147 of 147, views 0 → 79 (all parsed), foreign keys 103,
+routines 0 → 198 (198 complete, 1,965 statements, none unrecovered, 11 triggers), statement
+footprints 98% parsed, cross-references 79.5% → 97.8% resolved; no model calls.
+
+```bash
+ekos recover   # … T-SQL routines: 198 (198 complete, 0 partial, 11 triggers), 1965 statements …
+ekos ekl "FIND Object WHERE kind = 'ProcedureStatement' AND procedure = 'dbo.uspLogError'"
+```
+
 ### Live Oracle catalog and code ↔ database conflicts (RFC 0211)
 
 A project can name an Oracle database next to its sources. `ekos build` reads its catalog through a
@@ -920,9 +954,9 @@ read-only session setting, so the session asks for read-only routing (`Applicati
 runs every statement in a transaction that is always rolled back, with lock and command timeouts, and
 the write check reports the login's rights (`HAS_PERMS_BY_NAME`) rather than attempting a write. P0 is
 `sys.partitions`' approximate row counts (column statistics are histograms of values and are never
-read); P1/P2 as for the other kinds. T-SQL routines compile at *signature* fidelity — arguments,
-return type, description, and the tables they read and write from a real parse — with no
-per-statement objects yet. `ekos sql check --database <name>` probes it read-only too. The testbed is
+read); P1/P2 as for the other kinds. T-SQL routines and triggers are read statement by statement
+(RFC 0321, see "SQL Server scripts and T-SQL"); an encrypted routine stays at *signature* fidelity.
+On AdventureWorks2022 all 31 routines and 10 triggers compile completely (199 statements). `ekos sql check --database <name>` probes it read-only too. The testbed is
 `docker-compose.sqlserver.yml` (`EKOS_SQLSERVER_LIVE=1` for the live suite).
 
 Informix (RFC 0252 §3.5): `kind = "informix"`, read over ODBC — build `ekos` with `--features informix`

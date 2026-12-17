@@ -66,6 +66,8 @@ pub mod talend_ir;
 pub mod talend_lineage;
 pub mod treasury_analyzer;
 pub mod trigger_analyzer;
+pub mod tsql_analyzer;
+pub mod tsql_footprint;
 pub mod tsql_routines;
 pub mod usage;
 pub mod verified_query_analyzer;
@@ -139,6 +141,7 @@ pub use sql_transform_analyzer::{
 pub use talend_analyzer::{TalendAnalyzerPass, TalendStats};
 pub use treasury_analyzer::TreasuryAnalyzerPass;
 pub use trigger_analyzer::{TriggerAnalyzerPass, TriggerStats};
+pub use tsql_analyzer::{TSqlAnalyzerPass, TSqlStats};
 pub use verified_query_analyzer::VerifiedQueryAnalyzerPass;
 pub use view_analyzer::{ViewAnalyzerPass, ViewStats};
 

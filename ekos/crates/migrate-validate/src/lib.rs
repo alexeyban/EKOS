@@ -41,6 +41,7 @@ pub mod fixtures;
 pub mod hash;
 pub mod metrics;
 pub mod reader;
+pub mod sqlserver;
 pub mod tiers;
 pub mod value;
 

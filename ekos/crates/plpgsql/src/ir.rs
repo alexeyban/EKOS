@@ -38,6 +38,10 @@ pub enum CursorOp {
     Fetch,
     Move,
     Close,
+    /// RFC 0321: T-SQL's `DECLARE c CURSOR FOR <query>`, a statement of its own.
+    Declare,
+    /// RFC 0321: T-SQL's `DEALLOCATE c`.
+    Deallocate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -18,9 +18,9 @@ use ekos_recovery::{
     PerlAnalyzerPass, PerlStats, PlPgSqlAnalyzerPass, PlPgSqlStats, PlSqlAnalyzerPass, PlSqlStats,
     PythonAnalyzerPass, PythonStats, RequirementsAnalyzerPass, RustAnalyzerPass, RustStats,
     SchemaHistoryPass, SchemaHistoryStats, SqlAnalyzerPass, SqlTransformAnalyzerPass,
-    SqlTransformStats, TalendAnalyzerPass, TalendStats, Task, TreasuryAnalyzerPass,
-    TriggerAnalyzerPass, TriggerStats, VerifiedQueryAnalyzerPass, ViewAnalyzerPass, ViewStats,
-    build_dialect_registry, llm::LlmProvider, resolve_dialect_name,
+    SqlTransformStats, TSqlAnalyzerPass, TSqlStats, TalendAnalyzerPass, TalendStats, Task,
+    TreasuryAnalyzerPass, TriggerAnalyzerPass, TriggerStats, VerifiedQueryAnalyzerPass,
+    ViewAnalyzerPass, ViewStats, build_dialect_registry, llm::LlmProvider, resolve_dialect_name,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -258,6 +258,54 @@ fn print_plsql_stats(handles: &[Arc<std::sync::Mutex<PlSqlStats>>]) {
     );
 }
 
+/// RFC 0321: what the T-SQL front end read from SQL Server scripts.
+fn print_tsql_stats(handles: &[Arc<std::sync::Mutex<TSqlStats>>]) {
+    let mut t = TSqlStats::default();
+    for handle in handles {
+        let s = handle.lock().unwrap();
+        t.routines.routines += s.routines.routines;
+        t.routines.complete += s.routines.complete;
+        t.routines.partial += s.routines.partial;
+        t.routines.statements += s.routines.statements;
+        t.routines.unrecovered += s.routines.unrecovered;
+        t.triggers += s.triggers;
+        t.batches += s.batches;
+        t.anonymous_batches += s.anonymous_batches;
+        t.skipped += s.skipped;
+    }
+    if t.routines.routines == 0 && t.anonymous_batches == 0 && t.skipped == 0 {
+        return;
+    }
+    run_log::emit(
+        "tsql.parse",
+        "routines",
+        &json!({
+            "routines": t.routines.routines,
+            "complete": t.routines.complete,
+            "partial": t.routines.partial,
+            "triggers": t.triggers,
+            "statements": t.routines.statements,
+            "unrecovered": t.routines.unrecovered,
+            "batches": t.batches,
+            "anonymous_batches": t.anonymous_batches,
+            "skipped": t.skipped,
+        }),
+    );
+    println!(
+        "  T-SQL routines: {} ({} complete, {} partial, {} triggers), {} statements, {} unrecovered; \
+         {} batch(es), {} procedural batch(es) not recovered, {} header(s) not read",
+        t.routines.routines,
+        t.routines.complete,
+        t.routines.partial,
+        t.triggers,
+        t.routines.statements,
+        t.routines.unrecovered,
+        t.batches,
+        t.anonymous_batches,
+        t.skipped
+    );
+}
+
 /// RFC 0211 / 0235: one live catalog pass's summary.
 fn print_live_catalog_stats(
     dialect: CatalogDialect,
@@ -473,6 +521,7 @@ struct SqlStatsHandles {
     transform: Vec<Arc<std::sync::Mutex<SqlTransformStats>>>,
     plpgsql: Vec<Arc<std::sync::Mutex<PlPgSqlStats>>>,
     plsql: Vec<Arc<std::sync::Mutex<PlSqlStats>>>,
+    tsql: Vec<Arc<std::sync::Mutex<TSqlStats>>>,
     views: Vec<Arc<std::sync::Mutex<ViewStats>>>,
     triggers: Vec<Arc<std::sync::Mutex<TriggerStats>>>,
     history: Vec<Arc<std::sync::Mutex<SchemaHistoryStats>>>,
@@ -720,6 +769,7 @@ impl RecoverSummary {
         print_view_stats(&sql_stats.views);
         print_plpgsql_stats(&sql_stats.plpgsql);
         print_plsql_stats(&sql_stats.plsql);
+        print_tsql_stats(&sql_stats.tsql);
         print_history_stats(&sql_stats.history);
         for (dialect, stats) in &sql_stats.live_catalogs {
             print_live_catalog_stats(*dialect, stats);
@@ -880,9 +930,16 @@ fn register_file_analysis_passes(
     // ── Views (RFC 0169) ──────────────────────────────────────────
     // Same file-as-written text, the file's resolved dialect, one view at a time.
     if ViewAnalyzerPass::applies_to(f.sql) {
+        // RFC 0321: a T-SQL script's batches end at `GO` lines, not at `;` — the view reader gets
+        // them separated, every byte offset unchanged.
+        let text = if TSqlAnalyzerPass::applies_to(f.dialect_name) {
+            ekos_tsql::ddl::views_same_length(f.sql)
+        } else {
+            f.sql.to_string()
+        };
         let view_pass = ViewAnalyzerPass::new(
             f.rel_str,
-            f.sql.to_string(),
+            text,
             f.dialect_name,
             f.dialect_parser.sqlparser_dialect(),
         )
@@ -904,9 +961,11 @@ fn register_file_analysis_passes(
     }
 
     // ── Triggers (RFC 0163) — classified later, against their functions ──
-    // An Oracle trigger carries its body inline: the PL/SQL pass below reads it whole.
+    // An Oracle or T-SQL trigger carries its body inline: the PL/SQL and T-SQL passes below read
+    // it whole.
     let oracle = PlSqlAnalyzerPass::applies_to(f.dialect_name);
-    if TriggerAnalyzerPass::applies_to(f.sql) && !oracle {
+    let tsql = TSqlAnalyzerPass::applies_to(f.dialect_name);
+    if TriggerAnalyzerPass::applies_to(f.sql) && !oracle && !tsql {
         let trigger_pass = TriggerAnalyzerPass::new(
             f.rel_str,
             f.sql.to_string(),
@@ -931,6 +990,14 @@ fn register_file_analysis_passes(
             PlSqlAnalyzerPass::new(f.rel_str, f.sql.to_string()).with_file(f.file_key.to_string());
         sql_stats.plsql.push(plsql_pass.stats_handle());
         pass_manager.register(Box::new(plsql_pass));
+    }
+
+    // ── T-SQL procedural IR (RFC 0321) — the same objects, SQL Server's language ──
+    if tsql {
+        let tsql_pass =
+            TSqlAnalyzerPass::new(f.rel_str, f.sql.to_string()).with_file(f.file_key.to_string());
+        sql_stats.tsql.push(tsql_pass.stats_handle());
+        pass_manager.register(Box::new(tsql_pass));
     }
 
     // ── Schema history (RFC 0210) — a `<timestamp>_<description>.sql` migration script ──

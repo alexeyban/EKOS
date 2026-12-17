@@ -1,18 +1,21 @@
 //! RFC 0252 §3.5 — SQL Server views, routines and triggers from the live catalog
 //! (`sys.sql_modules`), for `OracleCatalogPass` under `CatalogDialect::SqlServer`.
 //!
-//! There is no T-SQL procedural reader (no `ProcedureIr` front end), so a T-SQL routine is
-//! recovered at **signature** fidelity: one `Procedure` with its arguments, return type and
-//! description, and its footprint (`reads` / `writes` / `calls`) from a real `sqlparser` parse in
-//! the MS SQL dialect — the whole definition, else its body after the header, else each
-//! `;`-separated fragment, whichever parses; what does not parse is reported in
-//! `footprint_errors`, never guessed. No `ProcedureStatement` objects are written. A trigger's
-//! body becomes a `Procedure` named after it and a `Trigger` whose `function` names that body, the
-//! shape RFC 0210 gives an Oracle trigger, so `semantic::triggers` links both alike.
+//! RFC 0321: a routine's text is read by `ekos-tsql` into RFC 0163's procedural IR and written by
+//! the shared emitter (`recover_parsed_routines`), so a routine from the catalog has statements,
+//! branches and per-statement footprints like one from a file. A trigger's body becomes a
+//! `Procedure` named after it and a `Trigger` whose `function` names that body, the shape RFC 0210
+//! gives an Oracle trigger, so `semantic::triggers` links both alike.
+//!
+//! An encrypted routine (the catalog holds no text) or one whose header the reader cannot read
+//! stays at **signature** fidelity, its footprint from whichever fragments parse (the RFC 0252
+//! reader, [`footprint`]); what does not parse is reported in `footprint_errors`, never guessed.
 //!
 //! Pure; no connection, no LLM.
 
-use crate::plpgsql_analyzer::{PlPgSqlStats, routine_text_hash, set_footprint};
+use crate::plpgsql_analyzer::{
+    ParsedRoutine, PlPgSqlStats, recover_parsed_routines, routine_text_hash, set_footprint,
+};
 use crate::plpgsql_footprint::{Footprint, statement_footprint_in};
 use crate::plsql_analyzer::PlSqlStats;
 use crate::sql_objects::clip;
@@ -27,7 +30,7 @@ const MAX_FRAGMENT: usize = 4096;
 
 /// Bump when this module's output changes for the same catalog; the catalog pass folds it into
 /// its cache key.
-pub const LOGIC_VERSION: &str = "tsql-routines/2";
+pub const LOGIC_VERSION: &str = "tsql-routines/3";
 
 fn id(seed: String) -> KirId {
     KirId(Uuid::new_v5(&Uuid::NAMESPACE_URL, seed.as_bytes()))
@@ -248,6 +251,71 @@ pub fn recover_routine(
     name: &str,
     detail: &Value,
 ) -> (KirGraph, PlSqlStats) {
+    let text = detail["text"].as_str().unwrap_or_default();
+    let encrypted = detail["encrypted"] == true || text.trim().is_empty();
+    let parsed = if encrypted {
+        None
+    } else {
+        ekos_tsql::read_routine(text).ok()
+    };
+    let Some(mut routine) = parsed else {
+        return signature_only(target, kind, name, detail);
+    };
+    // The catalog's name: `owner` is stamped on the object separately.
+    routine.ir.signature.name = name.to_string();
+    let len = routine.len.min(text.len());
+    let (mut graph, routines) = recover_parsed_routines(
+        target,
+        text,
+        None,
+        vec![ParsedRoutine {
+            ir: routine.ir,
+            offset: 0,
+            text: &text[..len],
+            header_len: Some(routine.header_len),
+        }],
+    );
+    let mut stats = PlSqlStats {
+        routines,
+        ..Default::default()
+    };
+    let lines = text.lines().count().max(1);
+    let mut header_evidence = None;
+    for o in &mut graph.objects {
+        if o.kind == ObjectKind::Custom("Procedure".into()) {
+            if let Some(c) = detail["comment"].as_str() {
+                o.properties.insert("description".into(), json!(c));
+            }
+            header_evidence = o.evidence.first().copied();
+        }
+    }
+    if kind == "trigger" {
+        let mut t = KirObject::new(name, ObjectKind::Custom("Trigger".into()));
+        t.id = id(format!("tsql:trigger:{target}"));
+        let events = strings(&detail["events"]);
+        let mut props = crate::tsql_analyzer::trigger_properties(
+            detail["table"].as_str().unwrap_or_default(),
+            name,
+            detail["timing"].as_str().unwrap_or_default(),
+            &events,
+        );
+        props.extend([
+            ("source_path", json!(target)),
+            ("line", json!(1)),
+            ("source_span", json!({"start_line": 1, "end_line": lines})),
+        ]);
+        for (k, v) in props {
+            t.properties.insert(k.into(), v);
+        }
+        t.evidence.extend(header_evidence);
+        graph.add_object(t);
+        stats.triggers += 1;
+    }
+    (graph, stats)
+}
+
+/// RFC 0252's reader: an encrypted routine, or one whose header is not read.
+fn signature_only(target: &str, kind: &str, name: &str, detail: &Value) -> (KirGraph, PlSqlStats) {
     let mut graph = KirGraph::new();
     let mut stats = PlSqlStats {
         routines: PlPgSqlStats {
@@ -280,7 +348,7 @@ pub fn recover_routine(
                 detail.get("returns").cloned().unwrap_or(Value::Null)
             },
         )
-        // No T-SQL procedural reader: the routine's statements are not recovered.
+        // Encrypted, or a header the reader could not read: no statements.
         .with_property("fidelity", json!("signature"))
         .with_property("statements_recovered", json!(0))
         .with_property("statements_unrecovered", json!(0))
@@ -402,8 +470,23 @@ mod tests {
             "{writes}"
         );
         assert!(reads.contains("orders"), "{reads}");
-        assert_eq!(prop(&g, "Procedure", "fidelity"), "signature");
+        // RFC 0321: the catalog's text is read to its statements.
+        assert_eq!(prop(&g, "Procedure", "fidelity"), "statements");
+        assert_eq!(stats.routines.complete, 1);
+        assert_eq!(
+            g.objects
+                .iter()
+                .filter(|o| o.kind == ObjectKind::Custom("ProcedureStatement".into()))
+                .count(),
+            3
+        );
         assert_eq!(prop(&g, "Procedure", "description"), "Closes one order");
+        assert!(
+            g.objects.iter().any(
+                |o| o.kind == ObjectKind::Custom("Procedure".into()) && o.name == "close_order"
+            ),
+            "the catalog's name, not the text's"
+        );
         assert_eq!(prop(&g, "Procedure", "language"), "tsql");
     }
 
@@ -466,6 +549,17 @@ mod tests {
                 .contains("inserted"),
             "a pseudo-table is not a relation"
         );
+    }
+
+    #[test]
+    fn a_header_the_reader_cannot_read_keeps_the_signature_reader() {
+        let (g, _) = recover_routine(
+            "t",
+            "procedure",
+            "p",
+            &json!({ "text": "CREATE PROCEDURE p @a int SELECT 1" }),
+        );
+        assert_eq!(prop(&g, "Procedure", "fidelity"), "signature");
     }
 
     #[test]

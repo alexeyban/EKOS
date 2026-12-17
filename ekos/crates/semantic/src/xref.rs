@@ -284,6 +284,8 @@ pub(crate) enum SqlDialect {
     Oracle,
     /// RFC 0235: a live ClickHouse catalog's views.
     ClickHouse,
+    /// RFC 0321: T-SQL, from a script or a live SQL Server catalog.
+    SqlServer,
 }
 
 /// The file that declares each object, from `File → object` `Contains` edges — the only place a
@@ -933,6 +935,9 @@ fn footprint_refs<'a>(o: &'a KirObject, lines: &StatementLines, out: &mut Vec<Re
         str_prop(o, "language").as_deref(),
     ) {
         (Some("clickhouse"), _) => SqlDialect::ClickHouse,
+        (Some("sqlserver" | "mssql" | "tsql" | "synapse"), _) | (_, Some("tsql")) => {
+            SqlDialect::SqlServer
+        }
         (Some("oracle"), _) | (_, Some("plsql")) => SqlDialect::Oracle,
         _ if file.as_deref().is_some_and(|f| f.contains("/oracle/")) => SqlDialect::Oracle,
         _ => SqlDialect::Postgres,

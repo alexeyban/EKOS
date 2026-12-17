@@ -162,6 +162,38 @@ impl CompilerPass for PlPgSqlAnalyzerPass {
     }
 }
 
+/// The language a routine's embedded SQL is read in: PostgreSQL's grammar for PL/pgSQL and
+/// PL/SQL (RFC 0163, 0210), SQL Server's for T-SQL (RFC 0321).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lang {
+    Pg,
+    TSql,
+}
+
+impl Lang {
+    fn of(ir: &ProcedureIr) -> Self {
+        if ir.signature.language == "tsql" {
+            Self::TSql
+        } else {
+            Self::Pg
+        }
+    }
+
+    fn statement(self, sql: &str) -> Footprint {
+        match self {
+            Self::Pg => statement_footprint(sql),
+            Self::TSql => crate::tsql_footprint::statement(sql),
+        }
+    }
+
+    fn expression(self, e: &str) -> Footprint {
+        match self {
+            Self::Pg => expression_footprint(e),
+            Self::TSql => crate::tsql_footprint::expression(e),
+        }
+    }
+}
+
 fn kir_id(seed: &str) -> KirId {
     KirId(Uuid::new_v5(&Uuid::NAMESPACE_URL, seed.as_bytes()))
 }
@@ -372,7 +404,7 @@ fn emit_procedure(
         Fidelity::Statements => "statements",
     };
     let is_plpgsql = ir.fidelity() != Fidelity::Signature;
-    if matches!(ir.signature.language.as_str(), "plpgsql" | "plsql") {
+    if matches!(ir.signature.language.as_str(), "plpgsql" | "plsql" | "tsql") {
         stats.plpgsql += 1;
         match ir.fidelity() {
             Fidelity::Statements => stats.complete += 1,
@@ -471,10 +503,11 @@ fn emit_procedure(
     // What the routine touches: the union of its statements' footprints and its declarations'
     // defaults — or, for a `LANGUAGE sql` routine, its body parsed as the SQL it is.
     let locals = routine_locals(ir);
+    let lang = Lang::of(ir);
     let mut footprint = Footprint::default();
     for d in &ir.declarations {
         if let Some(default) = &d.default {
-            footprint.merge(expression_footprint(default));
+            footprint.merge(lang.expression(default));
         }
     }
     if is_plpgsql {
@@ -489,6 +522,7 @@ fn emit_procedure(
             next_index: 0,
             footprint: &mut footprint,
             locals: &locals,
+            lang,
         };
         for (order, stmt) in ir.body.iter().enumerate() {
             emitter.emit(stmt, proc_id, None, 0, order, "body");
@@ -675,21 +709,30 @@ pub(crate) fn set_footprint(props: &mut std::collections::HashMap<String, Value>
 /// Not attempted: `RAISE` arguments (`RAISE SQLSTATE '22012'`, `USING ERRCODE = …` are not SQL
 /// expressions) and `GET DIAGNOSTICS` (not SQL). A dynamic `EXECUTE` contributes the functions its
 /// string-building expression calls; its target is genuinely unknown and stays a boundary.
-fn statement_footprint_of(stmt: &ProcStmt) -> Footprint {
+fn statement_footprint_of(stmt: &ProcStmt, lang: Lang) -> Footprint {
     use ekos_plpgsql::LoopKind;
     let mut fp = Footprint::default();
     let not_dynamic = |q: &str| !q.trim_start().to_ascii_uppercase().starts_with("EXECUTE");
     let expr = |fp: &mut Footprint, e: &str| {
         if !e.trim().is_empty() {
-            fp.merge(expression_footprint(e));
+            fp.merge(lang.expression(e));
         }
     };
     match stmt {
+        ProcStmt::Sql { sql, .. } if lang == Lang::TSql => {
+            if !crate::tsql_footprint::touches_nothing(sql) {
+                fp.merge(lang.statement(sql));
+            }
+        }
         ProcStmt::Sql { sql, .. } => {
             let head = sql.split_whitespace().next().unwrap_or_default();
             if !["GET", "NULL"].iter().any(|h| head.eq_ignore_ascii_case(h)) {
-                fp.merge(statement_footprint(sql));
+                fp.merge(lang.statement(sql));
             }
+        }
+        // T-SQL's `EXEC proc …`: a call, its arguments values.
+        ProcStmt::Perform { sql, .. } if lang == Lang::TSql => {
+            fp.merge(crate::tsql_footprint::call(sql))
         }
         ProcStmt::Perform { sql, .. } => fp.merge(statement_footprint(&format!("SELECT {sql}"))),
         ProcStmt::Assign { expr: e, .. } => expr(&mut fp, e),
@@ -718,9 +761,7 @@ fn statement_footprint_of(stmt: &ProcStmt) -> Footprint {
                 expr(&mut fp, from);
                 expr(&mut fp, to);
             }
-            LoopKind::ForQuery { sql, .. } if not_dynamic(sql) => {
-                fp.merge(statement_footprint(sql))
-            }
+            LoopKind::ForQuery { sql, .. } if not_dynamic(sql) => fp.merge(lang.statement(sql)),
             LoopKind::ForEach { array, .. } => expr(&mut fp, array),
             _ => {}
         },
@@ -730,18 +771,16 @@ fn statement_footprint_of(stmt: &ProcStmt) -> Footprint {
         }
         ProcStmt::Return { value, query, .. } => {
             if let Some(q) = query.as_deref().filter(|q| not_dynamic(q)) {
-                fp.merge(statement_footprint(q));
+                fp.merge(lang.statement(q));
             }
             if let Some(v) = value.as_deref().filter(|v| !v.is_empty()) {
                 expr(&mut fp, v);
             }
         }
-        ProcStmt::Cursor { query: Some(q), .. } if not_dynamic(q) => {
-            fp.merge(statement_footprint(q))
-        }
+        ProcStmt::Cursor { query: Some(q), .. } if not_dynamic(q) => fp.merge(lang.statement(q)),
         ProcStmt::DynamicExecute { expr: e, .. } => {
             // The constructed text's target is unknown; only what builds it is real.
-            let mut built = expression_footprint(e);
+            let mut built = lang.expression(e);
             built.reads.clear();
             built.writes.clear();
             fp.merge(built);
@@ -772,6 +811,7 @@ struct StatementEmitter<'a> {
     footprint: &'a mut Footprint,
     /// The routine's parameter and variable names (RFC 0170: not columns).
     locals: &'a BTreeSet<String>,
+    lang: Lang,
 }
 
 impl StatementEmitter<'_> {
@@ -816,7 +856,7 @@ impl StatementEmitter<'_> {
         );
         obj.id = id;
         obj.properties = semantics(stmt);
-        let fp = statement_footprint_of(stmt);
+        let fp = statement_footprint_of(stmt, self.lang);
         set_footprint(&mut obj.properties, &fp);
         // RFC 0170: the statement's predicates. Its embedded SQL starts on the statement's line.
         let predicates = business_predicates(&fp.predicates, self.locals);

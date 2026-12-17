@@ -85,7 +85,37 @@ pub fn extract_sql_comments(sql: &str) -> Vec<SqlComment> {
             out.push(comment);
         }
     }
+    out.extend(ms_descriptions(sql));
     out
+}
+
+/// RFC 0321: SQL Server states a table's or column's description as an extended property named
+/// `MS_Description` (`EXEC sys.sp_addextendedproperty @name = N'MS_Description', …`) — its
+/// `COMMENT ON`.
+fn ms_descriptions(sql: &str) -> Vec<SqlComment> {
+    ekos_tsql::ddl::extended_properties(sql)
+        .into_iter()
+        .filter(|p| p.name.eq_ignore_ascii_case("MS_Description"))
+        .filter_map(|p| {
+            let (schema, table, column) = p.target("TABLE")?;
+            let table = match schema {
+                Some(s) => format!("{s}.{table}"),
+                None => table.to_string(),
+            };
+            let line = sql[..p.offset].matches('\n').count() as u32 + 1;
+            Some(SqlComment {
+                target: match column {
+                    Some(c) => CommentTarget::Column {
+                        table,
+                        column: c.to_string(),
+                    },
+                    None => CommentTarget::Table(table),
+                },
+                text: p.value.clone(),
+                line,
+            })
+        })
+        .collect()
 }
 
 /// Parses one `COMMENT ON <TABLE|COLUMN> <name> IS <literal>` statement starting at `head`.
@@ -270,6 +300,33 @@ pub fn extract_object_comments(sql: &str) -> Vec<ObjectComment> {
             out.push(c);
         }
     }
+    // RFC 0321: SQL Server's `MS_Description` on a procedure, function or view.
+    for p in ekos_tsql::ddl::extended_properties(sql)
+        .into_iter()
+        .filter(|p| p.name.eq_ignore_ascii_case("MS_Description"))
+    {
+        for (level, kind) in [
+            ("PROCEDURE", ObjectCommentKind::Procedure),
+            ("FUNCTION", ObjectCommentKind::Function),
+            ("VIEW", ObjectCommentKind::View),
+        ] {
+            // A description of a routine's parameter or a view's column is not the object's.
+            if let Some((schema, name, None)) = p.target(level)
+                && !p
+                    .levels
+                    .iter()
+                    .any(|(k, _)| k.eq_ignore_ascii_case("PARAMETER"))
+            {
+                out.push(ObjectComment {
+                    kind,
+                    name: schema.map_or_else(|| name.to_string(), |s| format!("{s}.{name}")),
+                    args: None,
+                    text: p.value.clone(),
+                    line: sql[..p.offset].matches('\n').count() as u32 + 1,
+                });
+            }
+        }
+    }
     out
 }
 
@@ -405,6 +462,24 @@ pub fn match_object_comments<'c>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// RFC 0321: SQL Server's `MS_Description` extended properties are its comments.
+    #[test]
+    fn ms_description_extended_properties_are_table_and_column_comments() {
+        let sql = "CREATE TABLE [Person].[Address] ([AddressID] int)\nGO\nEXEC sys.sp_addextendedproperty @name=N'MS_Description', @value=N'Street address information.', @level0type=N'SCHEMA', @level0name=N'Person', @level1type=N'TABLE', @level1name=N'Address';\nEXEC sys.sp_addextendedproperty @name=N'MS_Description', @value=N'Primary key.', @level0type=N'SCHEMA', @level0name=N'Person', @level1type=N'TABLE', @level1name=N'Address', @level2type=N'COLUMN', @level2name=N'AddressID';\nEXEC sp_addextendedproperty N'Owner', N'ops', N'SCHEMA', N'Person', N'TABLE', N'Address';";
+        let got = extract_sql_comments(sql);
+        assert_eq!(got.len(), 2, "only MS_Description is a description");
+        assert_eq!(got[0].target, CommentTarget::Table("Person.Address".into()));
+        assert_eq!(got[0].text, "Street address information.");
+        assert_eq!(got[0].line, 3);
+        assert_eq!(
+            got[1].target,
+            CommentTarget::Column {
+                table: "Person.Address".into(),
+                column: "AddressID".into()
+            }
+        );
+    }
 
     #[test]
     fn extracts_a_dollar_quoted_table_comment() {

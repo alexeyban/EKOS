@@ -195,3 +195,24 @@ fn the_probe_previews_a_select_and_refuses_anything_else() {
     let e = p.preview("DELETE FROM sales.orders", 2).unwrap_err();
     assert!(e.starts_with("not sent"), "{e}");
 }
+
+/// RFC 0322: SQL Server's canonical form against the conformance kit (RFC 0255 §3.4): every
+/// fixture value renders to the committed canonical text, hashes match Rust's, buckets match.
+/// `EKOS_SQLSERVER_CANON_CONNECT` / `EKOS_SQLSERVER_CANON_USER` point it at another server.
+#[test]
+fn the_canonical_form_passes_the_conformance_kit() {
+    if !live() {
+        return;
+    }
+    let connect =
+        std::env::var("EKOS_SQLSERVER_CANON_CONNECT").unwrap_or_else(|_| connect_string());
+    let user = std::env::var("EKOS_SQLSERVER_CANON_USER").unwrap_or_else(|_| "ekos_ro".into());
+    let conn = SqlServerConnection::parse(&connect, &user, "EKOS_SQLSERVER_PW").unwrap();
+    let reader = ekos_plugin_sqlserver::reader::SqlServerReader::connect(&conn, "canon").unwrap();
+    let report = ekos_migrate_validate::conformance::run(
+        &reader,
+        &ekos_migrate_validate::sqlserver::SqlServerLiterals,
+    );
+    assert!(report.passed(), "{report:#?}");
+    assert_eq!(report.cases_checked, 31);
+}

@@ -1048,6 +1048,8 @@ fn apply_sql_comments(
 fn unquoted(name: &str) -> &str {
     name.strip_prefix('"')
         .and_then(|n| n.strip_suffix('"'))
+        // RFC 0321: SQL Server brackets names (`[Person].[Address]`).
+        .or_else(|| name.strip_prefix('[').and_then(|n| n.strip_suffix(']')))
         .unwrap_or(name)
 }
 
@@ -1558,6 +1560,19 @@ mod tests {
         assert_eq!(described.len(), 2, "{cols:?}");
         assert!(described.iter().any(|(_, d)| *d == "time in qualifying 3"));
         assert!(described.iter().any(|(_, d)| *d == "lowest grade"));
+    }
+
+    #[test]
+    fn a_bracketed_sql_server_table_takes_its_ms_description() {
+        let sql = "CREATE TABLE [Person].[Address] ([AddressID] int NOT NULL, [City] nvarchar(30))\nGO\nEXEC sys.sp_addextendedproperty @name=N'MS_Description', @value=N'Street address information.', @level0type=N'SCHEMA', @level0name=N'Person', @level1type=N'TABLE', @level1name=N'Address';\nEXEC sys.sp_addextendedproperty @name=N'MS_Description', @value=N'City name.', @level0type=N'SCHEMA', @level0name=N'Person', @level1type=N'TABLE', @level1name=N'Address', @level2type=N'COLUMN', @level2name=N'City';";
+        let parser = ekos_plugin_sql_dialect_mssql::MsSqlDialectParser::new("mssql");
+        let comments = crate::sql_comments::extract_sql_comments(sql);
+        let prepared = parser.preprocess(sql);
+        let mut g = parse_ddl_structural(&prepared, "aw.sql", &sqlparser::dialect::MsSqlDialect {});
+        assert_eq!(apply_sql_comments(&mut g, &comments, "aw.sql"), 2);
+        let t = &g.objects[0];
+        assert_eq!(t.properties["description"], "Street address information.");
+        assert!(t.properties["columns"].to_string().contains("City name."));
     }
 
     #[test]

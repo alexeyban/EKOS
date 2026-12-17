@@ -120,12 +120,20 @@ impl CompilerPass for ViewAnalyzerPass {
     }
 
     async fn run(&mut self, ctx: &mut PassContext) -> Result<(), PassError> {
-        let (graph, stats) = recover_views_in(
+        let (mut graph, stats) = recover_views_in(
             &self.source_path,
             &self.sql,
             self.dialect.as_ref(),
             self.file_key.as_deref(),
         );
+        // RFC 0321: a T-SQL view says so, so its calls are checked against SQL Server's
+        // built-ins (`xref`), as a live catalog's views are.
+        if crate::tsql_analyzer::TSqlAnalyzerPass::applies_to(&self.dialect_name) {
+            for o in &mut graph.objects {
+                o.properties
+                    .insert("dialect".into(), serde_json::json!(self.dialect_name));
+            }
+        }
         *self.stats.lock().unwrap() = stats.clone();
         if let Some(e) = &stats.lex_error {
             tracing::warn!(pass = %self.pass_id, "view-analyzer: file does not lex: {e}");
