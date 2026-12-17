@@ -529,10 +529,61 @@ impl<'a> P<'a> {
         self.toks.len()
     }
 
+    /// `SELECT` continuing: after a set operator, `AS` (a view) or `FOR` (a cursor); an
+    /// `INSERT`'s source; a CTE's main statement.
+    fn continues_select(&self, prev: &str, head: &mut Head, source: &mut bool) -> bool {
+        if matches!(
+            prev,
+            "UNION" | "ALL" | "EXCEPT" | "INTERSECT" | "AS" | "FOR"
+        ) {
+            return true;
+        }
+        match head {
+            Head::Insert if !*source => {
+                *source = true;
+                true
+            }
+            Head::With => {
+                *head = Head::Select;
+                true
+            }
+            Head::Cursor => prev == "FOR",
+            _ => false,
+        }
+    }
+
+    /// `INSERT | UPDATE | DELETE | MERGE` continuing: `ON DELETE CASCADE` (a key's action),
+    /// `FOR UPDATE` (a cursor's), `THEN DELETE` (a MERGE's), `BULK INSERT`, `UPDATE(col)` (the
+    /// trigger function), or a CTE's main statement. Elsewhere `ON` ends a session option:
+    /// `SET NOCOUNT ON UPDATE …` is two statements.
+    fn continues_dml(
+        &self,
+        i: usize,
+        w: &str,
+        prev: &str,
+        head: &mut Head,
+        source: &mut bool,
+    ) -> bool {
+        let ddl = matches!(head, Head::Ddl | Head::Alter);
+        if (ddl && prev == "ON")
+            || prev == "BULK"
+            || (*head == Head::Cursor && prev == "FOR")
+            || (*head == Head::Merge && prev == "THEN")
+            || (w == "UPDATE" && self.punct(i + 1, b'('))
+        {
+            return true;
+        }
+        if *head == Head::With {
+            *head = Head::of(w);
+            *source = false;
+            return true;
+        }
+        false
+    }
+
     /// Whether statement word `w` at `i` continues the statement being scanned under `head`.
     fn continues(&self, i: usize, w: &str, head: &mut Head, source: &mut bool) -> bool {
         let prev = self.upper(i - 1);
-        let after_set = matches!(prev.as_str(), "UNION" | "ALL" | "EXCEPT" | "INTERSECT");
         if *head == Head::Expr {
             // `IF UPDATE(col)`: the trigger function, not a statement.
             return w == "UPDATE" && self.punct(i + 1, b'(');
@@ -543,42 +594,9 @@ impl<'a> P<'a> {
                 || prev == "WITH";
         }
         match w {
-            "SELECT" => {
-                if after_set || prev == "AS" || prev == "FOR" {
-                    return true;
-                }
-                match head {
-                    Head::Insert if !*source => {
-                        *source = true;
-                        true
-                    }
-                    Head::With => {
-                        *head = Head::Select;
-                        true
-                    }
-                    Head::Cursor => prev == "FOR",
-                    _ => false,
-                }
-            }
+            "SELECT" => self.continues_select(&prev, head, source),
             "INSERT" | "UPDATE" | "DELETE" | "MERGE" => {
-                let ddl = matches!(head, Head::Ddl | Head::Alter);
-                // `ON DELETE CASCADE` (a key's action), `FOR UPDATE` (a cursor's), `THEN DELETE`
-                // (a MERGE's); `UPDATE(col)` is the trigger function. Elsewhere `ON` ends a
-                // session option: `SET NOCOUNT ON UPDATE …` is two statements.
-                if (ddl && prev == "ON")
-                    || prev == "BULK"
-                    || (*head == Head::Cursor && prev == "FOR")
-                    || (*head == Head::Merge && prev == "THEN")
-                    || (w == "UPDATE" && self.punct(i + 1, b'('))
-                {
-                    return true;
-                }
-                if *head == Head::With {
-                    *head = Head::of(w);
-                    *source = false;
-                    return true;
-                }
-                false
+                self.continues_dml(i, w, &prev, head, source)
             }
             "SET" => match head {
                 // One `SET` clause per `UPDATE` / `ALTER … SET`: a second is the next statement
