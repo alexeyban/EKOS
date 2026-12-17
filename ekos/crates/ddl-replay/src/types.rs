@@ -53,6 +53,11 @@ pub struct ColumnDef {
     pub auto_increment: bool,
     /// `GENERATED ALWAYS AS (…) VIRTUAL|STORED`: the expression.
     pub generated: Option<String>,
+    /// An integer or `YEAR` type's display width as the statement wrote it (`int(11)`, `year(4)`).
+    /// MySQL 8 shows it only for `tinyint(1)` (that is `length`); MariaDB's `SHOW CREATE TABLE` writes
+    /// it for every integer, and a connector describing columns as written needs it (ekos-cdc, RFC 0306).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_width: Option<u64>,
 }
 
 impl ColumnDef {

@@ -624,6 +624,12 @@ impl TableModel {
             other => other,
         };
         col.data_type = base.to_string();
+        if matches!(
+            base,
+            "tinyint" | "smallint" | "mediumint" | "int" | "bigint" | "year"
+        ) {
+            col.display_width = first;
+        }
         match base {
             "tinyint" if first == Some(1) => col.length = Some(1),
             "float" if first.is_some_and(|p| p > 24) && args.len() == 1 => {

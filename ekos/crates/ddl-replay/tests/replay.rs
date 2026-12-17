@@ -180,3 +180,21 @@ fn introduced_literal_defaults_read_as_information_schema_shows_them() {
     assert_eq!(d("m").as_deref(), Some("-1"));
     assert_eq!(t.columns.len(), 6);
 }
+
+#[test]
+fn integer_display_widths_are_kept_as_written() {
+    let (mut m, ctx) = model();
+    m.apply(
+        "CREATE TABLE w (a int(11) NOT NULL, b int, c tinyint(1), d year(4), e bigint(20) unsigned)",
+        &ctx,
+    )
+    .unwrap();
+    let t = m.table(&id("w")).unwrap();
+    let w = |c: &str| t.column(c).unwrap().display_width;
+    assert_eq!(
+        (w("a"), w("b"), w("c"), w("d"), w("e")),
+        (Some(11), None, Some(1), Some(4), Some(20))
+    );
+    // `length` keeps MySQL 8's information_schema meaning: only tinyint(1).
+    assert_eq!(t.column("a").unwrap().length, None);
+}
