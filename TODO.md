@@ -7757,3 +7757,16 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] SQL built by helper methods one level deep; loops that build comma-first `SET` / `VALUES` lists (most of the remaining unparsed statements)
 - [ ] A second PHP corpus of a different style (framework + ORM)
 - [ ] Dolibarr module descriptors (`core/modules/mod*.class.php`) as table ownership facts
+
+## RFC 0307 — Data Platform program, Phase 3 lane C: ekos-cdc with PostgreSQL (2026-12-17)
+
+- [x] P3.2 spike: Supabase ETL's events lack each change's LSN; the protocol layer (`supabase/rust-postgres` `ce3e70c0`) chosen, decision G1 (devlog_410)
+- [x] P3.4 RFC 0307 (accepted) with six contract findings (devlog_410)
+- [x] P3.5 test bed (`compose/postgres.yaml`, PostgreSQL 16.6) and Debezium 3.7.1 goldens for 19 scenarios (devlog_410)
+- [x] P3.6 streaming: slot and publication modes, source block, sequence = last commit LSN, offsets in Debezium's names, truncates, logical messages (devlog_410)
+- [x] P3.7 snapshot inside the slot's exported snapshot, markers, hand-over at the consistent point (devlog_410)
+- [x] P3.8 type map in every handling mode, defaults, replica identities, TOAST placeholder; 19/19 identical live, 18/18 golden in CI (devlog_410)
+- [x] P3.9 preflight with the DBA script (generated columns per table, active slot not blocking), plan integration, quiet-slot keepalives (devlog_410)
+- [x] P3.10 Debezium offset import verified; end to end on Pagila (PostgreSQL 18.6): 14 tables streamed, 16/16 reconciled green (iDempiere PostgreSQL test bed no longer present) (devlog_410)
+- [ ] Batched-load throughput (12.6k vs Debezium's 16.0k events/s); heartbeat action query; pgvector types recorded against Debezium; partitions without `publish_via_partition_root`; `sslmode` beyond prefer; PostgreSQL 14/15/17 runs; Azure / RDS
+- [ ] Phase 3 lanes A/B: RFC 0306 MySQL / MariaDB connector on the binlog (uses `ekos-ddl-replay`)

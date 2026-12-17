@@ -932,6 +932,18 @@ On Dolibarr 24.0.4:
 constants = { MAIN_DB_PREFIX = "llx_" }   # only when the code does not define it
 ```
 
+### PostgreSQL change data capture (RFC 0307)
+
+ekos-cdc (`alexeyban/ekos-cdc`) streams PostgreSQL through a logical replication slot with `pgoutput`, in
+pure Rust, with output identical to Debezium 3.7.1's PostgreSQL connector: 19 of 19 conformance scenarios,
+live, event by event (types in every handling mode, defaults, the four replica identities, unchanged TOAST,
+truncates, logical messages, columns added or retyped while streaming, `kill -9`). `ekos-cdc import
+--from-debezium` takes over a Debezium connector's slot. In ekos-lakehouse, `lakehouse plan` proposes `cdc`
+for a PostgreSQL source's keyed tables where ekos-cdc's preflight passes; a table with a pgvector column or a
+generated column the WAL does not carry (PostgreSQL 18's virtual ones) keeps its batch mode. On Pagila
+(PostgreSQL 18.6): 14 of 16 tables streamed, 16 of 16 reconciled green after inserts, updates and hard
+deletes.
+
 ### SQL Server scripts and T-SQL (RFC 0321)
 
 Files resolved to the `mssql` dialect (also `tsql`, `synapse`) are read as `sqlcmd` reads them:
