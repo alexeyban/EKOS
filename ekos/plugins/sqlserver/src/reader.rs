@@ -17,7 +17,7 @@ impl SqlServerReader {
     pub fn connect(conn: &SqlServerConnection, run_id: &str) -> Result<Self, String> {
         Ok(Self {
             session: RefCell::new(Session::connect(conn, run_id)?),
-            label: format!("sqlserver:{}", conn.label()),
+            label: conn.label(),
         })
     }
 

@@ -119,8 +119,9 @@ impl CanonDialect for SqlServerCanon {
         "CHAR(31)".into()
     }
 
-    fn row_hash_expr(&self, column_exprs: &[String]) -> String {
-        self.hash_hex_expr(&column_exprs.join(&format!(" + {} + ", self.separator())))
+    /// T-SQL concatenates with `+`; there is no `||`.
+    fn join_text(&self, exprs: &[String]) -> String {
+        exprs.join(&format!(" + {} + ", self.separator()))
     }
 
     fn column_digest_expr(&self, column_expr: &str) -> String {

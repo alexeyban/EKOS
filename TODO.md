@@ -7707,9 +7707,22 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P2.9 (ekos-cdc side) preflight + DBA script: CDC on database/tables, Agent, grants (by schema when the user sees nothing), capture instance vs table columns, types not captured, partial keys, hidden alias types (devlog_406)
 - [x] P2.10 conformance: 6 shared + 23 SQL Server scenarios identical to Debezium 3.7.1 live; `golden` in CI (`sqlserver-golden` job); `import --from-debezium` takes per-database offsets (devlog_406)
 - [x] Exit 3: AdventureWorks2022 → Kafka and Iceberg bronze; order created, changed, deleted; 68 of 68 tables reconciled (V1/V2/V3 + planted control) (`ekos-cdc/demo/adventureworks`) (devlog_406)
-- [ ] P2.9 (lakehouse side) / exit 4: a SQL Server source engine in ekos-lakehouse (RFC 0255 `EngineSpec`) and a live SQL Server catalog in EKOS (`[[databases]] kind = "sqlserver"`), then `lakehouse plan` proposes `cdc` — its own RFC (the size of RFC 0216)
+- [x] P2.9 (lakehouse side) / exit 4: SQL Server as a lakehouse source engine (RFC 0322); `lakehouse plan` proposes `cdc` for 64 of 68 AdventureWorks tables, lakehouse reconcile 68/68 green with the control (devlog_407)
 - [ ] Follow-up: incremental snapshots and the signal table for SQL Server (RFC 0304's design; the code is in the Oracle connector)
 - [ ] Follow-up: Entra ID logins (S3); heartbeats; SQL Server 2019 and Azure SQL runs (S1/S2)
 - [ ] Follow-up: detect a position lost to the cleanup job (needs each capture instance's object id remembered; Debezium has no check either)
 - [ ] Follow-up: the Iceberg sink's namespace template has no `{database}`: two captured databases with the same `schema.table` share a bronze table
 - [ ] Follow-up: the narrated Phase 2 demo video (the run is recorded in devlog_406 and `demo/adventureworks/results/`)
+
+## RFC 0321 / 0322 — T-SQL as a language; SQL Server as a lakehouse source (2026-12-17)
+
+- [x] `crates/tsql`: `GO` batches, `sqlcmd` lines, nesting comments, routine headers, a statement parser into `ProcedureIr` (devlog_407)
+- [x] `TSqlAnalyzerPass` for `mssql`/`tsql`/`synapse` files; the live catalog's routines through the same reader (signature → statements) (devlog_407)
+- [x] `mssql` preprocess: batches, scripted DDL rewrites, line numbers kept; `MS_Description` as descriptions; views from T-SQL files; SQL Server built-ins in `ekos check refs` (devlog_407)
+- [x] Microsoft samples: tables 30 → 147, views 0 → 79, routines 0 → 198 complete, refs 79.5% → 97.8%; live AdventureWorks 31/31 routines complete, refs 100% (devlog_407)
+- [x] SQL Server canonical form (`migrate-validate::sqlserver`, registered dialect) passes the conformance kit on SQL Server 2022 (devlog_407)
+- [x] ekos-lakehouse: `SqlServerSpec`, type map, `[[databases]]` provider, catalog, rights-based write check, seventh-digit measurement, SQL Server `CdcTarget`, LSN quiesce (devlog_407)
+- [ ] `CHECK (c IN …)` value lists from SQL Server (stored as `OR` chains)
+- [ ] SQL Server built-in function reference for lint L015
+- [ ] `sqlcmd` variables (`$(Name)`) left in the text; T-SQL lowering (RFC 0164) not started
+- [ ] `lakehouse install --source` for SQL Server; Windows/Entra logins for the lakehouse session

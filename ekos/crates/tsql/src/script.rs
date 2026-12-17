@@ -44,9 +44,7 @@ fn is_go(line: &str) -> bool {
     let mut words = line.split_whitespace();
     match (words.next(), words.next(), words.next()) {
         (Some(go), None, None) => go.eq_ignore_ascii_case("go"),
-        (Some(go), Some(n), None) => {
-            go.eq_ignore_ascii_case("go") && n.parse::<u32>().is_ok()
-        }
+        (Some(go), Some(n), None) => go.eq_ignore_ascii_case("go") && n.parse::<u32>().is_ok(),
         _ => false,
     }
 }

@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 EKOS has an implemented Rust (2024 edition) Cargo workspace — this is not a design-phase repo.
 Read `devlogs/devlog_*.md` (numbered chronologically — the highest-numbered file is the latest,
-`devlog_406.md` as of this writing) before starting non-trivial work: they are the project's
+`devlog_407.md` as of this writing) before starting non-trivial work: they are the project's
 long-term memory and record what shipped, why, and what was learned. `TODO.md` tracks the
 phase-by-phase roadmap; RFCs are split across two locations for historical reasons, not a
 meaningful distinction — `docs/rfcs/` (repo root) has `0001`–`0024`,
-`ekos/docs/rfcs/` has `0025`+ (highest: `0305`; 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten; 0299–0320 are reserved by the Data Platform program, RFC 0299 — ekos-cdc and its successors, whose documents were drafted as 0270–0291; ekos-cdc's code (RFC 0300–0305; 0305 is the SQL Server connector) lives in the public repo `alexeyban/ekos-cdc`, never in this workspace — RFC 0303's `cdc` load mode lives in ekos-lakehouse, and only its `LakehouseCdcProgress` registry row is here — its conformance harness against Debezium is the release gate). **Check both directories for the highest existing number before
+`ekos/docs/rfcs/` has `0025`+ (highest: `0322`; 0321 is T-SQL as a language, 0322 SQL Server as a lakehouse source; 0213–0218 are reserved by the Oracle/iDempiere plan for Parts II–V, 0217 still unwritten; 0299–0320 are reserved by the Data Platform program, RFC 0299 — ekos-cdc and its successors, whose documents were drafted as 0270–0291; ekos-cdc's code (RFC 0300–0305; 0305 is the SQL Server connector) lives in the public repo `alexeyban/ekos-cdc`, never in this workspace — RFC 0303's `cdc` load mode lives in ekos-lakehouse, and only its `LakehouseCdcProgress` registry row is here — its conformance harness against Debezium is the release gate). **Check both directories for the highest existing number before
 picking one for a new RFC** — two RFCs have already collided on the same number once (0027) from
 sessions that only checked one location.
 
@@ -179,6 +179,21 @@ statement forms are recognised only under that flavor, so PL/pgSQL parsing never
 `recovery/src/plsql_analyzer.rs` writes them through `plpgsql_analyzer::recover_parsed_routines`, so
 both languages produce identical `Procedure`/`ProcedureStatement` objects, and an Oracle trigger's
 inline body is a `Procedure` named after it plus a `Trigger` whose `function` names it.
+RFC 0321: `crates/tsql` is T-SQL's front end — `script` splits a file into `GO` batches (and `sqlcmd`
+lines), `lex` (block comments **nest**, `[ ]` / `N''` quoting), `parse` reads `CREATE [OR ALTER] PROC |
+FUNCTION | TRIGGER` into the same `ProcedureIr` with its own statement parser (no semicolons needed: a
+statement ends at the next statement word unless a written continuation rule keeps it — a new rule
+needs a test in `crates/tsql/tests/parse.rs`), `ddl` rewrites scripted DDL for `sqlparser` 0.53
+line-preservingly (`every_scripted_ddl_form_parses_after_preprocess` in `sql-dialect-mssql`), reads
+`sp_addextendedproperty` (`MS_Description` = `COMMENT ON`) and prepares data statements for footprints
+(`dml_for_parser`). `recovery/src/tsql_analyzer.rs` (files under `mssql`/`tsql`/`synapse`),
+`tsql_footprint.rs` (MsSqlDialect; `#t`, `@t`, `inserted`/`deleted` are not relations; `UPDATE alias …
+FROM t AS alias` writes `t`) and `tsql_routines.rs` (the live catalog through the same reader; encrypted
+→ signature). `plpgsql_analyzer`'s footprints pick the grammar from the IR's `language`. The view reader
+gets `ddl::views_same_length` (byte offsets kept). SQL Server's canonical form is
+`migrate-validate/src/sqlserver.rs` (`Dialect::Registered`, UTF-8 `varchar` with a BIN2 collation,
+SQL Server 2019+), its reader `plugins/sqlserver/src/reader.rs`; the conformance kit runs in
+`plugins/sqlserver/tests/live.rs`.
 `recovery/src/schema_history.rs` (RFC 0210) turns every `<yyyyMMddHHmm[ss]>_<description>.sql`
 migration script into a keyed `SchemaChangeSet` + one `SchemaChange` per DDL operation, classified
 from tokens (sqlparser 0.53 reads Oracle `MODIFY c NOT NULL` as a column of type `NOT`), including

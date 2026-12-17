@@ -128,8 +128,13 @@ pub trait CanonDialect: Send + Sync {
         format!("CHR({})", UNIT_SEPARATOR as u32)
     }
 
+    /// Text expressions joined by the unit separator (a composite key, a row).
+    fn join_text(&self, exprs: &[String]) -> String {
+        exprs.join(&format!(" || {} || ", self.separator()))
+    }
+
     fn row_hash_expr(&self, column_exprs: &[String]) -> String {
-        self.hash_hex_expr(&column_exprs.join(&format!(" || {} || ", self.separator())))
+        self.hash_hex_expr(&self.join_text(column_exprs))
     }
 
     fn column_digest_expr(&self, column_expr: &str) -> String {
