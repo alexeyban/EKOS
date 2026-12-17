@@ -60,6 +60,9 @@ pub struct SqlAnalyzerPass {
     /// `COMMENT ON TABLE`/`COLUMN` text lifted from the raw SQL before `preprocess` removed it
     /// (RFC 0146 Phase 2). Applied to the graph after the structural parse, ahead of the LLM.
     comments: Vec<crate::sql_comments::SqlComment>,
+    /// RFC 0323: what each MySQL `CREATE TABLE` states beyond its AST (engine, character sets,
+    /// `ENUM` values, types as written), read from the raw file. Empty for other dialects.
+    mysql_tables: Vec<ekos_mysqlpsm::ddl::TableAttrs>,
     /// Explicit output-token ceiling from `[llm] max-tokens` (RFC 0146 Phase 3). `None` — the
     /// normal case — means the budget is computed per file from the size of the graph.
     max_tokens_override: Option<u32>,
@@ -78,12 +81,23 @@ impl SqlAnalyzerPass {
         // RFC 0146 Phase 2: harvest `COMMENT ON` text from the *raw* file first. Phase 1's
         // `preprocess` strips those statements so the rest of the file can parse, so this is the
         // only point at which the schema's own documentation is still present.
-        let comments = crate::sql_comments::extract_sql_comments(&raw_sql);
+        let mut comments = crate::sql_comments::extract_sql_comments(&raw_sql);
+        let mysql_tables = if crate::MySqlAnalyzerPass::applies_to(dialect_parser.name()) {
+            let tables = ekos_mysqlpsm::ddl::create_tables(
+                &raw_sql,
+                ekos_mysqlpsm::Flavor::of(dialect_parser.name()),
+            );
+            comments.extend(crate::sql_comments::mysql_comments(&tables, &raw_sql));
+            tables
+        } else {
+            vec![]
+        };
         let preprocessed = dialect_parser.preprocess(&raw_sql);
         Self {
             pass_id,
             sql: preprocessed,
             comments,
+            mysql_tables,
             source_path,
             llm,
             dialect: dialect_parser.sqlparser_dialect(),
@@ -150,7 +164,8 @@ impl CompilerPass for SqlAnalyzerPass {
     /// `not_null`/`primary_key`/`unique`/`description_line`. `cache_inputs` hashes only the SQL, so
     /// without this a workspace recovered before 0170 keeps serving tables without them.
     fn version(&self) -> &str {
-        "v7"
+        // v8: RFC 0323 — MySQL table and column attributes and `COMMENT` clauses.
+        "v8"
     }
 
     fn cache_inputs(&self) -> Vec<String> {
@@ -178,6 +193,7 @@ impl CompilerPass for SqlAnalyzerPass {
             return Ok(());
         }
         stamp_dialect(&mut graph, &self.dialect_name);
+        apply_mysql_attributes(&mut graph, &self.mysql_tables);
 
         // ── Author-written descriptions (RFC 0146 Phase 2) ──────────────────
         // Applied before the LLM so generated prose can never displace the schema's own
@@ -1005,16 +1021,23 @@ fn apply_sql_comments(
             continue;
         };
 
-        let fragment = match &comment.target {
-            CommentTarget::Table(t) => format!("COMMENT ON TABLE {t}"),
-            CommentTarget::Column { table, column } => {
-                format!("COMMENT ON COLUMN {table}.{column}")
+        let fragment = match (&comment.target, comment.inline) {
+            (CommentTarget::Table(t), false) => format!("COMMENT ON TABLE {t} IS {}", comment.text),
+            (CommentTarget::Column { table, column }, false) => {
+                format!("COMMENT ON COLUMN {table}.{column} IS {}", comment.text)
+            }
+            // RFC 0323: MySQL's clause inside `CREATE TABLE`.
+            (CommentTarget::Table(t), true) => {
+                format!("CREATE TABLE {t} … COMMENT '{}'", comment.text)
+            }
+            (CommentTarget::Column { table, column }, true) => {
+                format!(
+                    "CREATE TABLE {table} ({column} … COMMENT '{}')",
+                    comment.text
+                )
             }
         };
-        let ev = KirEvidence::new(
-            SourceLocation::at(source_path, comment.line),
-            format!("{fragment} IS {}", comment.text),
-        );
+        let ev = KirEvidence::new(SourceLocation::at(source_path, comment.line), fragment);
         let ev_id = graph.add_evidence(ev);
 
         let obj = &mut graph.objects[obj_index];
@@ -1050,7 +1073,94 @@ fn unquoted(name: &str) -> &str {
         .and_then(|n| n.strip_suffix('"'))
         // RFC 0321: SQL Server brackets names (`[Person].[Address]`).
         .or_else(|| name.strip_prefix('[').and_then(|n| n.strip_suffix(']')))
+        // RFC 0323: MySQL backticks them.
+        .or_else(|| name.strip_prefix('`').and_then(|n| n.strip_suffix('`')))
         .unwrap_or(name)
+}
+
+/// RFC 0323: what a MySQL `CREATE TABLE` states beyond the AST, on the `Table` object (`engine`,
+/// `charset`, `collation`, `row_format`, `partitioning`) and on each `columns` entry
+/// (`declared_type` as written, `unsigned`, `zerofill`, `charset`, `collation`, `values` of an
+/// `ENUM` / `SET`, `default`, `on_update`, `generated`, `auto_increment`). Matched by name, case
+/// ignored, as MySQL compares them on most platforms.
+fn apply_mysql_attributes(graph: &mut KirGraph, tables: &[ekos_mysqlpsm::ddl::TableAttrs]) {
+    use serde_json::json;
+    for t in tables {
+        let bare = t.name.rsplit('.').next().unwrap_or(&t.name);
+        let Some(obj) = graph.objects.iter_mut().find(|o| {
+            o.kind == ObjectKind::Table
+                && unquoted(o.name.rsplit('.').next().unwrap_or(&o.name)).eq_ignore_ascii_case(bare)
+        }) else {
+            continue;
+        };
+        let options = [
+            ("engine", &t.engine),
+            ("charset", &t.charset),
+            ("collation", &t.collation),
+            ("row_format", &t.row_format),
+            ("partitioning", &t.partitioning),
+        ];
+        for (k, v) in options
+            .into_iter()
+            .filter_map(|(k, v)| Some((k, v.as_ref()?)))
+        {
+            obj.properties.insert(k.into(), json!(v));
+        }
+        let Some(serde_json::Value::Array(columns)) = obj.properties.get_mut("columns") else {
+            continue;
+        };
+        for c in &t.columns {
+            let entry = columns
+                .iter_mut()
+                .filter_map(|e| e.as_object_mut())
+                .find(|m| {
+                    m.get("name")
+                        .and_then(|n| n.as_str())
+                        .is_some_and(|n| unquoted(n).eq_ignore_ascii_case(&c.name))
+                });
+            if let Some(map) = entry {
+                mysql_column_attributes(map, c);
+            }
+        }
+    }
+}
+
+/// One MySQL column's attributes onto its `columns` entry; only what the definition states.
+fn mysql_column_attributes(
+    map: &mut serde_json::Map<String, serde_json::Value>,
+    c: &ekos_mysqlpsm::ddl::ColumnAttrs,
+) {
+    use serde_json::json;
+    map.insert("declared_type".into(), json!(c.declared_type));
+    let flags = [
+        ("unsigned", c.unsigned),
+        ("zerofill", c.zerofill),
+        ("auto_increment", c.auto_increment),
+    ];
+    for (k, _) in flags.into_iter().filter(|(_, v)| *v) {
+        map.insert(k.into(), json!(true));
+    }
+    let texts = [
+        ("charset", &c.charset),
+        ("collation", &c.collation),
+        ("default", &c.default),
+        ("on_update", &c.on_update),
+    ];
+    for (k, v) in texts
+        .into_iter()
+        .filter_map(|(k, v)| Some((k, v.as_ref()?)))
+    {
+        map.insert(k.into(), json!(v));
+    }
+    if !c.values.is_empty() {
+        map.insert("values".into(), json!(c.values));
+    }
+    if let Some((expr, kind)) = &c.generated {
+        map.insert(
+            "generated".into(),
+            json!({"expression": expr, "kind": kind}),
+        );
+    }
 }
 
 /// Writes `text` onto the matching entry of a `Table` object's `columns` property array, which is
@@ -1925,7 +2035,7 @@ mod tests {
         let (mysql, mysql_report) = parse_ddl_structural_report(
             MYSQL_HASH_COMMENTS_SQL,
             "mysql_hash_comments.sql",
-            &*MySqlDialectParser.sqlparser_dialect(),
+            &*MySqlDialectParser::MYSQL.sqlparser_dialect(),
         );
         assert_eq!(mysql_report, DdlParseReport::default());
         assert!(generic.objects.len() < mysql.objects.len());
@@ -1937,7 +2047,7 @@ mod tests {
     fn mysql_dialect_parses_real_mysql_hash_comments_fixture() {
         use ekos_plugin_sql_dialect_mysql::MySqlDialectParser;
 
-        let dialect = MySqlDialectParser.sqlparser_dialect();
+        let dialect = MySqlDialectParser::MYSQL.sqlparser_dialect();
         let graph = parse_ddl_structural(
             MYSQL_HASH_COMMENTS_SQL,
             "mysql_hash_comments.sql",
@@ -1960,6 +2070,37 @@ mod tests {
             names.contains(&"dim_date".to_string()),
             "expected dim_date among recovered tables, got {names:?}"
         );
+    }
+
+    /// RFC 0323: a MySQL table keeps what its `CREATE TABLE` states beyond the AST, and its
+    /// `COMMENT` clauses are descriptions cited at the statement.
+    #[test]
+    fn mysql_tables_carry_their_attributes_and_comments() {
+        use ekos_plugin_sql_dialect_mysql::MySqlDialectParser;
+        let raw = "-- a dump\nCREATE TABLE `film` (\n  `film_id` smallint unsigned NOT NULL AUTO_INCREMENT,\n  `rating` enum('G','PG') DEFAULT 'G' COMMENT 'MPAA rating',\n  `price` double(24,8) DEFAULT NULL,\n  PRIMARY KEY (`film_id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Films';\n";
+        let d = &MySqlDialectParser::MYSQL;
+        let tables = ekos_mysqlpsm::ddl::create_tables(raw, ekos_mysqlpsm::Flavor::MySql);
+        let comments = crate::sql_comments::mysql_comments(&tables, raw);
+        let (mut graph, report) =
+            parse_ddl_structural_report(&d.preprocess(raw), "f.sql", &*d.sqlparser_dialect());
+        assert!(report.skipped.is_empty(), "{report:?}");
+        apply_mysql_attributes(&mut graph, &tables);
+        assert_eq!(apply_sql_comments(&mut graph, &comments, "f.sql"), 2);
+        let film = graph
+            .objects
+            .iter()
+            .find(|o| o.kind == ObjectKind::Table)
+            .unwrap();
+        assert_eq!(film.properties["engine"], "InnoDB");
+        assert_eq!(film.properties["charset"], "utf8mb4");
+        assert_eq!(film.properties["description"], "Films");
+        let cols = film.properties["columns"].as_array().unwrap();
+        assert_eq!(cols[0]["unsigned"], true);
+        assert_eq!(cols[0]["auto_increment"], true);
+        assert_eq!(cols[1]["values"], serde_json::json!(["G", "PG"]));
+        assert_eq!(cols[1]["description"], "MPAA rating");
+        assert_eq!(cols[1]["description_line"], 2);
+        assert_eq!(cols[2]["declared_type"], "double(24,8)");
     }
 
     /// GitHub issue #3's second root cause: a DDL script with multiple `CREATE TABLE`

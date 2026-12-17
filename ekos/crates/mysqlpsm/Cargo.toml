@@ -1,0 +1,15 @@
+[package]
+name = "ekos-mysqlpsm"
+description = "RFC 0323 — MySQL and MariaDB scripts, DDL attributes and a stored-program parser producing RFC 0163's procedural IR"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ekos-plpgsql.workspace = true
+
+[dev-dependencies]
+walkdir.workspace = true

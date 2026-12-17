@@ -37,6 +37,8 @@ members = [
     "crates/plpgsql",
     "crates/plsql",
     "crates/tsql",
+    "crates/mysqlpsm",
+    "crates/ddl-replay",
     "crates/talend",
     "crates/cli",
     "crates/evals",
@@ -178,6 +180,8 @@ ekos-migrate-report                = { path = "crates/migrate-report", version =
 ekos-plpgsql                       = { path = "crates/plpgsql", version = "1.4.3" }
 ekos-plsql                         = { path = "crates/plsql", version = "1.4.3" }
 ekos-tsql                          = { path = "crates/tsql", version = "1.4.3" }
+ekos-mysqlpsm                      = { path = "crates/mysqlpsm", version = "1.4.3" }
+ekos-ddl-replay                    = { path = "crates/ddl-replay", version = "1.4.3" }
 ekos-talend                        = { path = "crates/talend", version = "1.4.3" }
 ekos-simulation                    = { path = "crates/simulation", version = "1.4.3" }
 ekos-sql-dialect-sdk               = { path = "crates/sql-dialect-sdk", version = "1.4.3" }

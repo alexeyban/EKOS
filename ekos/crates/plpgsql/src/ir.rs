@@ -65,6 +65,11 @@ pub enum LoopKind {
         var: String,
         array: String,
     },
+    /// RFC 0323: MySQL's `REPEAT … UNTIL cond END REPEAT` — the body runs first, then `until` is
+    /// tested, so it is not a `While` with the condition negated.
+    Repeat {
+        until: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

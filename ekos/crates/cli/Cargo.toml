@@ -79,6 +79,7 @@ ekos-migrate-dq.workspace = true
 ekos-migrate-logic.workspace = true
 ekos-plpgsql.workspace = true
 ekos-tsql.workspace = true
+ekos-mysqlpsm.workspace = true
 ekos-migrate-report.workspace = true
 ekos-migrate-validate.workspace = true
 ekos-migrate-target-clickhouse.workspace = true

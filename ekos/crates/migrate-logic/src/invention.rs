@@ -341,7 +341,9 @@ fn node_atoms(node: &ProcStmt, found: &mut RoutineAtoms) {
 
 fn loop_atoms(kind: &LoopKind, found: &mut RoutineAtoms) {
     match kind {
-        LoopKind::While { condition } => expression_atoms(condition, found),
+        LoopKind::While { condition } | LoopKind::Repeat { until: condition } => {
+            expression_atoms(condition, found)
+        }
         LoopKind::ForRange { from, to, .. } => {
             expression_atoms(from, found);
             expression_atoms(to, found);

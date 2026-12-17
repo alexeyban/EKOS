@@ -37,6 +37,9 @@ pub struct SqlComment {
     pub text: String,
     /// 1-indexed line of the `COMMENT` keyword in the original file, for `SourceLocation::at`.
     pub line: u32,
+    /// RFC 0323: written inside the `CREATE TABLE` (MySQL's `COMMENT '…'` clause) rather than as a
+    /// statement of its own.
+    pub inline: bool,
 }
 
 impl SqlComment {
@@ -89,6 +92,37 @@ pub fn extract_sql_comments(sql: &str) -> Vec<SqlComment> {
     out
 }
 
+/// RFC 0323: MySQL states a table's and a column's description inside `CREATE TABLE`, as a
+/// `COMMENT '…'` clause — its `COMMENT ON`.
+pub fn mysql_comments(tables: &[ekos_mysqlpsm::ddl::TableAttrs], sql: &str) -> Vec<SqlComment> {
+    let line = |offset: usize| sql[..offset.min(sql.len())].matches('\n').count() as u32 + 1;
+    let mut out = vec![];
+    for t in tables {
+        if let Some(c) = t.comment.as_deref().filter(|c| !c.trim().is_empty()) {
+            out.push(SqlComment {
+                target: CommentTarget::Table(t.name.clone()),
+                text: c.to_string(),
+                line: line(t.offset),
+                inline: true,
+            });
+        }
+        for col in &t.columns {
+            if let Some(c) = col.comment.as_deref().filter(|c| !c.trim().is_empty()) {
+                out.push(SqlComment {
+                    target: CommentTarget::Column {
+                        table: t.name.clone(),
+                        column: col.name.clone(),
+                    },
+                    text: c.to_string(),
+                    line: line(t.offset),
+                    inline: true,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// RFC 0321: SQL Server states a table's or column's description as an extended property named
 /// `MS_Description` (`EXEC sys.sp_addextendedproperty @name = N'MS_Description', …`) — its
 /// `COMMENT ON`.
@@ -113,6 +147,7 @@ fn ms_descriptions(sql: &str) -> Vec<SqlComment> {
                 },
                 text: p.value.clone(),
                 line,
+                inline: false,
             })
         })
         .collect()
@@ -186,6 +221,7 @@ fn parse_comment_on(
         target,
         text: text.trim().to_string(),
         line,
+        inline: false,
     })
 }
 

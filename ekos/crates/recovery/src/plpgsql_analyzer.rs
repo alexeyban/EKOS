@@ -168,14 +168,16 @@ impl CompilerPass for PlPgSqlAnalyzerPass {
 enum Lang {
     Pg,
     TSql,
+    /// RFC 0323: MySQL's stored programs, read with `MySqlDialect`.
+    MySql,
 }
 
 impl Lang {
     fn of(ir: &ProcedureIr) -> Self {
-        if ir.signature.language == "tsql" {
-            Self::TSql
-        } else {
-            Self::Pg
+        match ir.signature.language.as_str() {
+            "tsql" => Self::TSql,
+            ekos_mysqlpsm::LANGUAGE => Self::MySql,
+            _ => Self::Pg,
         }
     }
 
@@ -183,6 +185,7 @@ impl Lang {
         match self {
             Self::Pg => statement_footprint(sql),
             Self::TSql => crate::tsql_footprint::statement(sql),
+            Self::MySql => crate::mysql_footprint::statement(sql),
         }
     }
 
@@ -190,6 +193,7 @@ impl Lang {
         match self {
             Self::Pg => expression_footprint(e),
             Self::TSql => crate::tsql_footprint::expression(e),
+            Self::MySql => crate::mysql_footprint::expression(e),
         }
     }
 }
@@ -404,7 +408,10 @@ fn emit_procedure(
         Fidelity::Statements => "statements",
     };
     let is_plpgsql = ir.fidelity() != Fidelity::Signature;
-    if matches!(ir.signature.language.as_str(), "plpgsql" | "plsql" | "tsql") {
+    if matches!(
+        ir.signature.language.as_str(),
+        "plpgsql" | "plsql" | "tsql" | ekos_mysqlpsm::LANGUAGE
+    ) {
         stats.plpgsql += 1;
         match ir.fidelity() {
             Fidelity::Statements => stats.complete += 1,
@@ -734,7 +741,7 @@ fn statement_footprint_of(stmt: &ProcStmt, lang: Lang) -> Footprint {
         ProcStmt::Perform { sql, .. } if lang == Lang::TSql => {
             fp.merge(crate::tsql_footprint::call(sql))
         }
-        ProcStmt::Perform { sql, .. } => fp.merge(statement_footprint(&format!("SELECT {sql}"))),
+        ProcStmt::Perform { sql, .. } => fp.merge(lang.statement(&format!("SELECT {sql}"))),
         ProcStmt::Assign { expr: e, .. } => expr(&mut fp, e),
         ProcStmt::If { branches, .. } => {
             for (cond, _) in branches {
@@ -753,7 +760,7 @@ fn statement_footprint_of(stmt: &ProcStmt, lang: Lang) -> Footprint {
             }
         }
         ProcStmt::Loop { kind, .. } => match kind {
-            LoopKind::While { condition } => {
+            LoopKind::While { condition } | LoopKind::Repeat { until: condition } => {
                 expr(&mut fp, condition);
                 fp.predicates.extend(condition_predicates(condition));
             }

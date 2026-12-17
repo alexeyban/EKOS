@@ -1,0 +1,62 @@
+# RFC 0323 — the MySQL and MariaDB servers EKOS's MySQL support is developed and tested against.
+#
+# MySQL 8.4 and MariaDB 11.4 with the binary log on (row format, full row image), so the same
+# servers serve the live catalog, the DDL-replay property test and, later, ekos-cdc's MySQL
+# connector. Both start empty; `deploy/fixtures/mysql/load.sh` loads Sakila and creates the
+# read-only user `ekos_ro`.
+#
+# Usage:
+#   docker compose -f docker-compose.mysql.yml up -d
+#   deploy/fixtures/mysql/load.sh                  # Sakila into both, ekos_ro
+#   EKOS_MYSQL_LIVE=1 cargo test -p ekos-plugin-mysql --test live    (from ekos/)
+#   docker compose -f docker-compose.mysql.yml down -v
+#
+# The passwords are deliberately local-only; the ports are bound to loopback.
+services:
+  mysql:
+    image: mysql:8.4
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+    environment:
+      MYSQL_ROOT_PASSWORD: ekos-root-local-only
+      TZ: UTC
+    ports:
+      - "127.0.0.1:53306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  mariadb:
+    image: mariadb:11.4
+    command:
+      - --server-id=2
+      - --log-bin=mariadb-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+    environment:
+      MARIADB_ROOT_PASSWORD: ekos-root-local-only
+      TZ: UTC
+    ports:
+      - "127.0.0.1:53307:3306"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+volumes:
+  mysql-data:
+  mariadb-data:

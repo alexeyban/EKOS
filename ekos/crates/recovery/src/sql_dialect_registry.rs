@@ -60,7 +60,8 @@ pub type DialectRegistry = HashMap<String, Box<dyn SqlDialectParser>>;
 pub fn build_dialect_registry() -> HashMap<String, Box<dyn SqlDialectParser>> {
     let mut registry: HashMap<String, Box<dyn SqlDialectParser>> = HashMap::new();
     registry.insert("generic".to_string(), Box::new(GenericDialectParser));
-    registry.insert("mysql".to_string(), Box::new(MySqlDialectParser));
+    registry.insert("mysql".to_string(), Box::new(MySqlDialectParser::MYSQL));
+    registry.insert("mariadb".to_string(), Box::new(MySqlDialectParser::MARIADB));
     registry.insert("postgres".to_string(), Box::new(PostgresDialectParser));
     // Alias preserved from `sql_transform_analyzer.rs`'s old private `dialect_for`, same
     // rationale as the mssql aliases below.

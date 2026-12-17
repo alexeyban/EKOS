@@ -140,7 +140,7 @@ impl Dialect {
         match self {
             Dialect::Sqlite => Box::new(ekos_plugin_sql_dialect_sqlite::SqliteDialectParser),
             Dialect::Postgres => Box::new(ekos_plugin_sql_dialect_postgres::PostgresDialectParser),
-            Dialect::Mysql => Box::new(ekos_plugin_sql_dialect_mysql::MySqlDialectParser),
+            Dialect::Mysql => Box::new(ekos_plugin_sql_dialect_mysql::MySqlDialectParser::MYSQL),
         }
     }
 }

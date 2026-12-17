@@ -42,7 +42,7 @@ pub const CHANGE_SET: &str = "SchemaChangeSet";
 /// The change kind (one per DDL operation).
 pub const CHANGE: &str = "SchemaChange";
 
-const LOGIC_VERSION: &str = "schema-history/2";
+const LOGIC_VERSION: &str = "schema-history/3";
 const MAX_FRAGMENT: usize = 2048;
 
 /// Directory names that say which engine a script is for; never a release name.
@@ -66,6 +66,52 @@ pub struct MigrationName {
     pub description: String,
     /// `KEY-NNNN` ticket ids in the description, upper-cased, in order, without repeats.
     pub tickets: Vec<String>,
+    /// RFC 0323: a script named by the releases it migrates between (`19.0.0-20.0.0.sql`, as
+    /// Dolibarr names them): `(from, to)`. Such a name carries no time, so `applied_at` is empty.
+    pub versions: Option<(String, String)>,
+}
+
+impl MigrationName {
+    /// A key that sorts scripts in the order they run: the time, or the target release with each
+    /// number zero-padded (`00019.00000.00000`), so `3.2.0` comes before `10.0.0`.
+    pub fn order(&self) -> String {
+        match &self.versions {
+            Some((_, to)) => version_key(to),
+            None => self.applied_at.clone(),
+        }
+    }
+}
+
+/// `20.0.1` → `00020.00000.00001`.
+pub fn version_key(version: &str) -> String {
+    version
+        .split('.')
+        .map(|n| format!("{:0>5}", n))
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+/// Whether `v` is a dotted release number: two to four numbers (`3.2`, `20.0.0`).
+fn is_release(v: &str) -> bool {
+    let parts: Vec<&str> = v.split('.').collect();
+    (2..=4).contains(&parts.len())
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// RFC 0323: `19.0.0-20.0.0.sql` — the script that migrates release `19.0.0` to `20.0.0`.
+fn version_pair_name(stem: &str) -> Option<MigrationName> {
+    let (from, to) = stem.split_once('-')?;
+    if !(is_release(from) && is_release(to)) {
+        return None;
+    }
+    Some(MigrationName {
+        applied_at: String::new(),
+        description: format!("{from} to {to}"),
+        tickets: vec![],
+        versions: Some((from.to_string(), to.to_string())),
+    })
 }
 
 /// `202402020915_IDEMPIERE-6028.sql` → its time, description and tickets. `None` for any other
@@ -74,6 +120,9 @@ pub fn migration_name(file_name: &str) -> Option<MigrationName> {
     let stem = file_name
         .strip_suffix(".sql")
         .or_else(|| file_name.strip_suffix(".SQL"))?;
+    if let Some(name) = version_pair_name(stem) {
+        return Some(name);
+    }
     let (stamp, description) = stem.split_once('_')?;
     if !(stamp.len() == 12 || stamp.len() == 14) || !stamp.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -100,6 +149,7 @@ pub fn migration_name(file_name: &str) -> Option<MigrationName> {
         applied_at,
         description: description.to_string(),
         tickets: tickets_in(description),
+        versions: None,
     })
 }
 
@@ -549,6 +599,7 @@ fn operation(s: &Stmt, table: &str, a: usize, b: usize) -> Option<Vec<Change>> {
     match verb.as_str() {
         "ADD" => Some(add(s, table, a + 1, b)),
         "MODIFY" => Some(modify(s, table, a + 1, b)),
+        "CHANGE" => change_column(s, table, a + 1, b),
         "ALTER" => alter_column(s, table, a + 1, b).map(|c| vec![c]),
         "DROP" => drop_part(s, table, a + 1),
         "RENAME" => rename(s, table, a + 1).map(|c| vec![c]),
@@ -611,6 +662,30 @@ fn modify(s: &Stmt, table: &str, mut i: usize, b: usize) -> Vec<Change> {
             c
         })
         .collect()
+}
+
+/// RFC 0323: MySQL's `CHANGE [COLUMN] old new definition` — the whole column restated, under a
+/// new name when `new` differs: a `rename_column` (when renamed) and a `modify_column`.
+fn change_column(s: &Stmt, table: &str, mut i: usize, b: usize) -> Option<Vec<Change>> {
+    if s.is(i, "COLUMN") {
+        i += 1;
+    }
+    let (old, j) = s.name(i)?;
+    let col = column_def(s, j, b)?;
+    let mut out = vec![];
+    if !old.eq_ignore_ascii_case(&col.name) {
+        let mut r = Change::new("rename_column", Some(table.to_string()));
+        r.column = Some(ColumnSpec {
+            name: old,
+            ..Default::default()
+        });
+        r.name = Some(col.name.clone());
+        out.push(r);
+    }
+    let mut c = Change::new("modify_column", Some(table.to_string()));
+    c.column = Some(col);
+    out.push(c);
+    Some(out)
 }
 
 /// PostgreSQL's `ALTER [COLUMN] c TYPE t | SET DATA TYPE t | SET DEFAULT x | DROP DEFAULT |
@@ -924,7 +999,19 @@ fn kid(seed: &str) -> KirId {
 
 /// Byte ranges of the file's SQL statements: Oracle scripts split the way SQL*Plus reads them
 /// (PL/SQL units and SQL*Plus commands are not statements here), others on `;` outside quotes.
-fn statement_ranges(sql: &str, oracle: bool) -> Vec<(usize, usize)> {
+fn statement_ranges(
+    sql: &str,
+    oracle: bool,
+    mysql: Option<ekos_mysqlpsm::Flavor>,
+) -> Vec<(usize, usize)> {
+    if let Some(flavor) = mysql {
+        // RFC 0323: as the `mysql` client splits it (`DELIMITER`, `#` comments, backslash escapes).
+        return ekos_mysqlpsm::script::read(sql, flavor)
+            .units
+            .into_iter()
+            .map(|u| (u.code, u.end))
+            .collect();
+    }
     if oracle {
         return units(sql)
             .into_iter()
@@ -950,6 +1037,56 @@ fn statement_ranges(sql: &str, oracle: bool) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// RFC 0323: the MySQL flavour of a dialect name, `None` for other engines.
+fn mysql_flavor(dialect_name: &str) -> Option<ekos_mysqlpsm::Flavor> {
+    matches!(dialect_name, "mysql" | "mariadb").then(|| ekos_mysqlpsm::Flavor::of(dialect_name))
+}
+
+/// A statement as the classifier reads it: Oracle's quoting neutralised, or MySQL's rewritten.
+fn classifier_text(raw: &str, oracle: bool, mysql: Option<ekos_mysqlpsm::Flavor>) -> String {
+    match mysql {
+        _ if oracle => neutralize_quotes(raw),
+        Some(flavor) => mysql_for_classifier(raw, flavor),
+        None => raw.to_string(),
+    }
+}
+
+/// A MySQL statement as the classifier reads it, same length: backtick names in double quotes,
+/// and a backslash-escaped quote inside a string written as a doubled one (the classifier's
+/// tokens follow Oracle's quoting).
+fn mysql_for_classifier(stmt: &str, flavor: ekos_mysqlpsm::Flavor) -> String {
+    use ekos_mysqlpsm::lex::{Kind, tokens};
+    let mut b = stmt.as_bytes().to_vec();
+    for t in tokens(stmt, flavor) {
+        match t.kind {
+            Kind::Quoted => {
+                b[t.start] = b'"';
+                b[t.end - 1] = b'"';
+            }
+            Kind::Str if b[t.start] == b'\'' => {
+                double_escaped_quotes(&mut b[t.start + 1..t.end - 1])
+            }
+            _ => {}
+        }
+    }
+    String::from_utf8(b).unwrap_or_else(|_| stmt.to_string())
+}
+
+/// Inside a single-quoted MySQL string, each backslash-escaped quote `\'` written as `''`.
+fn double_escaped_quotes(body: &mut [u8]) {
+    let mut i = 0;
+    while i < body.len() {
+        if body[i] != b'\\' {
+            i += 1;
+            continue;
+        }
+        if body.get(i + 1) == Some(&b'\'') {
+            body[i] = b'\'';
+        }
+        i += 2;
+    }
+}
+
 /// Recover one migration script's change set. Pure. Empty when the file is not a migration script.
 pub fn recover_schema_history(
     source_path: &str,
@@ -967,6 +1104,10 @@ pub fn recover_schema_history(
         return (graph, stats);
     };
     let oracle = matches!(dialect_name, "oracle" | "plsql");
+    let mysql = mysql_flavor(dialect_name);
+    // The MySQL text the classifier reads: executable comments opened, installer directives code.
+    let same = mysql.map(|flavor| ekos_mysqlpsm::script::same_length(sql, flavor));
+    let sql = same.as_deref().unwrap_or(sql);
     let set_id = kid(&format!("schema-change-set:{source_path}"));
     let mut data: BTreeMap<String, usize> = BTreeMap::new();
     let mut unrecognized_lines: Vec<u32> = Vec::new();
@@ -977,13 +1118,9 @@ pub fn recover_schema_history(
         name: &name,
         engine: dialect_name,
     };
-    for (start, end) in statement_ranges(sql, oracle) {
+    for (start, end) in statement_ranges(sql, oracle, mysql) {
         let raw = &sql[start..end];
-        let text = if oracle {
-            neutralize_quotes(raw)
-        } else {
-            raw.to_string()
-        };
+        let text = classifier_text(raw, oracle, mysql);
         let line = line_of(sql, start);
         match classify(&text) {
             Classified::Changes(changes, unknown) => {
@@ -1009,14 +1146,27 @@ pub fn recover_schema_history(
         }
     }
     // Not the file name: a `File` object already carries that, and the engine twins share it.
-    let set_name = format!("{} {} ({dialect_name})", name.applied_at, name.description);
+    let set_name = match &name.versions {
+        Some(_) => format!("{} ({dialect_name})", name.description),
+        None => format!("{} {} ({dialect_name})", name.applied_at, name.description),
+    };
     let mut set = KirObject::new(set_name, ObjectKind::Custom(CHANGE_SET.into()));
     set.id = set_id;
+    let release = match &name.versions {
+        Some((_, to)) => Some(to.clone()),
+        None => release_of(source_path),
+    };
+    if let Some((from, _)) = &name.versions {
+        set.properties.insert("from_release".into(), json!(from));
+    } else {
+        set.properties
+            .insert("applied_at".into(), json!(name.applied_at));
+    }
     for (k, v) in [
-        ("applied_at", json!(name.applied_at)),
+        ("order", json!(name.order())),
         ("description", json!(name.description)),
         ("tickets", json!(name.tickets)),
-        ("release", json!(release_of(source_path))),
+        ("release", json!(release)),
         ("engine", json!(dialect_name)),
         ("source_path", json!(source_path)),
         ("ddl_statements", json!(ddl_statements)),
@@ -1477,7 +1627,7 @@ ALTER TABLE AD_WF_Responsible ADD CONSTRAINT Override_ADWFResponsible FOREIGN KE
                 continue;
             }
             sets += 1;
-            for (start, end) in statement_ranges(&sql, engine == "oracle") {
+            for (start, end) in statement_ranges(&sql, engine == "oracle", None) {
                 let text = neutralize_quotes(&sql[start..end]);
                 if let Classified::Changes(_, n) = classify(&text)
                     && n > 0
@@ -1523,5 +1673,41 @@ ALTER TABLE AD_WF_Responsible ADD CONSTRAINT Override_ADWFResponsible FOREIGN KE
         assert!(SchemaHistoryPass::applies_to(
             "migration/iD13/oracle/202402020915_IDEMPIERE-6028.sql"
         ));
+    }
+
+    /// RFC 0323: Dolibarr names a script by the releases it migrates between; MySQL's `CHANGE`
+    /// renames and restates a column; `-- VMYSQL…` statements are code; backslash escapes hold.
+    #[test]
+    fn mysql_version_pair_scripts() {
+        assert!(SchemaHistoryPass::applies_to(
+            "htdocs/install/mysql/migration/19.0.0-20.0.0.sql"
+        ));
+        assert!(!SchemaHistoryPass::applies_to(
+            "htdocs/install/mysql/migration/repair.sql"
+        ));
+        let sql = "-- comment\nALTER TABLE llx_c_paper_format CHANGE COLUMN libelle label varchar(128) NOT NULL;\n-- VMYSQL4.1 DROP INDEX uk_x on llx_t;\n-- VPGSQL8.2 DROP INDEX uk_x;\nINSERT INTO llx_const (name, value) VALUES ('A', 'it\\'s');\nALTER TABLE `llx_t` ADD COLUMN fk_x integer DEFAULT NULL AFTER rowid;\n";
+        let (g, stats) = recover_schema_history("migration/19.0.0-20.0.0.sql", sql, "mysql", None);
+        assert_eq!(stats.unrecognized, 0);
+        assert_eq!(stats.data_statements, 1);
+        let ops: Vec<&str> = g
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.kind, ObjectKind::Custom(k) if k == CHANGE))
+            .map(|o| o.properties["operation"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ops,
+            ["rename_column", "modify_column", "drop_index", "add_column"]
+        );
+        let set = g
+            .objects
+            .iter()
+            .find(|o| matches!(&o.kind, ObjectKind::Custom(k) if k == CHANGE_SET))
+            .unwrap();
+        assert_eq!(set.properties["release"], "20.0.0");
+        assert_eq!(set.properties["from_release"], "19.0.0");
+        assert_eq!(set.properties["order"], "00020.00000.00000");
+        assert!(!set.properties.contains_key("applied_at"));
+        assert_eq!(set.name, "19.0.0 to 20.0.0 (mysql)");
     }
 }

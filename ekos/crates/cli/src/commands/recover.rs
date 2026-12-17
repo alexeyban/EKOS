@@ -13,14 +13,15 @@ use ekos_recovery::{
     DbtAnalyzerPass, DependencyAnalyzerPass, DialectRule, DocumentSemanticsAnalyzerPass,
     DocumentSemanticsStats, ElixirAnalyzerPass, ElixirStats, GitAnalyzerPass, GitHubAnalyzerPass,
     GovernanceAnalyzerPass, JavaAnalyzerPass, JavaScriptAnalyzerPass, JavaScriptStats, JavaStats,
-    LlmRouter, LocalDocAnalyzerPass, MockLlmProvider, OracleCatalogPass, OracleCatalogStats,
-    OssieAnalyzerPass, PackageJsonAnalyzerPass, PentahoAnalyzerPass, PentahoStats,
-    PerlAnalyzerPass, PerlStats, PlPgSqlAnalyzerPass, PlPgSqlStats, PlSqlAnalyzerPass, PlSqlStats,
-    PythonAnalyzerPass, PythonStats, RequirementsAnalyzerPass, RustAnalyzerPass, RustStats,
-    SchemaHistoryPass, SchemaHistoryStats, SqlAnalyzerPass, SqlTransformAnalyzerPass,
-    SqlTransformStats, TSqlAnalyzerPass, TSqlStats, TalendAnalyzerPass, TalendStats, Task,
-    TreasuryAnalyzerPass, TriggerAnalyzerPass, TriggerStats, VerifiedQueryAnalyzerPass,
-    ViewAnalyzerPass, ViewStats, build_dialect_registry, llm::LlmProvider, resolve_dialect_name,
+    LlmRouter, LocalDocAnalyzerPass, MockLlmProvider, MySqlAnalyzerPass, MySqlStats,
+    OracleCatalogPass, OracleCatalogStats, OssieAnalyzerPass, PackageJsonAnalyzerPass,
+    PentahoAnalyzerPass, PentahoStats, PerlAnalyzerPass, PerlStats, PlPgSqlAnalyzerPass,
+    PlPgSqlStats, PlSqlAnalyzerPass, PlSqlStats, PythonAnalyzerPass, PythonStats,
+    RequirementsAnalyzerPass, RustAnalyzerPass, RustStats, SchemaHistoryPass, SchemaHistoryStats,
+    SqlAnalyzerPass, SqlTransformAnalyzerPass, SqlTransformStats, TSqlAnalyzerPass, TSqlStats,
+    TalendAnalyzerPass, TalendStats, Task, TreasuryAnalyzerPass, TriggerAnalyzerPass, TriggerStats,
+    VerifiedQueryAnalyzerPass, ViewAnalyzerPass, ViewStats, build_dialect_registry,
+    llm::LlmProvider, resolve_dialect_name,
 };
 use serde_json::json;
 use std::collections::HashMap;
@@ -255,6 +256,52 @@ fn print_plsql_stats(handles: &[Arc<std::sync::Mutex<PlSqlStats>>]) {
         t.anonymous_blocks,
         t.skipped,
         t.unterminated
+    );
+}
+
+/// RFC 0323: what the MySQL stored-program reader read from MySQL and MariaDB scripts.
+fn print_mysql_stats(handles: &[Arc<std::sync::Mutex<MySqlStats>>]) {
+    let mut t = MySqlStats::default();
+    for handle in handles {
+        let s = handle.lock().unwrap();
+        t.routines.routines += s.routines.routines;
+        t.routines.complete += s.routines.complete;
+        t.routines.partial += s.routines.partial;
+        t.routines.statements += s.routines.statements;
+        t.routines.unrecovered += s.routines.unrecovered;
+        t.triggers += s.triggers;
+        t.events += s.events;
+        t.statements += s.statements;
+        t.skipped += s.skipped;
+    }
+    if t.routines.routines == 0 && t.skipped == 0 {
+        return;
+    }
+    run_log::emit(
+        "mysql.parse",
+        "routines",
+        &json!({
+            "routines": t.routines.routines,
+            "complete": t.routines.complete,
+            "partial": t.routines.partial,
+            "triggers": t.triggers,
+            "events": t.events,
+            "statements": t.routines.statements,
+            "unrecovered": t.routines.unrecovered,
+            "skipped": t.skipped,
+        }),
+    );
+    println!(
+        "  MySQL stored programs: {} ({} complete, {} partial, {} triggers, {} events), {} statements, \
+         {} unrecovered; {} header(s) not read",
+        t.routines.routines,
+        t.routines.complete,
+        t.routines.partial,
+        t.triggers,
+        t.events,
+        t.routines.statements,
+        t.routines.unrecovered,
+        t.skipped
     );
 }
 
@@ -522,6 +569,7 @@ struct SqlStatsHandles {
     plpgsql: Vec<Arc<std::sync::Mutex<PlPgSqlStats>>>,
     plsql: Vec<Arc<std::sync::Mutex<PlSqlStats>>>,
     tsql: Vec<Arc<std::sync::Mutex<TSqlStats>>>,
+    mysql: Vec<Arc<std::sync::Mutex<MySqlStats>>>,
     views: Vec<Arc<std::sync::Mutex<ViewStats>>>,
     triggers: Vec<Arc<std::sync::Mutex<TriggerStats>>>,
     history: Vec<Arc<std::sync::Mutex<SchemaHistoryStats>>>,
@@ -770,6 +818,7 @@ impl RecoverSummary {
         print_plpgsql_stats(&sql_stats.plpgsql);
         print_plsql_stats(&sql_stats.plsql);
         print_tsql_stats(&sql_stats.tsql);
+        print_mysql_stats(&sql_stats.mysql);
         print_history_stats(&sql_stats.history);
         for (dialect, stats) in &sql_stats.live_catalogs {
             print_live_catalog_stats(*dialect, stats);
@@ -934,6 +983,9 @@ fn register_file_analysis_passes(
         // them separated, every byte offset unchanged.
         let text = if TSqlAnalyzerPass::applies_to(f.dialect_name) {
             ekos_tsql::ddl::views_same_length(f.sql)
+        } else if MySqlAnalyzerPass::applies_to(f.dialect_name) {
+            // RFC 0323: `DELIMITER`, executable comments and `DEFINER=` clauses, every offset kept.
+            ekos_mysqlpsm::ddl::views_same_length(f.sql, ekos_mysqlpsm::Flavor::of(f.dialect_name))
         } else {
             f.sql.to_string()
         };
@@ -965,7 +1017,8 @@ fn register_file_analysis_passes(
     // it whole.
     let oracle = PlSqlAnalyzerPass::applies_to(f.dialect_name);
     let tsql = TSqlAnalyzerPass::applies_to(f.dialect_name);
-    if TriggerAnalyzerPass::applies_to(f.sql) && !oracle && !tsql {
+    let mysql = MySqlAnalyzerPass::applies_to(f.dialect_name);
+    if TriggerAnalyzerPass::applies_to(f.sql) && !oracle && !tsql && !mysql {
         let trigger_pass = TriggerAnalyzerPass::new(
             f.rel_str,
             f.sql.to_string(),
@@ -998,6 +1051,14 @@ fn register_file_analysis_passes(
             TSqlAnalyzerPass::new(f.rel_str, f.sql.to_string()).with_file(f.file_key.to_string());
         sql_stats.tsql.push(tsql_pass.stats_handle());
         pass_manager.register(Box::new(tsql_pass));
+    }
+
+    // ── MySQL stored programs (RFC 0323) — the same objects, MySQL's language ──
+    if mysql {
+        let mysql_pass = MySqlAnalyzerPass::new(f.rel_str, f.sql.to_string(), f.dialect_name)
+            .with_file(f.file_key.to_string());
+        sql_stats.mysql.push(mysql_pass.stats_handle());
+        pass_manager.register(Box::new(mysql_pass));
     }
 
     // ── Schema history (RFC 0210) — a `<timestamp>_<description>.sql` migration script ──

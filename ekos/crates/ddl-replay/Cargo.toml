@@ -1,0 +1,17 @@
+[package]
+name = "ekos-ddl-replay"
+description = "RFC 0323 — MySQL and MariaDB table structure followed by replaying DDL statements in order"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ekos-mysqlpsm.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+mysql = { version = "28", default-features = false, features = ["minimal-rust"] }

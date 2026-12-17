@@ -29,7 +29,7 @@ fn no_entry_replaces_a_function_the_engine_has() {
 
 #[test]
 fn every_example_parses_and_cites_the_8_4_manual() {
-    let dialect = MySqlDialectParser.sqlparser_dialect();
+    let dialect = MySqlDialectParser::MYSQL.sqlparser_dialect();
     let mut ids = std::collections::BTreeSet::new();
     for e in ENTRIES {
         assert!(ids.insert(e.id), "duplicate {}", e.id);

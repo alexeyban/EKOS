@@ -1,28 +1,40 @@
-//! MySQL `SqlDialectParser` (RFC 0031).
+//! MySQL and MariaDB `SqlDialectParser` (RFC 0031, RFC 0323).
 //!
-//! Wraps `sqlparser::dialect::MySqlDialect`, which already tokenizes `#`-style line comments
-//! natively (confirmed against the pinned `sqlparser = "0.53"` — its tokenizer treats `#` as a
-//! MySQL/Snowflake/BigQuery single-line comment starter) — this alone fixes the `#`-comment
-//! parse failures from GitHub issue #3 simply by selecting the right dialect instead of
-//! `GenericDialect`, which has no such rule.
+//! Wraps `sqlparser::dialect::MySqlDialect`. RFC 0323 brought it to the standard of the Oracle
+//! dialect: [`preprocess`] reads the script with `ekos-mysqlpsm` the way the `mysql` client does
+//! (`DELIMITER`, executable comments `/*!50100 … */`, backticks, `#` and `-- ` comments), blanks
+//! each stored program — `ekos-mysqlpsm` reads those into the procedural IR — and rewrites the DDL
+//! forms the grammar lacks, one statement at a time and line for line, so every line number
+//! downstream is the file's own. The forms and why each is there: `ekos_mysqlpsm::ddl`.
 //!
-//! The one piece of real preprocessing this dialect needs is stripping `DELIMITER` directives:
-//! MySQL dump/script tooling conventionally wraps a stored procedure/function body in
-//! `DELIMITER $$ ... $$ DELIMITER ;` so the `mysql` CLI client doesn't split the body on its
-//! internal `;` statements. `DELIMITER` is a client-tool convention, not SQL grammar — no
-//! `sqlparser` dialect (or any real SQL parser) understands it, so it must be stripped, and the
-//! custom delimiter it declares must be normalized back to `;`, before parsing.
+//! Registered as `mysql` and `mariadb`; they differ only in `/*M! … */` comments, which MariaDB
+//! executes and MySQL ignores.
 
 use ekos_sql_dialect_sdk::{DialectFacts, DialectReference, RowLimit, SqlDialectParser};
 
 pub mod reference;
+use ekos_mysqlpsm::Flavor;
 use sqlparser::dialect::{Dialect, MySqlDialect};
 
-pub struct MySqlDialectParser;
+/// The dialect, under one of its two names.
+pub struct MySqlDialectParser {
+    name: &'static str,
+}
+
+impl MySqlDialectParser {
+    /// `mysql`.
+    pub const MYSQL: Self = Self { name: "mysql" };
+    /// `mariadb`.
+    pub const MARIADB: Self = Self { name: "mariadb" };
+
+    fn flavor(&self) -> Flavor {
+        Flavor::of(self.name)
+    }
+}
 
 impl SqlDialectParser for MySqlDialectParser {
     fn name(&self) -> &str {
-        "mysql"
+        self.name
     }
 
     fn sqlparser_dialect(&self) -> Box<dyn Dialect + Send + Sync> {
@@ -30,7 +42,7 @@ impl SqlDialectParser for MySqlDialectParser {
     }
 
     fn preprocess(&self, sql: &str) -> String {
-        strip_delimiter_directives(sql)
+        preprocess(sql, self.flavor())
     }
 
     /// RFC 0242/0243: the engine behaviour the text-to-SQL checks consult.
@@ -66,34 +78,35 @@ impl SqlDialectParser for MySqlDialectParser {
     }
 }
 
-/// Removes `DELIMITER <token>` lines and rewrites any occurrence of the custom delimiter token
-/// back to `;`, so the rest of the file parses as ordinary semicolon-terminated statements.
-/// Line-oriented on purpose — `DELIMITER` is always its own statement on its own line by
-/// convention (the `mysql` CLI requires this), so this doesn't need a full tokenizer.
-fn strip_delimiter_directives(sql: &str) -> String {
-    let mut current_delimiter = ";".to_string();
+/// The line breaks of `src`, and nothing else.
+fn blank(out: &mut String, src: &str) {
+    out.extend(src.chars().filter(|c| *c == '\n'));
+}
+
+/// RFC 0323: a MySQL script as `sqlparser` can read it (see the crate documentation).
+pub fn preprocess(sql: &str, flavor: Flavor) -> String {
+    let script = ekos_mysqlpsm::script::read(sql, flavor);
+    let text = ekos_mysqlpsm::script::same_length(sql, flavor);
     let mut out = String::with_capacity(sql.len());
-
-    for line in sql.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed
-            .strip_prefix("DELIMITER ")
-            .or_else(|| trimmed.strip_prefix("delimiter "))
+    let mut at = 0;
+    for u in &script.units {
+        blank(&mut out, &text[at..u.code]);
+        let stmt = &text[u.code..u.end];
+        if ekos_mysqlpsm::defines_routine(stmt, flavor)
+            || ekos_mysqlpsm::ddl::is_dump_control(stmt, flavor)
         {
-            current_delimiter = rest.trim().to_string();
-            continue;
-        }
-
-        if current_delimiter != ";" && trimmed.ends_with(current_delimiter.as_str()) {
-            let without_delim = &line[..line.len() - current_delimiter.len()];
-            out.push_str(without_delim);
-            out.push(';');
+            blank(&mut out, stmt);
         } else {
-            out.push_str(line);
+            out.push_str(&ekos_mysqlpsm::ddl::rewrite(stmt, flavor));
+            out.push(';');
         }
-        out.push('\n');
+        at = u.end;
+        // The terminator: `;` was written above; a longer custom one keeps only its line breaks.
+        if text.as_bytes().get(at) == Some(&b';') {
+            at += 1;
+        }
     }
-
+    blank(&mut out, &text[at..]);
     out
 }
 
@@ -102,18 +115,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn name_is_mysql() {
-        assert_eq!(MySqlDialectParser.name(), "mysql");
+    fn names_are_mysql_and_mariadb() {
+        assert_eq!(MySqlDialectParser::MYSQL.name(), "mysql");
+        assert_eq!(MySqlDialectParser::MARIADB.name(), "mariadb");
     }
 
     #[test]
-    fn preprocess_is_identity_when_no_delimiter_directive_present() {
+    fn preprocess_is_identity_for_plain_statements() {
         let sql = "CREATE TABLE t (id INT);\nSELECT * FROM t;\n";
-        assert_eq!(MySqlDialectParser.preprocess(sql), sql);
+        assert_eq!(MySqlDialectParser::MYSQL.preprocess(sql), sql);
     }
 
     #[test]
-    fn preprocess_strips_delimiter_directives_and_restores_semicolons() {
+    fn preprocess_blanks_stored_programs_and_keeps_lines() {
         let sql = "\
 DELIMITER $$
 CREATE PROCEDURE p()
@@ -122,19 +136,12 @@ BEGIN
 END$$
 DELIMITER ;
 ";
-        let out = MySqlDialectParser.preprocess(sql);
+        let out = MySqlDialectParser::MYSQL.preprocess(sql);
         assert!(
-            !out.contains("DELIMITER"),
-            "DELIMITER lines must be removed:\n{out}"
+            !out.contains("DELIMITER") && !out.contains("PROCEDURE"),
+            "{out}"
         );
-        assert!(
-            out.contains("SELECT 1;"),
-            "custom delimiter must be rewritten to ';':\n{out}"
-        );
-        assert!(
-            out.contains("END;"),
-            "custom delimiter must be rewritten to ';':\n{out}"
-        );
+        assert_eq!(out.lines().count(), sql.lines().count());
     }
 
     #[test]
@@ -149,7 +156,7 @@ DELIMITER ;
             "GenericDialect is expected to reject a leading '#' comment"
         );
 
-        let dialect = MySqlDialectParser.sqlparser_dialect();
+        let dialect = MySqlDialectParser::MYSQL.sqlparser_dialect();
         assert!(
             Parser::parse_sql(&*dialect, sql).is_ok(),
             "MySqlDialect is expected to accept a leading '#' comment"

@@ -33,6 +33,8 @@ pub mod llm;
 pub mod llm_description;
 pub mod llm_json;
 pub mod local_docs_analyzer;
+pub mod mysql_analyzer;
+pub mod mysql_footprint;
 pub mod ollama;
 pub mod openai;
 pub mod openai_responses;
@@ -114,6 +116,7 @@ pub use llm_description::{
 };
 pub use llm_json::strip_json_fences;
 pub use local_docs_analyzer::LocalDocAnalyzerPass;
+pub use mysql_analyzer::{MySqlAnalyzerPass, MySqlStats};
 pub use ollama::OllamaProvider;
 pub use openai::OpenAiProvider;
 pub use openai_responses::OpenAiResponsesProvider;

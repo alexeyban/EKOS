@@ -56,6 +56,7 @@ ekos-plugin-sql-dialect-duckdb.workspace = true
 ekos-plugin-sql-dialect-oracle.workspace = true
 ekos-plsql.workspace = true
 ekos-tsql.workspace = true
+ekos-mysqlpsm.workspace = true
 ekos-plugin-sql-dialect-mssql.workspace = true
 ekos-plugin-sql-dialect-clickhouse.workspace = true
 glob.workspace = true

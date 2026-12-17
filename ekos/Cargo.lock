@@ -1373,6 +1373,7 @@ dependencies = [
  "ekos-migrate-report",
  "ekos-migrate-target-clickhouse",
  "ekos-migrate-validate",
+ "ekos-mysqlpsm",
  "ekos-observation-sdk",
  "ekos-ossie",
  "ekos-pg-live",
@@ -1556,6 +1557,16 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sqlparser",
+]
+
+[[package]]
+name = "ekos-ddl-replay"
+version = "1.8.3"
+dependencies = [
+ "ekos-mysqlpsm",
+ "mysql",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1819,6 +1830,14 @@ dependencies = [
  "sqlparser",
  "thiserror",
  "uuid",
+]
+
+[[package]]
+name = "ekos-mysqlpsm"
+version = "1.8.3"
+dependencies = [
+ "ekos-plpgsql",
+ "walkdir",
 ]
 
 [[package]]
@@ -2336,9 +2355,11 @@ dependencies = [
 name = "ekos-plugin-sql-dialect-mysql"
 version = "1.8.3"
 dependencies = [
+ "ekos-mysqlpsm",
  "ekos-sql-dialect-sdk",
  "mysql",
  "sqlparser",
+ "walkdir",
 ]
 
 [[package]]
@@ -2496,6 +2517,7 @@ dependencies = [
  "ekos-compiler-core",
  "ekos-kir",
  "ekos-ledger",
+ "ekos-mysqlpsm",
  "ekos-ossie",
  "ekos-plpgsql",
  "ekos-plsql",
