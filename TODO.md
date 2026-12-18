@@ -7796,7 +7796,10 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P3.C7 CDC bronze: 440/440 reconciled green, control fired on 249 (devlog_412)
 - [x] P3.C8 silver: 440 models, 3,190 of 3,206 dbt nodes pass, 1 real data finding (devlog_412)
 - [x] P3.C9 gold on DuckDB: three marts, every measure equal to silver (devlog_412)
-- [ ] P3.C10 Superset dashboard and Ask
+- [x] P3.C10 Superset and Ask on a local model: answer, refusal → mart change → answer, refusal; dashboard trusted (devlog_413)
 - [x] P3.C11 change scenario: extrafield → binlog DDL → `lakehouse sync` new_nullable_column applied (devlog_412)
-- [ ] P3.C12 trace view; P3.C13 snapshot/restore; P3.C14 recording, article, docs page
+- [x] P3.C12 `lakehouse trace` (RFC 0326) (devlog_413)
+- [x] P3.C13 snapshot/restore rehearsed: 440/440 green after restore (devlog_413)
+- [ ] P3.C14 recording, article, docs page
+- [ ] `lakehouse dashboards publish` on DuckDB gold; a persistent catalog for the sandbox stack
 - [ ] Float-tolerant reconciliation of DOUBLE columns; gold proposal branch keyed by engine; joins through application-model keys

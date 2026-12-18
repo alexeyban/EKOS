@@ -33,6 +33,9 @@ payments, edits. The demo's unalterable log module is off: its key was encrypted
 | 6 Silver | 440 models, 3,206 dbt nodes: 3,190 pass, 13 warn, 3 errors — 2 generator bugs fixed, 1 a real orphan reference in Dolibarr's demo data |
 | 4/7 Marts | three marts described, resolved (one question asked and answered), approved, built on DuckDB, every measure equal to silver |
 | Change | a custom field added through Dolibarr's API (`ALTER TABLE llx_facture_extrafields ADD sales_channel`) reached ekos-cdc's schema history at its binlog position; `lakehouse sync` classified it `new_nullable_column` and applied it |
+| 8 Superset (P3.C10) | the marts file compiled as EKOS database `gold`; Ask on a local model (`qwen2.5-coder:3b`, Ollama): one answer; "sales by customer" refused (EKOS caught an invented column), then a mart change — `customer` added, approved, proposed, merged, published — and answered; one refusal; a dashboard built by Ask, its state first **failing** (stale Trino copies of the marts), then **trusted** and certified in Superset |
+| Trace (P3.C12) | `lakehouse trace` (RFC 0326): mart → silver → bronze → source column → PHP writers → migration DDL, each hop with its evidence; `FactureLigne::insert/update/update_total` write `llx_facturedet.total_ht` |
+| Snapshot (P3.C13) | 2.2 GB in 53 s; restore in 43 s; after the restore 1,524 Iceberg tables registered again and **440 of 440 green** again, ekos-cdc resumed from the restored offset |
 
 ## 4. Defects the estate found, fixed
 
@@ -44,16 +47,23 @@ payments, edits. The demo's unalterable log module is off: its key was encrypted
 | ekos-lakehouse gold | exact comparison of `DOUBLE` sums refused to publish | relative 1e-9 for sums (`ef0b52b`) |
 | ekos-lakehouse Dagster | 1 GB was too little for `lakehouse sync` over this ledger; the project's variables missing | the repository's `stack/dagster.override.yaml` |
 | ekos-cdc Iceberg sink | Polaris's token expired after an hour and streaming stopped | sign in again on 401/403 (`cd03dca`) |
+| EKOS name resolution | compiling the pipeline repository made 4,524 of 4,730 schema-history links ambiguous: silver's `sources.yml` declares every bronze table under the source's name | a dbt `source` is a reference, resolved only for names nothing else defines (`fccd6641`) |
+| ekos-lakehouse marts | after the gold engine switched to DuckDB, the Trino copies of the marts stayed in the dbt project and failed every silver run | `marts merge` removes the other engine's copy (`e96756d`) |
+| ekos-lakehouse dashboards | the dashboard path compared floating-point totals exactly (`3.684669700000001E5` ≠ `3.6846697E5`) | one rule with the dbt tests, relative 1e-9 (`26cba18`) |
+| the demo's snapshot | stopping the sandbox's Polaris emptied its in-memory catalog, orphaning every table | `scripts/catalog-register.py` registers each table again at its newest metadata file |
 
 ## 5. Open
 
 - Review and sign-off of the source model (P3.C4) by a person; in this run approvals were recorded by the agent
   running unattended, under a name that says so.
-- Superset dashboard and Ask (P3.C10), the trace view (P3.C12), snapshot and restore of the demo state (P3.C13),
-  the recording (P3.C14).
+- The recording (P3.C14).
+- `lakehouse dashboards publish` (dashboards from terms, RFC 0258) compiles and reconciles charts for Trino gold
+  only; on DuckDB gold the dashboard is built by Ask and chart-level reconciliation is not evaluated.
+- The sandbox stack's Polaris keeps its catalog in memory; a persistent catalog would make the register step
+  unnecessary.
 - A float-tolerant reconciliation for `DOUBLE` columns in bronze (today their rows and keys are compared, not
   their values).
 - The gold proposal branch is named by the description only: after switching `[extensions.lakehouse.gold]
-  engine`, the old engine's proposal is reused until its branch is deleted.
+  engine`, the old engine's proposal is reused until its branch is deleted (its merged copy is now removed).
 - A join through a key only Dolibarr's application model declares (invoice line → product) is asked about
   instead of used.
