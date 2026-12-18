@@ -932,6 +932,8 @@ On Dolibarr 24.0.4:
 constants = { MAIN_DB_PREFIX = "llx_" }   # only when the code does not define it
 ```
 
+A PHP application taken end to end, with measured results and what went wrong: [`docs/dolibarr.md`](dolibarr.md).
+
 ### MySQL and MariaDB change data capture (RFC 0306)
 
 ekos-cdc (`alexeyban/ekos-cdc`) reads the MySQL and MariaDB binlog as a replica, in pure Rust, with output

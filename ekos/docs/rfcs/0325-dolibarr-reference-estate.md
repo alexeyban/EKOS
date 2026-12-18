@@ -36,6 +36,7 @@ payments, edits. The demo's unalterable log module is off: its key was encrypted
 | 8 Superset (P3.C10) | the marts file compiled as EKOS database `gold`; Ask on a local model (`qwen2.5-coder:3b`, Ollama): one answer; "sales by customer" refused (EKOS caught an invented column), then a mart change — `customer` added, approved, proposed, merged, published — and answered; one refusal; a dashboard built by Ask, its state first **failing** (stale Trino copies of the marts), then **trusted** and certified in Superset |
 | Trace (P3.C12) | `lakehouse trace` (RFC 0326): mart → silver → bronze → source column → PHP writers → migration DDL, each hop with its evidence; `FactureLigne::insert/update/update_total` write `llx_facturedet.total_ht` |
 | Snapshot (P3.C13) | 2.2 GB in 53 s; restore in 43 s; after the restore 1,524 Iceberg tables registered again and **440 of 440 green** again, ekos-cdc resumed from the restored offset |
+| Recording (P3.C14) | one more measured run on the same day, 16 steps, 13:11: 440 of 440 green (control fired on 249), 6 of 6 mart measures equal, 2,751 tests pass and the same orphan fails; a value dropped by the stream and caught by `reconcile`; Ask right, refused and wrong ([`docs/dolibarr.md`](../../../docs/dolibarr.md)) |
 
 ## 4. Defects the estate found, fixed
 
@@ -51,6 +52,8 @@ payments, edits. The demo's unalterable log module is off: its key was encrypted
 | ekos-lakehouse marts | after the gold engine switched to DuckDB, the Trino copies of the marts stayed in the dbt project and failed every silver run | `marts merge` removes the other engine's copy (`e96756d`) |
 | ekos-lakehouse dashboards | the dashboard path compared floating-point totals exactly (`3.684669700000001E5` ≠ `3.6846697E5`) | one rule with the dbt tests, relative 1e-9 (`26cba18`) |
 | the demo's snapshot | stopping the sandbox's Polaris emptied its in-memory catalog, orphaning every table | `scripts/catalog-register.py` registers each table again at its newest metadata file |
+| the demo's snapshot | after a restart the catalog was registered before the object store answered, leaving every table orphaned | `state.sh` retries until it succeeds |
+| the demo's Dagster service | the container had no ekos-cdc binary: its `sync` recorded a plan with all 440 tables `full` (the lock file was right) | the binary is mounted (`EKOS_CDC_BIN`) |
 | EKOS identity | 245 of 246 review identity candidates were the generated pipeline's dbt models and source declarations | a dbt object is never a candidate (`a5db84c5`) |
 | EKOS Dolibarr model | `nameintable` ignored: four `llx_adherent` columns falsely missing | the model column is `nameintable` (`a5db84c5`) |
 | EKOS write behaviour | every table `no_updated_column`; 264 have a MySQL `ON UPDATE CURRENT_TIMESTAMP` column | `db_maintained` (`c7ec9f6d`) |
@@ -61,7 +64,10 @@ payments, edits. The demo's unalterable log module is off: its key was encrypted
   the repository's `review/decisions.md` (303 conflicts — the live database counted where claims disagree —, 139
   PII, 443 scope, 437 write behaviours, 16 identity pairs); `review/apply.sh <name>` records them and signs off,
   rehearsed on a copy of the workspace. Not yet run on the real ledger.
-- The recording (P3.C14).
+- A new column's first values: ekos-cdc leaves out a column bronze does not hold (RFC 0303 §4), and bronze gets it
+  only when `cdc run` starts again or the table's Dagster asset runs. `reconcile` reports the loss as `diverged`; the
+  order to follow is in ekos-lakehouse's `docs/cdc.md`. Closing the gap in the product is open.
+- MySQL has no single-table re-read (incremental snapshots); `lakehouse reload` accepts a `cdc` table but nothing runs it.
 - `lakehouse dashboards publish` (dashboards from terms, RFC 0258) compiles and reconciles charts for Trino gold
   only; on DuckDB gold the dashboard is built by Ask and chart-level reconciliation is not evaluated.
 - The sandbox stack's Polaris keeps its catalog in memory; a persistent catalog would make the register step

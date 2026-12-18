@@ -7800,6 +7800,10 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P3.C11 change scenario: extrafield → binlog DDL → `lakehouse sync` new_nullable_column applied (devlog_412)
 - [x] P3.C12 `lakehouse trace` (RFC 0326) (devlog_413)
 - [x] P3.C13 snapshot/restore rehearsed: 440/440 green after restore (devlog_413)
-- [ ] P3.C14 recording, article, docs page
+- [x] P3.C14 recording (16 steps, 13:11, with the publishing kit), article, docs page `docs/dolibarr.md` (devlog_415); publishing is the owner's
+- [ ] ekos-cdc / lakehouse: a new column's first values are dropped until bronze has it — let `lakehouse sync` add the column to bronze of a `cdc` table, or make ekos-cdc stop or re-read instead of leaving values out (devlog_415)
+- [ ] `lakehouse reload` accepts a `cdc` table, which has no load to run it: refuse it, or re-read the table; incremental snapshots on MySQL (devlog_415)
+- [ ] `lakehouse reconcile` prints `control n/a (no rows)` for a diverged table that has rows (devlog_415)
+- [ ] Ask / `ekos sql check`: a "this year" filter that reaches into last year passes every check (devlog_415)
 - [ ] `lakehouse dashboards publish` on DuckDB gold; a persistent catalog for the sandbox stack
 - [ ] Float-tolerant reconciliation of DOUBLE columns; gold proposal branch keyed by engine; joins through application-model keys
