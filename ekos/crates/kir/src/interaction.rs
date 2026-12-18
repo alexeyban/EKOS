@@ -7,7 +7,7 @@
 //! | Actor kind | From |
 //! |---|---|
 //! | `routine` | a `Procedure`, `View` or `Trigger`'s footprint (`reads`, `writes`, `inserts`, `updates`, `deletes`, RFC 0163/0169); a trigger also writes its own table |
-//! | `component` | a `JavaMethod`'s embedded SQL (`sql[]`, RFC 0209), grouped by the leading directories of the method's file |
+//! | `component` | a `JavaMethod`'s (RFC 0209) or `PhpSymbol`'s (RFC 0324) embedded SQL (`sql[]`), grouped by the leading directories of its file |
 //! | `etl_job` | a Kettle `TransformNode`'s `ReadsFrom` / `WritesTo` edge (RFC 0075), grouped by its `.ktr` / `.kjb` file |
 //!
 //! **Observed** access is added from `ObservedAccess` facts ([`Matrix::add_observed`], RFC 0256 §3.2),
@@ -317,7 +317,7 @@ impl Declared<'_> {
         }
     }
 
-    /// A Java method's SQL, under its file's component.
+    /// A Java method's or PHP function's SQL, under its file's component.
     fn method(&mut self, o: &KirObject) {
         let Some(path) = self.input.method_paths.get(&o.id) else {
             return;
@@ -433,7 +433,8 @@ pub fn declared(
             {
                 d.routine(k, o);
             }
-            Some("JavaMethod") => d.method(o),
+            // PHP states its SQL in the same shape as Java (RFC 0324).
+            Some("JavaMethod" | "PhpSymbol") => d.method(o),
             _ => {}
         }
     }
@@ -1388,5 +1389,37 @@ mod tests {
         );
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].kind, FindingKind::MultipleWritingSystems);
+    }
+
+    /// RFC 0324: a PHP method's SQL makes its file's component an actor, as a Java method's does.
+    #[test]
+    fn php_symbols_are_components() {
+        let method = obj(
+            "Facture::create",
+            "PhpSymbol",
+            json!({"sql": [{"text": "INSERT INTO llx_facture (ref) VALUES (x)", "inserts": ["llx_facture"]}]}),
+        );
+        let objects = vec![table("llx_facture"), method.clone()];
+        let paths = HashMap::from([(
+            method.id,
+            "compta/facture/class/facture.class.php".to_string(),
+        )]);
+        let m = declared(
+            &objects,
+            &[],
+            &DeclaredInput {
+                method_paths: &paths,
+                component_depth: 1,
+            },
+        );
+        let row = m
+            .row("llx_facture")
+            .expect("the PHP method writes the table");
+        let actor = row.keys().next().unwrap();
+        assert_eq!(
+            (actor.kind, actor.name.as_str()),
+            (ActorKind::Component, "compta")
+        );
+        assert!(row.values().next().unwrap().writes());
     }
 }

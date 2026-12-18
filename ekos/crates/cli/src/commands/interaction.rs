@@ -25,14 +25,17 @@ fn s<'a>(o: &'a KirObject, k: &str) -> Option<&'a str> {
     o.properties.get(k).and_then(Value::as_str)
 }
 
-/// The source file of every `JavaMethod` that states SQL, from its first evidence record. A
-/// method in test code is left out, so it is no actor.
+/// The source file of every `JavaMethod` or `PhpSymbol` (RFC 0324) that states SQL, from its first
+/// evidence record. A method in test code is left out, so it is no actor.
 fn method_paths(
     objects: &[KirObject],
     ledger: &dyn KnowledgeReader,
 ) -> Result<HashMap<KirId, String>> {
     let mut out = HashMap::new();
-    for o in objects.iter().filter(|o| is_custom(o, "JavaMethod")) {
+    for o in objects
+        .iter()
+        .filter(|o| is_custom(o, "JavaMethod") || is_custom(o, "PhpSymbol"))
+    {
         let states_sql = o
             .properties
             .get("sql")
