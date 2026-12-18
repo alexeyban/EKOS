@@ -57,7 +57,9 @@ use sha2::{Digest, Sha256};
 ///   project's encryption key (`routine.encryption.key.v1=…`), both stored by earlier versions.
 /// - **v11** (RFC 0262, 2026-11-21): the `localdocs` observer skips Talend's generated
 ///   `documentations/generated/` (pages Studio renders from the job items).
-pub const PIPELINE_LOGIC_VERSION: u32 = 11;
+/// - **v12** (RFC 0324, 2026-12-18): the `php` observer captures every `.php` file. A workspace built
+///   before it kept its cached build, so its PHP code was never observed (found on Dolibarr).
+pub const PIPELINE_LOGIC_VERSION: u32 = 12;
 
 /// SHA-256 content hash used to address artifacts and ledger entries.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
