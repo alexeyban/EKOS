@@ -7790,7 +7790,7 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P3.C1 environment: Dolibarr 24.0.4 + MySQL 8.4 (binlog), demo company, API key, activity generator (devlog_412)
 - [x] P3.C2 compile: PHP + scripts + live catalog, 23,780 objects; PIPELINE_LOGIC_VERSION 12 (devlog_412)
 - [x] P3.C3 estate docs, 552 pages; PHP writers in "Writers and readers" (devlog_412)
-- [ ] P3.C4 review and sign-off by a person
+- [ ] P3.C4 review and sign-off by a person — drafted with evidence (`review/decisions.md`), apply script rehearsed; waiting for the person (devlog_414)
 - [x] P3.C5 three mart requirements, one question answered (devlog_412)
 - [x] P3.C6 extraction: cdc for 431 of 440 tables (devlog_412)
 - [x] P3.C7 CDC bronze: 440/440 reconciled green, control fired on 249 (devlog_412)

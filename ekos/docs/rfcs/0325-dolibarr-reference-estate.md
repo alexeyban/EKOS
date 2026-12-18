@@ -51,11 +51,16 @@ payments, edits. The demo's unalterable log module is off: its key was encrypted
 | ekos-lakehouse marts | after the gold engine switched to DuckDB, the Trino copies of the marts stayed in the dbt project and failed every silver run | `marts merge` removes the other engine's copy (`e96756d`) |
 | ekos-lakehouse dashboards | the dashboard path compared floating-point totals exactly (`3.684669700000001E5` ≠ `3.6846697E5`) | one rule with the dbt tests, relative 1e-9 (`26cba18`) |
 | the demo's snapshot | stopping the sandbox's Polaris emptied its in-memory catalog, orphaning every table | `scripts/catalog-register.py` registers each table again at its newest metadata file |
+| EKOS identity | 245 of 246 review identity candidates were the generated pipeline's dbt models and source declarations | a dbt object is never a candidate (`a5db84c5`) |
+| EKOS Dolibarr model | `nameintable` ignored: four `llx_adherent` columns falsely missing | the model column is `nameintable` (`a5db84c5`) |
+| EKOS write behaviour | every table `no_updated_column`; 264 have a MySQL `ON UPDATE CURRENT_TIMESTAMP` column | `db_maintained` (`c7ec9f6d`) |
 
 ## 5. Open
 
-- Review and sign-off of the source model (P3.C4) by a person; in this run approvals were recorded by the agent
-  running unattended, under a name that says so.
+- Review and sign-off of the source model (P3.C4) by a person: every decision is drafted with its evidence in
+  the repository's `review/decisions.md` (303 conflicts — the live database counted where claims disagree —, 139
+  PII, 443 scope, 437 write behaviours, 16 identity pairs); `review/apply.sh <name>` records them and signs off,
+  rehearsed on a copy of the workspace. Not yet run on the real ledger.
 - The recording (P3.C14).
 - `lakehouse dashboards publish` (dashboards from terms, RFC 0258) compiles and reconciles charts for Trino gold
   only; on DuckDB gold the dashboard is built by Ask and chart-level reconciliation is not evaluated.
