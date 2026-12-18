@@ -34,8 +34,9 @@ pub struct SimilarityScore {
 /// Bump when `DefaultResolver`'s scoring changes what it proposes. `ekos compile`'s semantic pass
 /// runs the resolver and caches its output by input only, so its version string carries this
 /// number (a test there checks it): otherwise a scoring change is served from the cache.
-/// `2` = RFC 0224 (word-level candidates); `3` = equal columns no longer outweigh the words.
-pub const SCORING_VERSION: u32 = 3;
+/// `2` = RFC 0224 (word-level candidates); `3` = equal columns no longer outweigh the words;
+/// `4` = dbt models and sources are never candidates (RFC 0325).
+pub const SCORING_VERSION: u32 = 4;
 
 /// A proposed merge of two or more `KirObject`s into one canonical identity.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -591,6 +592,14 @@ fn candidate_blocks(objects: &[KirObject]) -> HashMap<(String, String), Vec<usiz
         // same-named table recovered from a script would erase exactly the difference the
         // code ↔ database conflicts report; two owners' tables of one name are two tables.
         if obj.properties.get("origin").and_then(|v| v.as_str()) == Some("live") {
+            continue;
+        }
+        // RFC 0325: a dbt object is not an identity question. A model is keyed by its file in its
+        // project; a `source` declares a relation something else defines. Compiling a generated
+        // pipeline into the ledger made 245 of Dolibarr's 246 identity candidates silver models
+        // and source declarations paired with each other and with the scripts' tables
+        // (`llx_facture = llx_facturedet`), all for a person to reject.
+        if obj.properties.contains_key("dbt_kind") {
             continue;
         }
         let norm = similarity::normalize(&obj.name);
@@ -1408,6 +1417,36 @@ mod tests {
         assert_eq!(result.proposals.len(), 1, "{:?}", result.proposals);
         let scripted: Vec<KirId> = g.objects[2..].iter().map(|o| o.id).collect();
         assert_eq!(result.proposals[0].source_ids.len(), 2);
+        assert!(
+            result.proposals[0]
+                .source_ids
+                .iter()
+                .all(|id| scripted.contains(id))
+        );
+    }
+
+    /// RFC 0325: dbt models and source declarations are never candidates, with each other or with
+    /// a script's table; two scripted twins still merge.
+    #[test]
+    fn a_dbt_model_or_source_is_never_a_candidate() {
+        let dbt = |name: &str, kind: &str| {
+            KirObject::new(name, ObjectKind::Table)
+                .with_property("dbt_kind", serde_json::json!(kind))
+        };
+        let mut g = KirGraph::new();
+        for o in [
+            dbt("llx_facture", "source"),
+            dbt("llx_facturedet", "source"),
+            dbt("dolibarr__llx_facture", "model"),
+            dbt("dolibarr__llx_facturedet", "model"),
+            KirObject::new("llx_facture", ObjectKind::Table),
+            KirObject::new("LLX_FACTURE", ObjectKind::Table),
+        ] {
+            g.add_object(o);
+        }
+        let result = DefaultResolver::new().resolve(&g);
+        let scripted: Vec<KirId> = g.objects[4..].iter().map(|o| o.id).collect();
+        assert_eq!(result.proposals.len(), 1, "{:?}", result.proposals);
         assert!(
             result.proposals[0]
                 .source_ids

@@ -730,7 +730,7 @@ impl CompilerPass for SemanticCompilerPass {
     /// candidates; the suffix is `ekos_identity::SCORING_VERSION`.
     fn version(&self) -> &str {
         // v4: two foreign keys between the same tables are no longer merged into one.
-        "v4-identity3"
+        "v4-identity4"
     }
 
     fn cache_inputs(&self) -> Vec<String> {

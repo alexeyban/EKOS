@@ -44,7 +44,7 @@ pub const DOLIBARR_FAMILY: &str = "dolibarr";
 const DOLIBARR_BASE: &str = "commonobject";
 
 /// Bump when the output changes for unchanged input.
-pub const LOGIC_VERSION: &str = "php-analyzer/3";
+pub const LOGIC_VERSION: &str = "php-analyzer/4";
 
 /// What one run read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -128,7 +128,7 @@ impl CompilerPass for PhpAnalyzerPass {
 
     fn version(&self) -> &str {
         // RFC 0170 predicates are part of the output; a test holds the literal to both versions.
-        "php-analyzer/3+predicates/8"
+        "php-analyzer/4+predicates/8"
     }
 
     fn cache_inputs(&self) -> Vec<String> {
@@ -903,7 +903,7 @@ fn dolibarr_model(project: &Project<'_>, graph: &mut KirGraph, stats: &mut PhpSt
             let acc = tables.entry(format!("{prefix}{element}")).or_default();
             for f in &c.fields {
                 acc.columns
-                    .entry(f.column.clone())
+                    .entry(stored_column(f).to_string())
                     .or_insert_with(|| model_column(project, &prefix, p, f));
             }
             acc.classes.push((c, p));
@@ -965,6 +965,18 @@ fn dolibarr_model(project: &Project<'_>, graph: &mut KirGraph, stats: &mut PhpSt
     }
 }
 
+/// The table column a `$fields` entry is stored in: `nameintable` when it says (`'typeid' =>
+/// array(…, 'nameintable' => 'fk_adherent_type')`), else the key. Keying the model by the key made
+/// Dolibarr's `typeid`, `civility_id`, `country_id` and `status` look missing from `llx_adherent`
+/// (RFC 0325).
+fn stored_column(f: &FieldDecl) -> &str {
+    f.attrs
+        .get("nameintable")
+        .map(String::as_str)
+        .filter(|n| !n.is_empty())
+        .unwrap_or(&f.column)
+}
+
 /// One `$fields` entry in `ModelTable.columns`' shape.
 fn model_column(project: &Project<'_>, prefix: &str, p: &Parsed, f: &FieldDecl) -> Value {
     let mut c = serde_json::Map::new();
@@ -977,6 +989,9 @@ fn model_column(project: &Project<'_>, prefix: &str, p: &Parsed, f: &FieldDecl) 
     }
     if let Some(l) = attr("label") {
         c.insert("business_name".into(), json!(l));
+    }
+    if stored_column(f) != f.column {
+        c.insert("field".into(), json!(f.column));
     }
     if let Some(d) = attr("comment") {
         c.insert("description".into(), json!(d));
@@ -1065,6 +1080,7 @@ class BOM extends CommonObject implements Countable {
         'rowid' => array('type' => 'integer', 'label' => 'TechnicalID', 'notnull' => 1, 'comment' => 'Id'),
         'fk_product' => array('type' => 'integer:Product:product/class/product.class.php:1', 'label' => 'Product'),
         'status' => array('type' => 'integer', 'label' => 'Status', 'arrayofkeyval' => array(0 => 'Draft', 1 => 'Enabled')),
+        'typeid' => array('type' => 'integer', 'label' => 'Type', 'nameintable' => 'fk_bom_type'),
     );
     public function validate() {
         $sql = "UPDATE ".MAIN_DB_PREFIX.$this->table_element." SET status = ".self::STATUS_DRAFT;
@@ -1179,6 +1195,9 @@ class BOM extends CommonObject implements Countable {
         assert_eq!(cols["rowid"]["description"], "Id");
         assert_eq!(cols["fk_product"]["references"], "llx_product");
         assert_eq!(cols["status"]["values"]["1"], "Enabled");
+        // `nameintable`: the column the field is stored in, the field's own name kept.
+        assert!(cols.get("typeid").is_none());
+        assert_eq!(cols["fk_bom_type"]["field"], "typeid");
         assert_eq!(stats.model_tables, 2);
         let product = model_table_kir_id_in(DOLIBARR_FAMILY, "llx_product", None);
         assert!(g.relationships.iter().any(|r| r.from == model.id
