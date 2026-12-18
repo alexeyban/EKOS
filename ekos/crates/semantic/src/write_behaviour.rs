@@ -26,6 +26,9 @@ pub const PO_ONLY: &str = "po_only";
 pub const RAW_SETS_UPDATED: &str = "raw_sql_sets_updated";
 pub const RAW_SKIPS_UPDATED: &str = "raw_sql_skips_updated";
 pub const NO_UPDATED_COLUMN: &str = "no_updated_column";
+/// RFC 0325: the database itself sets a column on every update (MySQL / MariaDB
+/// `ON UPDATE CURRENT_TIMESTAMP`, read by the live catalog as `on_update`), whatever code writes.
+pub const DB_MAINTAINED: &str = "db_maintained";
 
 pub const DELETED_BY_APP: &str = "deleted_by_app";
 pub const DELETED_BY_USERS: &str = "deleted_by_users";
@@ -252,6 +255,22 @@ fn column_names(table: &KirObject) -> BTreeSet<String> {
     }
 }
 
+/// The live column the database sets on every update, if any (the first, by name).
+fn db_maintained_column(table: &KirObject) -> Option<String> {
+    let Some(Value::Array(cols)) = table.properties.get("columns") else {
+        return None;
+    };
+    cols.iter()
+        .filter(|c| {
+            c.get("on_update")
+                .and_then(Value::as_str)
+                .is_some_and(|v| !v.is_empty())
+        })
+        .filter_map(|c| c.get("name").and_then(Value::as_str))
+        .min()
+        .map(str::to_string)
+}
+
 /// One table's classes.
 struct Classes {
     update: &'static str,
@@ -259,9 +278,16 @@ struct Classes {
     change_log: &'static str,
 }
 
-fn classify(f: &Facts, columns: &BTreeSet<String>, dictionary: Option<&Value>) -> Classes {
+fn classify(
+    f: &Facts,
+    columns: &BTreeSet<String>,
+    maintained: Option<&str>,
+    dictionary: Option<&Value>,
+) -> Classes {
     let flag = |k: &str| dictionary.and_then(|d| d.get(k)).and_then(Value::as_bool);
-    let update = if !columns.contains("updated") {
+    let update = if maintained.is_some() {
+        DB_MAINTAINED
+    } else if !columns.contains("updated") {
         NO_UPDATED_COLUMN
     } else if f.raw_updates == 0 {
         PO_ONLY
@@ -384,10 +410,17 @@ pub fn derive(
         let [table] = tables.as_slice() else {
             continue;
         };
-        let f = facts.remove(name).unwrap_or_default();
+        let mut f = facts.remove(name).unwrap_or_default();
         let dictionary = table.properties.get("dictionary");
         stats.dictionary |= dictionary.is_some();
-        let c = classify(&f, &column_names(table), dictionary);
+        let maintained = db_maintained_column(table);
+        if let Some(col) = &maintained {
+            f.evidence.push(json!({
+                "kind": "db_maintained", "column": col,
+                "on_update": "the database sets it on every update",
+            }));
+        }
+        let c = classify(&f, &column_names(table), maintained.as_deref(), dictionary);
         stats.tables += 1;
         *stats.update.entry(c.update).or_default() += 1;
         for d in &c.delete {
@@ -507,6 +540,29 @@ mod tests {
         assert_eq!(stats.tables, 7);
         assert!(stats.dictionary);
         assert_eq!(g.relationships.len(), 7, "one Describes per table");
+    }
+
+    #[test]
+    fn a_column_the_database_sets_on_update_is_db_maintained() {
+        let tms = KirObject::new("llx_facture", ObjectKind::Table)
+            .with_property("origin", json!("live"))
+            .with_property(
+                "columns",
+                json!([{ "name": "rowid" },
+                       { "name": "tms", "data_type": "timestamp", "on_update": "current_timestamp" }]),
+            );
+        let plain = live_table("llx_const", &["rowid", "name"]);
+        let (g, stats) = derive(&[tms, plain], &[], &HashMap::new());
+        assert_eq!(classes(&g, "llx_facture").0, DB_MAINTAINED);
+        assert_eq!(classes(&g, "llx_const").0, NO_UPDATED_COLUMN);
+        assert_eq!(stats.update[DB_MAINTAINED], 1);
+        let o = g.objects.iter().find(|o| o.name == "llx_facture").unwrap();
+        assert!(
+            o.properties
+                .to_owned()
+                .values()
+                .any(|v| v.to_string().contains("\"tms\""))
+        );
     }
 
     #[test]
