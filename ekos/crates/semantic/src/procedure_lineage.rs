@@ -52,6 +52,17 @@ pub fn is_live(o: &KirObject) -> bool {
     o.properties.get("origin").and_then(|v| v.as_str()) == Some(LIVE_ORIGIN)
 }
 
+/// `true` for a dbt `source` declaration (RFC 0117): a relation a dbt project reads and does not
+/// build. It names a table something else defines — a script, a database, another pipeline — so it
+/// is a reference, never a second definition of that table (RFC 0325: a compiled pipeline's
+/// `sources.yml` made 4,524 of Dolibarr's schema changes ambiguous).
+pub fn is_dbt_source(o: &KirObject) -> bool {
+    o.properties
+        .get("dbt_kind")
+        .and_then(serde_json::Value::as_str)
+        == Some("source")
+}
+
 /// Names → object ids, exact (the full name, unquoted and lower-cased per segment as
 /// `data_lineage` compares names) and by last dotted segment.
 ///
@@ -59,12 +70,16 @@ pub fn is_live(o: &KirObject) -> bool {
 /// file-derived object has the name. A database and the scripts that built it name the same
 /// tables; ranking them together would make every scripted table ambiguous and drop links that
 /// resolve today, while the catalog alone still resolves what no file defines.
+///
+/// RFC 0325: dbt `source` declarations ([`is_dbt_source`]) sit in a third layer, consulted only when
+/// neither a file nor a live catalog defines the name.
 #[derive(Default)]
 pub(crate) struct NameIndex {
     // Keyed by the inner `Uuid` (`KirId` is not `Ord`), so iteration — and edge order — is stable.
     exact: HashMap<String, BTreeSet<Uuid>>,
     tail: HashMap<String, BTreeSet<Uuid>>,
     live: Option<Box<NameIndex>>,
+    declared: Option<Box<NameIndex>>,
 }
 
 impl NameIndex {
@@ -72,6 +87,8 @@ impl NameIndex {
     pub(crate) fn add_object(&mut self, o: &KirObject) {
         if is_live(o) {
             self.live.get_or_insert_default().add(&o.name, o.id);
+        } else if is_dbt_source(o) {
+            self.declared.get_or_insert_default().add(&o.name, o.id);
         } else {
             self.add(&o.name, o.id);
         }
@@ -90,11 +107,17 @@ impl NameIndex {
     /// ones — in a stable order. For callers that can use *all* candidates honestly (trigger
     /// classification checks whether every definition agrees), never to pick one.
     pub(crate) fn candidates(&self, name: &str) -> Vec<KirId> {
-        let found = self.own_candidates(name);
-        match &self.live {
-            Some(live) if found.is_empty() => live.own_candidates(name),
-            _ => found,
-        }
+        self.layers()
+            .map(|l| l.own_candidates(name))
+            .find(|found| !found.is_empty())
+            .unwrap_or_default()
+    }
+
+    /// Files first, then the live catalog, then dbt source declarations.
+    fn layers(&self) -> impl Iterator<Item = &NameIndex> {
+        std::iter::once(self)
+            .chain(self.live.as_deref())
+            .chain(self.declared.as_deref())
     }
 
     fn own_candidates(&self, name: &str) -> Vec<KirId> {
@@ -114,10 +137,13 @@ impl NameIndex {
     }
 
     pub(crate) fn resolve(&self, name: &str) -> Result<(KirId, &'static str), bool> {
-        match (self.resolve_own(name), &self.live) {
-            (Err(false), Some(live)) => live.resolve_own(name),
-            (found, _) => found,
+        for layer in self.layers() {
+            match layer.resolve_own(name) {
+                Err(false) => continue,
+                found => return found,
+            }
         }
+        Err(false)
     }
 
     fn resolve_own(&self, name: &str) -> Result<(KirId, &'static str), bool> {
@@ -345,6 +371,38 @@ mod tests {
         let other = table("c_invoice", false);
         index.add_object(&other);
         assert_eq!(index.resolve("C_INVOICE"), Err(true));
+    }
+
+    #[test]
+    fn a_dbt_source_declaration_resolves_only_names_nothing_else_defines() {
+        let source = |name: &str| {
+            KirObject::new(name, ObjectKind::Table)
+                .with_property("dbt_kind", serde_json::json!("source"))
+                .with_property("dbt_source", serde_json::json!("doli_dolibarr"))
+        };
+        let scripted = table("llx_facturedet", false);
+        let declared_twin = source("llx_facturedet");
+        let live = table("llx_c_country", true);
+        let declared_live_twin = source("llx_c_country");
+        let declared_only = source("llx_bank");
+        let mut index = NameIndex::default();
+        for o in [
+            &scripted,
+            &declared_twin,
+            &live,
+            &declared_live_twin,
+            &declared_only,
+        ] {
+            index.add_object(o);
+        }
+        assert_eq!(
+            index.resolve("llx_facturedet").map(|r| r.0),
+            Ok(scripted.id)
+        );
+        assert_eq!(index.candidates("llx_facturedet"), [scripted.id]);
+        assert_eq!(index.resolve("llx_c_country").map(|r| r.0), Ok(live.id));
+        assert_eq!(index.resolve("llx_bank").map(|r| r.0), Ok(declared_only.id));
+        assert_eq!(index.resolve("nowhere"), Err(false));
     }
 
     #[test]

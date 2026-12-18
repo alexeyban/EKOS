@@ -65,19 +65,23 @@ pub fn link_transform_nodes_to_tables(graph: &mut KirGraph) {
     // RFC 0211: a live catalog's relations are used only for names no file-derived one has (see
     // `procedure_lineage::NameIndex`).
     let mut live_by_name: HashMap<String, Vec<KirId>> = HashMap::new();
+    // RFC 0325: a dbt `source` declaration only for names neither of the others has.
+    let mut declared_by_name: HashMap<String, Vec<KirId>> = HashMap::new();
     for obj in &graph.objects {
         // RFC 0169: a `View` is a relation a transformation reads from or writes (its own `Sink`).
         let is_view = matches!(&obj.kind, ObjectKind::Custom(k) if k == "View");
         if matches!(obj.kind, ObjectKind::Table | ObjectKind::Dataset) || is_view {
             let layer = if crate::procedure_lineage::is_live(obj) {
                 &mut live_by_name
+            } else if crate::procedure_lineage::is_dbt_source(obj) {
+                &mut declared_by_name
             } else {
                 &mut tables_by_name
             };
             layer.entry(name_key(&obj.name)).or_default().push(obj.id);
         }
     }
-    if tables_by_name.is_empty() && live_by_name.is_empty() {
+    if tables_by_name.is_empty() && live_by_name.is_empty() && declared_by_name.is_empty() {
         return;
     }
 
@@ -95,7 +99,11 @@ pub fn link_transform_nodes_to_tables(graph: &mut KirGraph) {
             continue;
         };
         let key = name_key(object_name);
-        let Some(matches) = tables_by_name.get(&key).or_else(|| live_by_name.get(&key)) else {
+        let Some(matches) = tables_by_name
+            .get(&key)
+            .or_else(|| live_by_name.get(&key))
+            .or_else(|| declared_by_name.get(&key))
+        else {
             continue;
         };
         let [table_id] = matches.as_slice() else {
