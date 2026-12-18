@@ -7784,3 +7784,19 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P3.17 lakehouse: Sakila 16/16 green on MySQL 8.4 and MariaDB 11.4 (devlog_411, lakehouse devlog_61)
 - [ ] Compressed transactions, partial JSON, spatial / VECTOR columns, tagged GTIDs, GTID-based resume (failover), heartbeat v2, MySQL 5.7/8.0 and MariaDB 10.x runs, RDS / Azure
 - [ ] RFC 0325 Dolibarr estate end to end (MySQL / MariaDB + PHP + CDC demo)
+
+## RFC 0325 — the Dolibarr reference estate (2026-12-18, in progress)
+
+- [x] P3.C1 environment: Dolibarr 24.0.4 + MySQL 8.4 (binlog), demo company, API key, activity generator (devlog_412)
+- [x] P3.C2 compile: PHP + scripts + live catalog, 23,780 objects; PIPELINE_LOGIC_VERSION 12 (devlog_412)
+- [x] P3.C3 estate docs, 552 pages; PHP writers in "Writers and readers" (devlog_412)
+- [ ] P3.C4 review and sign-off by a person
+- [x] P3.C5 three mart requirements, one question answered (devlog_412)
+- [x] P3.C6 extraction: cdc for 431 of 440 tables (devlog_412)
+- [x] P3.C7 CDC bronze: 440/440 reconciled green, control fired on 249 (devlog_412)
+- [x] P3.C8 silver: 440 models, 3,190 of 3,206 dbt nodes pass, 1 real data finding (devlog_412)
+- [x] P3.C9 gold on DuckDB: three marts, every measure equal to silver (devlog_412)
+- [ ] P3.C10 Superset dashboard and Ask
+- [x] P3.C11 change scenario: extrafield → binlog DDL → `lakehouse sync` new_nullable_column applied (devlog_412)
+- [ ] P3.C12 trace view; P3.C13 snapshot/restore; P3.C14 recording, article, docs page
+- [ ] Float-tolerant reconciliation of DOUBLE columns; gold proposal branch keyed by engine; joins through application-model keys
