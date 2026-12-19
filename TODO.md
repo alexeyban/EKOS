@@ -7808,15 +7808,16 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] `lakehouse dashboards publish` on DuckDB gold; a persistent catalog for the sandbox stack
 - [ ] Float-tolerant reconciliation of DOUBLE columns; gold proposal branch keyed by engine; joins through application-model keys
 
-## RFC 0308–0311 — Phase 4, the native lakehouse engine (2026-12-19, RFCs proposed)
+## RFC 0308–0311 — Phase 4, the native lakehouse engine (2026-12-19, RFCs accepted)
 
 - [x] P4.1 iceberg-rust write path: 9 write cases equal in Trino and Spark, no fork; no equality deletes (devlog_416)
 - [x] P4.2 SQL semantics: iDempiere silver 849/849, gold 4/4, load expressions 849/849; 27 of 53 probes differ (devlog_416)
 - [x] P4.3 silver runner: own runner (dbt v2 cannot target DataFusion; with DuckDB it fails on rebuild) (devlog_416)
 - [x] P4.4 RFCs 0308–0311 written
-- [ ] **Acceptance of RFC 0308–0311 by the owner** — nothing below starts before it
-- [ ] ekos-cdc: a public `TableReader` per connector (P4.7 needs it; the snapshot code is private and emits events)
-- [ ] P4.5 `lakehouse-engine`, `ekos-lake query`, `NativeReader`; P4.6 `Dialect::DataFusion`, probes as a live test
+- [x] RFC 0308–0311 accepted by the owner; `ekos-lake` is a separate binary (2026-12-19)
+- [x] P4.5 `lakehouse-engine`, `ekos-lake query`, `NativeReader`; DataFusion's canonical form passes the conformance kit (lakehouse devlog_64)
+- [ ] ekos-cdc: a public, streaming `TableReader` per connector (P4.7 needs it); the PostgreSQL and SQL Server snapshots hold a whole table in memory today — fix with it
+- [ ] P4.6 generators and `sqlgen` in DataFusion's dialect; the 53 probes as a live test
 - [ ] P4.7–P4.9 loader, key-set diff, schema evolution; P4.14 endpoint (queries only, sign-in) — release step 1
 - [ ] P4.10–P4.13 maintenance, runner, generators — release step 2
 - [ ] P4.16–P4.20 catalog, storage, Dagster glue, profiles, packaging

@@ -1,6 +1,6 @@
 # RFC 0310: the native model runner
 
-**Status:** proposed (2026-12-19), waiting for acceptance.
+**Status:** accepted (2026-12-19, by the owner).
 **Program:** RFC 0299, Phase 4, subtasks P4.12, P4.13. **With:** RFC 0308. **Decides:** D3, D4.
 
 ## 1. Decision

@@ -1,6 +1,6 @@
 # RFC 0308: the native lakehouse engine — DataFusion and iceberg-rust in place of Trino
 
-**Status:** proposed (2026-12-19), waiting for acceptance. No product code is written before that.
+**Status:** accepted (2026-12-19, by the owner).
 **Program:** RFC 0299 (Data Platform), Phase 4, subtasks P4.5–P4.11. The Phase 4 plan of 2026-12-19 calls
 this "RFC 0279"; that number was taken, and RFC 0299 had reserved 0308–0311.
 **With:** RFC 0309 (catalog and storage), RFC 0310 (silver runner), RFC 0311 (SQL endpoint).
@@ -40,10 +40,11 @@ table contents is the acceptance test, not code review.
    iceberg-datafusion does.
 2. **Crate `lakehouse-engine` in ekos-lakehouse**, behind our own traits (`Catalog`, `Commit`, `Storage`), so an
    iceberg-rust upgrade touches one crate.
-3. **Its own binary, `ekos-lake`** (N4), with `load`, `run`, `serve`, `maintain` and `query`. The plan preferred
+3. **Its own binary, `ekos-lake`** (N4, decided by the owner), with `load`, `run`, `serve`, `maintain` and `query`. The plan preferred
    one binary if its size allows. The spike's is 152 MiB stripped (41 MiB compressed), beside `ekos-lakehouse`'s
    182 MiB, and the endpoint and the loads run where the control plane need not be installed.
-4. **`NativeReader` implements `EngineReader`.** The dialect is `Dialect::Registered` (RFC 0255), as for DuckDB:
+4. **`NativeReader` implements `EngineReader`** in a light crate, `lake-client`, that talks to an `ekos-lake`
+   process over JSON lines. The control plane links neither DataFusion nor iceberg-rust. The dialect is `Dialect::Registered` (RFC 0255), as for DuckDB:
    no change in EKOS core. The spike's canonical form passes the conformance kit: 31 cases, 4 hashes, buckets.
 5. **Iceberg format version 2** (N5).
 
@@ -72,10 +73,10 @@ The plan records the strategy of each table with its reason, like a load mode.
 
 ### 4.2 Commit rules
 
-- A change is staged on a loaded table. If the catalog reports a conflict, an append is staged again. A change
-  that removes files is staged again only when no snapshot since the base added delete files or removed one of
-  its files. Otherwise the step runs again from the read. Without this rule a compaction would bring back rows
-  another writer deleted: the spike shows the stale commit refused, and does not yet test this re-check.
+- A change is staged on a loaded table. After a conflict an **append** is staged again on the new state. A
+  **compaction** is staged again only when every snapshot since its base is an append; otherwise it would bring
+  back rows another writer deleted. **Every other change** (replace, merge, copy-on-write) is not retried: its
+  step runs again from the read, because rows appended meanwhile may hold the same keys.
 - Compacted files keep the data sequence number of the snapshot they were read from, so a later delete still
   applies to them (tested).
 - An unknown outcome (timeout, 5xx) is not a failure: load the table and look for the snapshot id before retrying.

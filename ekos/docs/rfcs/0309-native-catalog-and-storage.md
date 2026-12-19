@@ -1,6 +1,6 @@
 # RFC 0309: catalog and storage of the native engine
 
-**Status:** proposed (2026-12-19), waiting for acceptance.
+**Status:** accepted (2026-12-19, by the owner).
 **Program:** RFC 0299, Phase 4, subtasks P4.16, P4.17. **With:** RFC 0308.
 
 ## 1. Decision (D2, N3)
