@@ -145,7 +145,9 @@ Coverage: 5,450 of the 5,452 queries generated for iDempiere and Dolibarr (the t
 - A full load's new columns and rows are one snapshot. An incremental load first adds, widens and renames columns
   as approved, and refuses a type the loaded rows cannot take.
 - A read that fails, or ends without saying so, commits nothing.
-- Watermark, key-set diff and tombstones (RFC 0225) and the mass-delete guard keep their rules and run facts.
+- Deletes: `lakehouse deletes` decides (bucketed key diff, mass-delete guard, facts, RFC 0225) with either engine,
+  and `ekos-lake tombstone` writes the marks, its keys on standard input. A key-set table, which the Trino profile
+  diffs unguarded in `deletes.sql`, takes the guarded diff here.
 
 ## 7. Limits and order
 
