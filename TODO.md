@@ -7816,9 +7816,12 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.4 RFCs 0308–0311 written
 - [x] RFC 0308–0311 accepted by the owner; `ekos-lake` is a separate binary (2026-12-19)
 - [x] P4.5 `lakehouse-engine`, `ekos-lake query`, `NativeReader`; DataFusion's canonical form passes the conformance kit (lakehouse devlog_64)
-- [ ] ekos-cdc: a public, streaming `TableReader` per connector (P4.7 needs it); the PostgreSQL and SQL Server snapshots hold a whole table in memory today — fix with it
-- [ ] P4.6 generators and `sqlgen` in DataFusion's dialect; the 53 probes as a live test
-- [ ] P4.7–P4.9 loader, key-set diff, schema evolution; P4.14 endpoint (queries only, sign-in) — release step 1
+- [x] ekos-cdc `cdc-read`: one table streamed, five databases; snapshot memory bounded (11.7 GB → 102 MB), conformance green on all five (ekos-cdc ba81f8c)
+- [x] P4.6 the dialect (`lake-sql`) and the engine's Trino functions; 199 recorded probes (lakehouse devlog_65)
+- [ ] `sqlgen` / `ekos sql check` in the native dialect; `ekos_sum` per group is row by row (no `GroupsAccumulator`): measure in P4.23
+- [x] P4.7 `ekos-lake load`: full and watermark loads from the plan; iDempiere on Oracle 849 of 849 tables equal to Trino's bronze (lakehouse devlog_66)
+- [x] P4.9 schema evolution: added, widened and renamed columns; a full load's columns in the same snapshot
+- [ ] P4.8 key-set diff, tombstones and the mass-delete guard; P4.14 endpoint (queries only, sign-in) — release step 1
 - [ ] P4.10–P4.13 maintenance, runner, generators — release step 2
 - [ ] P4.16–P4.20 catalog, storage, Dagster glue, profiles, packaging
 - [ ] P4.21–P4.24 equivalence, all reference estates, measurements, docs and demo

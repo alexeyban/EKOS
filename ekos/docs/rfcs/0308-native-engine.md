@@ -97,37 +97,54 @@ spike has not proven.
 
 ## 5. SQL
 
-`Dialect::DataFusion` for the generators. Statements are explicit where the engines differ:
+Two parts, because the text of a statement does not show its types (amended 2026-12-19, P4.6):
+
+- **The dialect** (`lake-sql`) rewrites a Trino query by a whitelist and refuses a construct without a rule, by
+  name. Hand-written and translated SQL goes through it too.
+- **The engine's functions** (`ekos_add`, `ekos_to_bigint`, `ekos_text`, `ekos_sum`, …) see the types and give
+  Trino's value, Trino's result type and Trino's errors.
+
+Trino's answers to 199 expressions, with their types, and its result types for 1,445 pairs of numbers are
+recorded in the repository, and a test without Trino holds the engine to them. One of the 199 fails where Trino
+answers (an exponent in a text cast to a decimal); none gives another answer.
 
 | Topic | Trino | DataFusion | Rule |
 | --- | --- | --- | --- |
-| Quoted identifiers | folded to lower case | kept | rendered in lower case; every generated statement fails otherwise |
-| `timestamp with time zone` | keeps the zone | a plain timestamp when the session has no zone | session zone `+00:00`; pinned by a test |
-| Cast to integer of 2.5 | 3 | **2** | `round` first |
-| `bigint` overflow | error | **wraps** | checked arithmetic where a sum can reach it |
-| `concat('a', NULL)` | NULL | `a` | `\|\|` |
-| `greatest(1, NULL, 3)` | NULL | 3 | explicit `CASE` |
-| `LIKE` backslash | a plain character | an escape | explicit `ESCAPE` |
-| `'1' = 1` | error | true | explicit cast |
-| Decimal division, `avg` | other scale and digits | | explicit result type |
-| `regexp_replace` | all matches | the first | flag `g` |
-| Timestamp or double as text | `2024-01-02 03:04:05.120000`, `1.2E6` | `…T…`, `1234567.5` | never cast for storage; `to_char` with a format |
-| `NULL` order | last | last ascending, first descending by default | session setting |
-| `hmac_sha256`, `to_utf8`, `to_hex` | built in | missing | functions of the engine |
-| `date_diff`, `year`, `if`, `try` | built in | missing | rewritten, or refused by name |
+| Quoted identifiers | folded to lower case | kept | rendered in lower case |
+| `timestamp with time zone` | keeps the zone | a plain timestamp when the session has no zone | session zone `+00:00` |
+| Literals `1`, `1.50` | `integer`, `decimal(3, 2)` | `bigint`, double | typed where the type can reach a column |
+| Arithmetic | own decimal scales, an error on overflow | other scales, integers **wrap** | `ekos_add` … `ekos_mod` |
+| `sum`, `avg` | `bigint` or `decimal(38, s)`; `decimal(p, s)` | other types, `sum` wraps | `ekos_sum`, `ekos_avg` |
+| Cast to an integer of 2.5 | 3 | **2** | `ekos_to_bigint`, `ekos_to_integer` |
+| A double cast to a decimal | from its shortest text: 1.005 → 1.01 | from its binary value: 1.00 | `ekos_exact` first |
+| Cast to text | `2024-01-02 03:04:05.120000`, `1.2E6` | `…T…`, `1200000.0` | `ekos_text` |
+| `concat`, `greatest` with NULL | NULL | the NULL is skipped | `ekos_concat`, a `CASE` |
+| `trim`, `upper`, `lower` | 25 blank characters; one character for one | the space only; `ß` → `SS` | `ekos_trim`, … |
+| `LIKE` backslash | a plain character | an escape | doubled in the pattern |
+| `regexp_replace` | all matches; `\d` is ASCII | the first; Unicode | flag `g`, classes spelled out |
+| `date_trunc` of a date | a date | a timestamp | `ekos_date_trunc` |
+| `NULL` order | last | first when descending | written on every `ORDER BY` |
+| `row_number` | `bigint` | unsigned | cast |
 
-The generator refuses a construct that has no rule. Hand-written and translated SQL (marts, Pentaho, Talend)
-goes through the same whitelist, as `etl-dbt::source_sql` does for sources. The 53 probes become a live test.
+**A table's schema comes from the planned query.** A DataFusion `DataFrame`'s own schema is the one before types
+are coerced, and says `integer` for `CASE WHEN … THEN 1 ELSE 2.5 END`.
+
+Coverage: 5,450 of the 5,452 queries generated for iDempiere and Dolibarr (the two others load Oracle's own
+`…$…` tables), and 8,077 of 11,772 in the Pentaho and Talend corpora. What those lack — `UNNEST`, `sequence`,
+`parse_datetime`, arrays, snapshots — is the second release step.
 
 ## 6. Loading
 
 `load` replaces `INSERT … SELECT` from a Trino source connector.
 
-- ekos-cdc has snapshot code for Oracle, SQL Server, MySQL / MariaDB and PostgreSQL, but it is private to each
-  connector and emits Debezium JSON events. First step, in ekos-cdc: a public `TableReader` per connector — a
-  query with a projection and a predicate, returning typed rows in chunks — used by the connector's own snapshot
-  too. Conformance must stay green.
-- Types come from the approved plan, as today. The load expressions run in DataFusion over the batches.
+- ekos-cdc's `cdc-read` reads one table of Oracle, SQL Server, MySQL / MariaDB or PostgreSQL, with a projection and a
+  predicate, streamed. The connectors' own snapshots use the same decoding, so a table has the same types
+  whether it is loaded or captured.
+- Types come from the approved plan. Values are converted straight to them by the code the CDC sink uses
+  (`cdc-arrow`); the plan's Trino load expressions are not run.
+- A full load's new columns and rows are one snapshot. An incremental load first adds, widens and renames columns
+  as approved, and refuses a type the loaded rows cannot take.
+- A read that fails, or ends without saying so, commits nothing.
 - Watermark, key-set diff and tombstones (RFC 0225) and the mass-delete guard keep their rules and run facts.
 
 ## 7. Limits and order
