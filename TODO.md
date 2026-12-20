@@ -7830,7 +7830,8 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] The native dialect for the Pentaho and Talend corpora (8,077 of 11,772 queries), then their verification runs on `ekos-lake build` (RFC 0310 §5)
 - [ ] Report upstream too: sqlparser `IS DISTINCT FROM` precedence; dbt-trino history times outside UTC
 - [x] P4.18 `lakehouse load | build | maintain`, the native Dagster code, plans without Trino (lakehouse devlog_70)
-- [ ] P4.16, P4.17, P4.19, P4.20 catalogs, storage, one switch for the profile, packaging
+- [x] P4.19 `engine = "native"` and `lakehouse switch native|trino` with a dry run (lakehouse devlog_71)
+- [ ] P4.16, P4.17, P4.20 catalogs, storage, packaging
 - [ ] The Trino profile: the run that finds a new source table fails in silver and passes the next time (dbt builds what the run did not select)
 - [ ] PostgreSQL `timetz` and `bit`: no comparison runs, on either engine; `bit(n)` arrives from Trino as a boolean
 - [ ] Native gaps: `lakehouse cdc run` prepares bronze through Trino; ekos-cdc has no reader for MySQL's spatial types and Oracle's `ROWID`, `UROWID`, `XMLTYPE`

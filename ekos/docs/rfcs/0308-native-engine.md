@@ -173,6 +173,12 @@ statement is put right after it is parsed.
 - A step holds a shared lock of the pipeline repository, and maintenance holds it alone.
 - Oracle's client corrupts memory when threads connect together: connections are made one at a time.
 
+**The profile (P4.19).** `engine = "native"` in `[extensions.lakehouse]` stands for the native bronze and silver and
+DuckDB marts. `lakehouse switch native|trino` changes a built project: the deployed plan is rendered for the other engine,
+SQL that people wrote is translated (and taken from git on the way back), Trino's marts are proposed again for DuckDB.
+Without `--apply` it is done and checked on a clone. `generate` and `sync` refuse a project whose setting and repository
+disagree. The tables are not touched: the next run goes on from them.
+
 ## 7. Limits and order
 
 Single node, with a memory limit and spill to disk. The measured table sizes go in the docs.
