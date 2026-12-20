@@ -254,6 +254,16 @@ pub fn canon_expr(d: Dialect, column: &str, rule: ColumnRule) -> String {
     canon_expr_of(d, &quote_ident(d, column), rule)
 }
 
+/// A PostgreSQL date or timestamp as text, its year by ISO 8601: `to_char`'s `YYYY` is 0001 for both 1 BC and
+/// AD 1, and the other engines write 0000 for the first (iDempiere has such rows).
+fn pg_dated(c: &str, rest: &str) -> String {
+    format!(
+        "(case when {c} < '0001-01-01' and isfinite({c}) \
+         then to_char((extract(year from {c}) + 1)::int, 'FM0000') || to_char({c}, '{rest}') \
+         else to_char({c}, 'YYYY{rest}') end)"
+    )
+}
+
 /// The canonical-form expression over an arbitrary sub-expression rather than a column.
 ///
 /// Exists so the live cross-engine harness can apply exactly the same rendering to a *literal*,
@@ -311,19 +321,18 @@ pub fn canon_expr_of(d: Dialect, expr: &str, rule: ColumnRule) -> String {
         (Dialect::ClickHouse, ColumnRule::Decimal(s)) => {
             format!("toDecimalString(toDecimal128({c}, {s}), {s})")
         }
-        (Dialect::Postgres, ColumnRule::TimestampUtc) => {
-            format!("to_char({c} at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US')")
-        }
+        (Dialect::Postgres, ColumnRule::TimestampUtc) => pg_dated(
+            &format!("({c} at time zone 'UTC')"),
+            "-MM-DD\"T\"HH24:MI:SS.US",
+        ),
         (Dialect::ClickHouse, ColumnRule::TimestampUtc) => {
             format!("formatDateTime(toTimeZone({c}, 'UTC'), '%Y-%m-%dT%H:%i:%S.%f')")
         }
-        (Dialect::Postgres, ColumnRule::TimestampNaive) => {
-            format!("to_char({c}, 'YYYY-MM-DD\"T\"HH24:MI:SS.US')")
-        }
+        (Dialect::Postgres, ColumnRule::TimestampNaive) => pg_dated(&c, "-MM-DD\"T\"HH24:MI:SS.US"),
         (Dialect::ClickHouse, ColumnRule::TimestampNaive) => {
             format!("formatDateTime({c}, '%Y-%m-%dT%H:%i:%S.%f')")
         }
-        (Dialect::Postgres, ColumnRule::Date) => format!("to_char({c}, 'YYYY-MM-DD')"),
+        (Dialect::Postgres, ColumnRule::Date) => pg_dated(&c, "-MM-DD"),
         (Dialect::ClickHouse, ColumnRule::Date) => format!("formatDateTime({c}, '%Y-%m-%d')"),
         (Dialect::Postgres, ColumnRule::Time) => format!("to_char({c}, 'HH24:MI:SS.US')"),
         (Dialect::ClickHouse, ColumnRule::Time) => format!("formatDateTime({c}, '%H:%i:%S.%f')"),
@@ -527,11 +536,12 @@ fn oracle_buckets(bucket: &str, row_prefix: &str, table: &str, filter: &str) -> 
     )
 }
 
-/// Trino cannot `GROUP BY` an output alias; the position means the same.
+/// By position: Trino cannot `GROUP BY` an output alias, and PostgreSQL takes a column of the table that is
+/// called `bucket` before the alias (iDempiere has one).
 fn group_and_order(d: Dialect) -> &'static str {
     match d {
-        Dialect::Trino => "GROUP BY 1 ORDER BY 1",
-        Dialect::Postgres | Dialect::ClickHouse => "GROUP BY bucket ORDER BY bucket",
+        Dialect::Trino | Dialect::Postgres => "GROUP BY 1 ORDER BY 1",
+        Dialect::ClickHouse => "GROUP BY bucket ORDER BY bucket",
         Dialect::Oracle => unreachable!("Oracle groups a subquery: oracle_buckets"),
         Dialect::Registered(_) => unreachable!("a registered dialect groups a subquery"),
     }
@@ -801,10 +811,7 @@ mod tests {
     fn the_other_engines_keep_their_bucket_sql() {
         let pg = bucket_checksum_query(Dialect::Postgres, "t", "pk", &["a".into()], 64);
         assert!(pg.contains("::bigint % 64 AS bucket"), "{pg}");
-        assert!(
-            pg.ends_with("FROM t GROUP BY bucket ORDER BY bucket"),
-            "{pg}"
-        );
+        assert!(pg.ends_with("FROM t GROUP BY 1 ORDER BY 1"), "{pg}");
         let trino = bucket_checksum_query(Dialect::Trino, "t", "pk", &["a".into()], 64);
         assert!(trino.ends_with("FROM t GROUP BY 1 ORDER BY 1"), "{trino}");
     }
@@ -975,5 +982,29 @@ mod tests {
             assert!(q.contains("GROUP BY "), "{d:?}: {q}");
             assert!(q.contains("count(*)"), "{d:?}: {q}");
         }
+    }
+
+    /// PostgreSQL's `YYYY` is 0001 for 1 BC too, which the other engines write 0000: iDempiere's
+    /// `ad_column.created` differed for that, and a year lost on the way would not have.
+    #[test]
+    fn postgres_writes_a_year_before_the_first_by_iso_8601() {
+        for (rule, rest) in [
+            (ColumnRule::TimestampNaive, "-MM-DD\"T\"HH24:MI:SS.US"),
+            (ColumnRule::TimestampUtc, "-MM-DD\"T\"HH24:MI:SS.US"),
+            (ColumnRule::Date, "-MM-DD"),
+        ] {
+            let e = canon_expr(Dialect::Postgres, "c", rule);
+            assert!(e.contains("< '0001-01-01' and isfinite("), "{e}");
+            assert!(e.contains(") + 1)::int, 'FM0000')"), "{e}");
+            assert!(e.contains(&format!("'YYYY{rest}'")), "{e}");
+        }
+    }
+
+    /// A table may have a column called `bucket`.
+    #[test]
+    fn no_engine_groups_by_a_name_the_table_may_have() {
+        let cols = [canon_expr(Dialect::Postgres, "bucket", ColumnRule::Int)];
+        let q = bucket_checksum_query(Dialect::Postgres, "t", "pk", &cols, 64);
+        assert!(q.ends_with("FROM t GROUP BY 1 ORDER BY 1"), "{q}");
     }
 }
