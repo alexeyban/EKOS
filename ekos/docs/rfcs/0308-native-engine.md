@@ -133,6 +133,10 @@ Coverage: 5,450 of the 5,452 queries generated for iDempiere and Dolibarr (the t
 `…$…` tables), and 8,077 of 11,772 in the Pentaho and Talend corpora. What those lack — `UNNEST`, `sequence`,
 `parse_datetime`, arrays, snapshots — is the second release step.
 
+**Casts in conditions (2026-12-20).** iceberg-datafusion 0.11 drops a cast, and half of an `AND` under a `NOT`, from
+the condition it gives the scan; DataFusion 54.2 moves a cast that loses digits to the literal. Either way rows that
+match are not read. The scan gets only columns compared with literals, and a cast that loses something is a function.
+
 ## 6. Loading
 
 `load` replaces `INSERT … SELECT` from a Trino source connector.

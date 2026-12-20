@@ -5,8 +5,8 @@
 
 ## 1. Decision
 
-`ekos-lake serve`: the catalog's tables, read-only, over the PostgreSQL wire protocol with
-`datafusion-postgres` 0.18. Arrow Flight SQL second, with `datafusion-flight-sql-server` 0.4.18.
+`ekos-lake serve`: the catalog's tables, read-only, over the PostgreSQL wire protocol with `pgwire` 0.40,
+`arrow-pg` and `datafusion-pg-catalog` 0.18 (amended 2026-12-20: not `datafusion-postgres`'s own server, §3). Arrow Flight SQL second, with `datafusion-flight-sql-server` 0.4.18.
 
 ## 2. What the probe found
 
@@ -30,10 +30,14 @@ process used 108 MiB with 853 tables listed. Four things must be fixed before an
   session `SET`s that drivers send is accepted and kept in the client's session, never in the shared one.
   No file or URL can be named as a table. The negative tests come first, and each must fail when its check is
   removed.
-- **Sign-in is required.** SCRAM passwords or client certificates, TLS outside loopback. There is no default
+- **The server is ours.** `datafusion-postgres`'s serves in the clear when its certificate cannot be read, gives
+  every client one session, limits planning and not running, and makes a subquery on the outer row NULL. Its
+  rewrites are used only for statements that read nothing but the catalog.
+- **Sign-in is required.** SCRAM passwords (client certificates are not built), TLS outside loopback. There is no default
   user, and the endpoint refuses to start without one. Roles allow schemas (`bronze_*`, `silver_*`, `gold`);
   masked columns are masked in silver, so a BI role does not get bronze.
-- **Limits** per role: memory, run time, concurrent queries.
+- **Limits** per role: memory, run time, concurrent queries. Queries run on threads of their own, and a join looks
+  at its condition whether it was stopped: without both, one join on `a < b` held every client and outlived its limit.
 - **PostgreSQL functions:** `version()`, `to_char`, `to_timestamp` and `to_date` with PostgreSQL formats, and the
   `pg_catalog` functions SQLAlchemy and DBeaver call. A format that is not supported is an error, never text.
 - **The catalog is listed from a cache** with the column types, refreshed on an interval and after a run.
@@ -44,6 +48,17 @@ Dashboards stay on DuckDB gold in this phase. The endpoint is for exploring bron
 is Superset's own SQL: its dataset dialog, every time grain of its PostgreSQL dialect, and the filters, each
 answer compared with PostgreSQL 16 on the same rows.
 
-## 5. Not tried yet
+## 5. As built (2026-12-20)
 
-DBeaver, JDBC, ODBC, TLS, sign-in, Flight SQL, and more than one client at a time.
+160 questions asked of PostgreSQL 18 and of the endpoint over Pagila: 127 equal, 8 equal to the digits shown, 8
+errors on both, 6 differ for a reason that is written down, 11 refused here. A real Superset 4.1.1 over TLS: dataset
+dialog, every time grain, filters, SQL Lab. SQLAlchemy 1.4 and 2, the JDBC driver, `psql`, and the catalog queries of
+DBeaver, Metabase, Grafana and pgAdmin. Differences are in ekos-lakehouse's `docs/sql-endpoint.md`.
+
+The comparison found two ways the engine itself lost rows, in iceberg-datafusion's and in DataFusion's handling of a cast
+in a condition (RFC 0308 §5). PostgreSQL's meaning was added where DataFusion gave another answer without an error:
+integer overflow, `sum` of `bigint`, division by zero, rounding, `AT TIME ZONE`, a date and an interval, values as text.
+
+## 6. Not tried yet
+
+The DBeaver program itself, ODBC, client certificates, many clients at once, Flight SQL.

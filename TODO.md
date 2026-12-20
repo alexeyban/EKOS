@@ -7822,7 +7822,8 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.7 `ekos-lake load`: full and watermark loads from the plan; iDempiere on Oracle 849 of 849 tables equal to Trino's bronze (lakehouse devlog_66)
 - [x] P4.9 schema evolution: added, widened and renamed columns; a full load's columns in the same snapshot
 - [x] P4.8 deletes and reconciliation on the native engine, with the mass-delete guard; Pagila on PostgreSQL 16 of 16 green (lakehouse devlog_67)
-- [ ] P4.14 endpoint (queries only, sign-in) — release step 1
+- [x] P4.14 `ekos-lake serve`: PostgreSQL wire, sign-in, roles, limits; Superset, JDBC, psql (lakehouse devlog_68) — release step 1's engine work is done
+- [ ] Report upstream: iceberg-datafusion casts in pushdown, DataFusion decimal cast in comparison, pgwire cancel key
 - [ ] The Trino profile's `deletes.sql` (key-set tables) has no mass-delete guard: route it through `lakehouse deletes` too
 - [ ] P4.10–P4.13 maintenance, runner, generators — release step 2
 - [ ] P4.16–P4.20 catalog, storage, Dagster glue, profiles, packaging
