@@ -155,6 +155,11 @@ impl OraSource {
     }
 }
 
+/// One connection is made at a time. Oracle's client (Instant Client 23.26) corrupts the heap when threads
+/// connect together: on glibc 2.41 every run of four readers ended in an abort inside `OCIServerAttach`.
+#[cfg(feature = "oracle")]
+static CONNECTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(feature = "oracle")]
 impl OraSource {
     /// Connect and apply the session guards. `run_id` becomes the session's `ACTION`, so a DBA
@@ -165,8 +170,13 @@ impl OraSource {
         policy: &SessionPolicy,
     ) -> Result<Self, OraError> {
         let password = conn.password()?;
-        let c = oracle::Connection::connect(&conn.user, &password, &conn.connect_string)
-            .map_err(|e| OraError::Connect(e.to_string()))?;
+        let c = {
+            let _alone = CONNECTING
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            oracle::Connection::connect(&conn.user, &password, &conn.connect_string)
+        }
+        .map_err(|e| OraError::Connect(e.to_string()))?;
         c.set_call_timeout(Some(std::time::Duration::from_millis(u64::from(
             policy.call_timeout_ms,
         ))))
