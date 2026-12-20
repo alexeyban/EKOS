@@ -179,6 +179,9 @@ SQL that people wrote is translated (and taken from git on the way back), Trino'
 Without `--apply` it is done and checked on a clone. `generate` and `sync` refuse a project whose setting and repository
 disagree. The tables are not touched: the next run goes on from them.
 
+**Packaging (P4.20).** One image (`deploy/image`), a Helm chart (`deploy/helm/ekos-lakehouse`), static programs for x86_64
+Linux, and `lakehouse install --engine native`. The Azure Marketplace offer is RFC 0320's and does not exist yet.
+
 ## 7. Limits and order
 
 Single node, with a memory limit and spill to disk. The measured table sizes go in the docs.

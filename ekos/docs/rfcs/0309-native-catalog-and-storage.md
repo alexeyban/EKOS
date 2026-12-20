@@ -66,5 +66,6 @@ credentials, Azure and GCS.
 - **Marts** read silver from a DuckDB file of views over the tables' metadata files, and no catalog (RFC 0259 L2 attached
   Polaris, with its sign-in).
 - **Secrets:** a variable, or the file of its name in `EKOS_SECRETS_DIR` (RFC 0232).
-- **Not built:** Azure Blob and GCS (§4) go with the Azure offer, P4.20. Lakekeeper with sign-in, and vended credentials,
-  are not tried.
+- **Azure and Google (P4.20):** `abfss://` and `gs://`, by key or by the machine's identity. Google's ran on an emulator;
+  Azure's has not run against an account. Marts there read Parquet that `ekos-lake` exports for the run.
+- **Not tried:** Lakekeeper with sign-in, and vended credentials.
