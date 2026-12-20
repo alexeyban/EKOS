@@ -7831,7 +7831,8 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] Report upstream too: sqlparser `IS DISTINCT FROM` precedence; dbt-trino history times outside UTC
 - [x] P4.18 `lakehouse load | build | maintain`, the native Dagster code, plans without Trino (lakehouse devlog_70)
 - [x] P4.19 `engine = "native"` and `lakehouse switch native|trino` with a dry run (lakehouse devlog_71)
-- [ ] P4.16, P4.17, P4.20 catalogs, storage, packaging
+- [x] P4.16, P4.17 Lakekeeper and RustFS in a compose file, embedded catalogs, `lakehouse catalog move` (lakehouse devlog_72)
+- [ ] P4.20 packaging; Azure Blob and GCS storage for `ekos-lake` go with it
 - [ ] The Trino profile: the run that finds a new source table fails in silver and passes the next time (dbt builds what the run did not select)
 - [ ] PostgreSQL `timetz` and `bit`: no comparison runs, on either engine; `bit(n)` arrives from Trino as a boolean
 - [ ] Native gaps: `lakehouse cdc run` prepares bronze through Trino; ekos-cdc has no reader for MySQL's spatial types and Oracle's `ROWID`, `UROWID`, `XMLTYPE`

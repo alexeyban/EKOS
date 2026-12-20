@@ -53,3 +53,18 @@ Idle or lightly used, in the spike: Lakekeeper 28 MiB, RustFS 56 MiB; Polaris 57
 The write cases of `spikes/native-engine` become the engine's live suite and run per catalog: Lakekeeper and
 embedded on every change, Polaris once per release. Not tested yet: Lakekeeper with sign-in, vended
 credentials, Azure and GCS.
+
+## 7. As built (2026-12-20)
+
+- **Stack:** `deploy/docker-compose.native.yml` in ekos-lakehouse: RustFS 1.1.0, Lakekeeper 0.15.3, PostgreSQL 16 for it.
+- **Embedded catalog:** `path` for SQLite, `url-env` for PostgreSQL; the warehouse is a directory or an `s3://` prefix.
+- **Move:** `lakehouse catalog move --to <lake.toml> [--copy-files] [--forget] [--apply]`. The owner is the table property
+  `ekos.catalog`, with the `name` of the catalog; it is written in the old catalog first and taken back when the new one
+  refuses. `--copy-files` takes the files to another S3 storage, at the same paths. Pagila went from Polaris and SeaweedFS
+  to Lakekeeper and RustFS and back, with loads, history and maintenance after each step.
+- **Only our engine asks whose a table is.** Trino, Spark and ekos-cdc do not.
+- **Marts** read silver from a DuckDB file of views over the tables' metadata files, and no catalog (RFC 0259 L2 attached
+  Polaris, with its sign-in).
+- **Secrets:** a variable, or the file of its name in `EKOS_SECRETS_DIR` (RFC 0232).
+- **Not built:** Azure Blob and GCS (§4) go with the Azure offer, P4.20. Lakekeeper with sign-in, and vended credentials,
+  are not tried.
