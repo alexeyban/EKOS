@@ -161,6 +161,18 @@ statement is put right after it is parsed.
   and `ekos-lake tombstone` writes the marks, its keys on standard input. A key-set table, which the Trino profile
   diffs unguarded in `deletes.sql`, takes the guarded diff here.
 
+## 6a. Steps and orchestration (as built, 2026-12-20, P4.18)
+
+- `lakehouse load`, `build` and `maintain` are the steps. The control plane decides what runs, starts `ekos-lake`, looks
+  for deletes, compares with the source and records; a table that fails leaves the others done. They have exit codes and
+  JSON lines, so any scheduler can call them.
+- The generated Dagster code for a project with native silver calls them and nothing else. Bronze is one step and silver
+  another, with one asset a table and the Trino profile's asset keys. The Trino profile's code is unchanged.
+- **Nothing in a run asks Trino.** The plan needs the type a Trino connector gives each column; that is a rule for each
+  engine now, held to Trino's recorded answers. A plan made without Trino is the same file as one made with it.
+- A step holds a shared lock of the pipeline repository, and maintenance holds it alone.
+- Oracle's client corrupts memory when threads connect together: connections are made one at a time.
+
 ## 7. Limits and order
 
 Single node, with a memory limit and spill to disk. The measured table sizes go in the docs.
