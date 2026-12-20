@@ -6,7 +6,9 @@
 ## 1. Decision
 
 `ekos-lake serve`: the catalog's tables, read-only, over the PostgreSQL wire protocol with `pgwire` 0.40,
-`arrow-pg` and `datafusion-pg-catalog` 0.18 (amended 2026-12-20: not `datafusion-postgres`'s own server, §3). Arrow Flight SQL second, with `datafusion-flight-sql-server` 0.4.18.
+`arrow-pg` and `datafusion-pg-catalog` 0.18 (amended 2026-12-20: not `datafusion-postgres`'s own server, §3).
+Arrow Flight SQL is on `arrow-flight` for the same reasons: the library named here has no limits and takes Substrait
+plans past any check of the SQL. Arrow Flight SQL second, with `datafusion-flight-sql-server` 0.4.18.
 
 ## 2. What the probe found
 
@@ -61,4 +63,4 @@ integer overflow, `sum` of `bigint`, division by zero, rounding, `AT TIME ZONE`,
 
 ## 6. Not tried yet
 
-The DBeaver program itself, ODBC, client certificates, many clients at once, Flight SQL.
+The DBeaver program itself, ODBC, client certificates, many clients at once.

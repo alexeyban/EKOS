@@ -95,6 +95,11 @@ reachable, compacts by a target size, and removes orphans older than the retenti
 prefix, so orphan removal needs its own listing through the storage layer: the one part of maintenance the
 spike has not proven.
 
+**As built (2026-12-20).** A change of rows is one query that gives each new row with the file and place of the version
+it replaces, or with none (`rewrite.rs`). The table is written anew when a third or more of its rows change. `ekos-lake
+maintain` compacts, expires and removes orphans; the listing it needs is `opendal`'s. It was run on S3 and on 1,698 tables,
+Trino's among them, where it found the one file planted and no other.
+
 ## 5. SQL
 
 Two parts, because the text of a statement does not show its types (amended 2026-12-19, P4.6):
@@ -136,6 +141,9 @@ Coverage: 5,450 of the 5,452 queries generated for iDempiere and Dolibarr (the t
 **Casts in conditions (2026-12-20).** iceberg-datafusion 0.11 drops a cast, and half of an `AND` under a `NOT`, from
 the condition it gives the scan; DataFusion 54.2 moves a cast that loses digits to the literal. Either way rows that
 match are not read. The scan gets only columns compared with literals, and a cast that loses something is a function.
+
+**`IS DISTINCT FROM` (2026-12-20).** sqlparser 0.62 takes all that follows for its right side, `AND` and `OR` too. Each
+statement is put right after it is parsed.
 
 ## 6. Loading
 

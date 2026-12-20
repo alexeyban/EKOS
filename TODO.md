@@ -7825,6 +7825,9 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.14 `ekos-lake serve`: PostgreSQL wire, sign-in, roles, limits; Superset, JDBC, psql (lakehouse devlog_68) — release step 1's engine work is done
 - [ ] Report upstream: iceberg-datafusion casts in pushdown, DataFusion decimal cast in comparison, pgwire cancel key
 - [ ] The Trino profile's `deletes.sql` (key-set tables) has no mass-delete guard: route it through `lakehouse deletes` too
-- [ ] P4.10–P4.13 maintenance, runner, generators — release step 2
+- [x] P4.10–P4.13 `ekos-lake maintain`, `build`, `translate`; silver in the native dialect; iDempiere 849/849, dbt's manifest ids (lakehouse devlog_69)
+- [x] P4.15 Arrow Flight SQL beside the PostgreSQL protocol; ADBC and JDBC drivers tried
+- [ ] The native dialect for the Pentaho and Talend corpora (8,077 of 11,772 queries), then their verification runs on `ekos-lake build` (RFC 0310 §5)
+- [ ] Report upstream too: sqlparser `IS DISTINCT FROM` precedence; dbt-trino history times outside UTC
 - [ ] P4.16–P4.20 catalog, storage, Dagster glue, profiles, packaging
 - [ ] P4.21–P4.24 equivalence, all reference estates, measurements, docs and demo

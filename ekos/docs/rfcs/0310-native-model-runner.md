@@ -50,3 +50,13 @@ it; a failing test stops the models that depend on it, as `dbt build` does.
 
 Golden: each generated project shape against dbt's own `manifest.json`. Live: iDempiere silver, the dbt
 snapshot cases, and every Pentaho and Talend verification run, with no equal table lost.
+
+## 6. As built (2026-12-20)
+
+`ekos-lake build` (crate `lake-run`), and `ekos-lake translate` for a project written for Trino. Differences from the
+text above: the project names its dialect by `profile: ekos_lake` and any other is refused; a `view` is built as a table;
+`delete+insert` is there too; the generator's native text comes from the translator, so there is one set of templates.
+
+A project of every shape, over five steps, leaves what dbt-trino 1.11 leaves: rows, test answers, ids, edges. iDempiere:
+849 of 849 silver and 4 of 4 gold tables equal, and the same 16,726 manifest nodes. **Not done: the Pentaho and Talend
+verification runs of §5.** The dialect has rules for 8,077 of their 11,772 queries.
