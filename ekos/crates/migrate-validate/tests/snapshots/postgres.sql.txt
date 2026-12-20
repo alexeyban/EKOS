@@ -9,11 +9,11 @@ Int
 Decimal(2)
   (case when "amt" is null then '\N' else trim(to_char("amt", 'FM9999999999999999999990.00')) end)
 TimestampUtc
-  (case when "ts" is null then '\N' else to_char("ts" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') end)
+  (case when "ts" is null then '\N' else (case when ("ts" at time zone 'UTC') < '0001-01-01' and isfinite(("ts" at time zone 'UTC')) then to_char((extract(year from ("ts" at time zone 'UTC')) + 1)::int, 'FM0000') || to_char(("ts" at time zone 'UTC'), '-MM-DD"T"HH24:MI:SS.US') else to_char(("ts" at time zone 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS.US') end) end)
 TimestampNaive
-  (case when "ts_naive" is null then '\N' else to_char("ts_naive", 'YYYY-MM-DD"T"HH24:MI:SS.US') end)
+  (case when "ts_naive" is null then '\N' else (case when "ts_naive" < '0001-01-01' and isfinite("ts_naive") then to_char((extract(year from "ts_naive") + 1)::int, 'FM0000') || to_char("ts_naive", '-MM-DD"T"HH24:MI:SS.US') else to_char("ts_naive", 'YYYY-MM-DD"T"HH24:MI:SS.US') end) end)
 Date
-  (case when "d" is null then '\N' else to_char("d", 'YYYY-MM-DD') end)
+  (case when "d" is null then '\N' else (case when "d" < '0001-01-01' and isfinite("d") then to_char((extract(year from "d") + 1)::int, 'FM0000') || to_char("d", '-MM-DD') else to_char("d", 'YYYY-MM-DD') end) end)
 Time
   (case when "t" is null then '\N' else to_char("t", 'HH24:MI:SS.US') end)
 Uuid
@@ -25,4 +25,4 @@ Inet
 ROW_HASH
   encode(sha256(convert_to((case when "txt" is null then '\N' else replace(replace("txt"::text, '\', '\\'), chr(31), '\x1f') end) || chr(31) || (case when "ch" is null then '\N' else replace(replace("ch"::text, '\', '\\'), chr(31), '\x1f') end), 'UTF8')), 'hex')
 BUCKET_QUERY
-  SELECT (('x' || substr(encode(sha256(convert_to((case when "id" is null then '\N' else "id"::text end), 'UTF8')), 'hex'), 1, 15))::bit(60))::bigint % 4096 AS bucket, count(*) AS row_count, sum(((('x' || substr(encode(sha256(convert_to((case when "txt" is null then '\N' else replace(replace("txt"::text, '\', '\\'), chr(31), '\x1f') end) || chr(31) || (case when "ch" is null then '\N' else replace(replace("ch"::text, '\', '\\'), chr(31), '\x1f') end), 'UTF8')), 'hex'), 1, 15))::bit(60))::bigint)::numeric) AS hash_sum FROM s.orders GROUP BY bucket ORDER BY bucket
+  SELECT (('x' || substr(encode(sha256(convert_to((case when "id" is null then '\N' else "id"::text end), 'UTF8')), 'hex'), 1, 15))::bit(60))::bigint % 4096 AS bucket, count(*) AS row_count, sum(((('x' || substr(encode(sha256(convert_to((case when "txt" is null then '\N' else replace(replace("txt"::text, '\', '\\'), chr(31), '\x1f') end) || chr(31) || (case when "ch" is null then '\N' else replace(replace("ch"::text, '\', '\\'), chr(31), '\x1f') end), 'UTF8')), 'hex'), 1, 15))::bit(60))::bigint)::numeric) AS hash_sum FROM s.orders GROUP BY 1 ORDER BY 1
