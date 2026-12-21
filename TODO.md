@@ -7847,3 +7847,31 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] `generate` after a namespace-prefix change leaves approved marts naming the old silver schema
 - [x] P4.24 migration guide (`docs/migrating-to-native.md`), Dolibarr demo re-recorded on the native stack (lakehouse devlog_76; kit unpublished)
 - [ ] DBeaver itself against the endpoint (its queries and JDBC driver were tried)
+
+## RFC 0312–0314 — Phase 5, ekos-flow, the orchestrator (2026-12-22, RFCs proposed)
+
+- [x] P5.1 build or adopt: rivers, swale, ironflow, servo/arco read from source (not run: building them runs third-party build scripts); proposed F1 own core (lakehouse `spikes/flow`)
+- [x] P5.2 state model: events fold to state, intent before start, recovery through the executor, writes fenced by epoch and by compare-and-append; 3,000 simulated seeds and 40 real-process seeds (360 schedulers SIGKILLed) hold every invariant; each check fails on a planted fault (lakehouse `spikes/flow`, devlog_77)
+- [x] P5.3 RFC 0312 (core), 0313 (workflows and editor), 0314 (Python steps, Dagster and Airflow wrapping): proposed
+- [ ] RFC 0312–0314 accepted by the owner
+- [ ] P5.1 follow-up: run the iDempiere graph on rivers and swale, if the owner allows building them
+- [ ] P5.4 crates `flow-core`, `flow-exec`, binary `ekos-flow`; state store on SQLite and PostgreSQL; lease; incremental fold
+- [ ] P5.5 graph from the repository at a commit; graph diff; ledger lineage cross-check
+- [ ] P5.6 planner: closure, pauses from `.lakehouse/status.json`, pools, priorities, batch decisions
+- [ ] P5.7 cron with time zones, missed ticks once; manual runs and backfill
+- [ ] P5.8 freshness policies and sensors
+- [ ] P5.9 recovery in the product: the spike's property and kill tests in CI
+- [ ] P5.10 local executor and the built-in step kinds on both engine profiles
+- [ ] P5.11 CDC services as supervised assets
+- [ ] P5.12 run facts at step end; pause and resume with proposals; dashboard health and `publish-health`
+- [ ] P5.13 `orchestrator = "flow"` profile; `lakehouse run` and the console button
+- [ ] P5.14 container, Kubernetes and serverless executors
+- [ ] P5.15 `sql`, `command` and `python` steps; the Python SDK
+- [ ] P5.16 Dagster and Airflow wrapping
+- [ ] P5.17 OpenTelemetry and OpenLineage
+- [ ] P5.18 HTTP API and console pages
+- [ ] P5.19 workflow files: parser, validation, default workflow, joins, conditions, approvals
+- [ ] P5.20 the visual editor (React Flow)
+- [ ] P5.21 conformance against Dagster on iDempiere and Dolibarr
+- [ ] P5.22 failure and recovery suite; a week of simulated schedule
+- [ ] P5.23 measurements, docs, migration guide, demo

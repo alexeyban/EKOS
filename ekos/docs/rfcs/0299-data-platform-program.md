@@ -186,6 +186,11 @@ The iDempiere pipeline (bronze, silver, gold, Superset) runs with no JVM in the 
 
 ekos-flow replaces the generated Dagster project. It differs from Airflow and Dagster in one way: nobody writes the asset graph. EKOS derives it from the ledger (sources, bronze, silver, marts, dashboards and their lineage), and people add only schedules, sensors and policies.
 
+**Amended by the Phase 5 plan (2026-12-20) and RFC 0312:** the graph is derived from the approved plan and the
+generated pipeline repository at a commit; the ledger's lineage cross-checks and explains the edges, it does not
+define them. Time partitions are not in v1. The plan's subtasks P5.1–P5.23 replace the list below; RFC 0312–0314
+hold the design.
+
 ### Scope v1
 
 - **Assets and runs:** an asset per table or mart from the ledger; materialisation, partitions, backfills, retries, concurrency pools, a run queue.
