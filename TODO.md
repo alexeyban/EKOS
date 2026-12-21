@@ -7842,4 +7842,7 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] ekos-cdc has no reader for Oracle's `ROWID`, `UROWID`, `XMLTYPE`
 - [x] P4.21 equivalence harness (`tools/equivalence`) and P4.22 runs: Pagila, LedgerSMB, iDempiere on PostgreSQL (full and incremental) and Oracle, Dolibarr with ekos-cdc, equal apart from listed differences; 5 bugs fixed on the way (lakehouse devlog_74)
 - [ ] Reviewer names on the accepted differences (the owner's)
-- [ ] P4.23 measurements on a quiet machine, both profiles; P4.24 docs, migration guide, demo
+- [x] P4.23 measurements, both profiles on one host: iDempiere first build 7 min 34 s / 3.8 GB against 2 h 53 min / 6.8 GB; idle 0.8 against 3.6 GB; cold start 1 s against 18 s; TPC-H SF1 22 of 22 agree (lakehouse devlog_75)
+- [ ] Native writer: parquet-rs files ~14 % larger than Trino's (both ZSTD); maintenance leaves more small files
+- [ ] `generate` after a namespace-prefix change leaves approved marts naming the old silver schema
+- [ ] P4.24 docs, migration guide, demo

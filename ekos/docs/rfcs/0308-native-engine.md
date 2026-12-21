@@ -200,8 +200,15 @@ column that says when a row changed. Each difference is listed with its reason, 
 PostgreSQL's `YYYY` writes 1 BC as AD 1 (fixed in `migrate-validate`, with `GROUP BY 1` for a table that has a column
 `bucket`), and gaps in ekos-cdc's and ekos-lake's readers, all fixed (lakehouse devlog_74).
 
+## 7b. Measured (2026-12-21, P4.23)
+
+One machine (12 threads, 62 GB), each profile with the other's services stopped, iDempiere's 900 tables: a first build
+in 7 min 34 s at 3.8 GB peak and 1,136 CPU-seconds, against 2 h 53 min, 6.8 GB and 38,718 CPU-seconds on the trino
+profile, whose cost is one Dagster process per table; at rest 0.8 against 3.6 GB; a first table scan 1.0 s after the
+services start, against 18.5 s. Dashboard queries through the endpoint are within a factor of 2.4 of Trino's either
+way; TPC-H SF1 returns the same rows for all 22 queries (lakehouse devlog_75).
+
 ## 8. Not verified yet
 
 The loader on sources other than the five estates of §7a; partitioned tables larger than the spike's;
-commits from two machines; spill; orphan removal; gold on more than 13 rows. Peak memory and a fair time
-comparison are P4.23: the spike ran Trino in its 2 GB sandbox, one statement at a time.
+commits from two machines; spill; orphan removal; gold on more than 13 rows. Peak memory and times: §7b.
