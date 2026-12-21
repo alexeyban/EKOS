@@ -208,6 +208,14 @@ profile, whose cost is one Dagster process per table; at rest 0.8 against 3.6 GB
 services start, against 18.5 s. Dashboard queries through the endpoint are within a factor of 2.4 of Trino's either
 way; TPC-H SF1 returns the same rows for all 22 queries (lakehouse devlog_75).
 
+## 7c. Phase 4 closed (2026-12-21, P4.24)
+
+The migration guide is ekos-lakehouse `docs/migrating-to-native.md`. The Dolibarr estate of Phase 3 was switched on
+camera from Trino to the native profile and run end to end (lakehouse devlog_76). Exit criteria: the reference estates
+build on the native profile (devlog 74); equivalence apart from listed differences that await a reviewer; reconciliation
+green with the control on every native project; no JVM, measured and written up (devlog 75); the endpoint read by psql,
+Superset and DBeaver's queries, not yet by DBeaver itself; maintenance on its schedule; documentation, guide and demo.
+
 ## 8. Not verified yet
 
 The loader on sources other than the five estates of §7a; partitioned tables larger than the spike's;

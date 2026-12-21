@@ -7845,4 +7845,5 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.23 measurements, both profiles on one host: iDempiere first build 7 min 34 s / 3.8 GB against 2 h 53 min / 6.8 GB; idle 0.8 against 3.6 GB; cold start 1 s against 18 s; TPC-H SF1 22 of 22 agree (lakehouse devlog_75)
 - [ ] Native writer: parquet-rs files ~14 % larger than Trino's (both ZSTD); maintenance leaves more small files
 - [ ] `generate` after a namespace-prefix change leaves approved marts naming the old silver schema
-- [ ] P4.24 docs, migration guide, demo
+- [x] P4.24 migration guide (`docs/migrating-to-native.md`), Dolibarr demo re-recorded on the native stack (lakehouse devlog_76; kit unpublished)
+- [ ] DBeaver itself against the endpoint (its queries and JDBC driver were tried)
