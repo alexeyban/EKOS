@@ -190,8 +190,18 @@ Release in two steps (N2): loads, dialect, `query` and the endpoint; then silver
 silver is `replace`, the second step is smaller than planned. Merge and history follow it, gated by the Pentaho
 and Talend verification runs, which are the only estates that use them.
 
+## 7a. Equivalence (as built, 2026-12-21, P4.21–P4.22)
+
+`tools/equivalence` in ekos-lakehouse compares what the two profiles built from one source by one plan: definitions,
+V1–V3 with each engine on its own build and crossed, every column row by row, a planted change, and the marts. Pagila,
+LedgerSMB, iDempiere on PostgreSQL (full, and incremental by the application's `updated`) and on Oracle, and Dolibarr with
+ekos-cdc: every table equal, apart from load times, run ids, the source's log position, and the history of a table with no
+column that says when a row changed. Each difference is listed with its reason, awaiting a reviewer. The runs found that
+PostgreSQL's `YYYY` writes 1 BC as AD 1 (fixed in `migrate-validate`, with `GROUP BY 1` for a table that has a column
+`bucket`), and gaps in ekos-cdc's and ekos-lake's readers, all fixed (lakehouse devlog_74).
+
 ## 8. Not verified yet
 
-Sources other than iDempiere on Oracle; the loader itself; partitioned tables larger than the spike's;
+The loader on sources other than the five estates of §7a; partitioned tables larger than the spike's;
 commits from two machines; spill; orphan removal; gold on more than 13 rows. Peak memory and a fair time
 comparison are P4.23: the spike ran Trino in its 2 GB sandbox, one statement at a time.

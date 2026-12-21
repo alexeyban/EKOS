@@ -7833,9 +7833,13 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.19 `engine = "native"` and `lakehouse switch native|trino` with a dry run (lakehouse devlog_71)
 - [x] P4.16, P4.17 Lakekeeper and RustFS in a compose file, embedded catalogs, `lakehouse catalog move` (lakehouse devlog_72)
 - [x] P4.20 image, Helm chart, static binaries, `install --engine native`; `abfss://` and `gs://` (lakehouse devlog_73)
-- [ ] `abfss://` against a real storage account (needs the owner's go-ahead: it costs), then the chart with workload identity
+- [x] `abfss://` against a real account, by key and by SAS token (created for the test and deleted, 2026-12-20)
+- [ ] Azure by managed or workload identity, and the chart there
 - [ ] Publish: the native image on ghcr.io, an ekos-lakehouse release with `ekos-lake` in it
 - [ ] The Trino profile: the run that finds a new source table fails in silver and passes the next time (dbt builds what the run did not select)
 - [ ] PostgreSQL `timetz` and `bit`: no comparison runs, on either engine; `bit(n)` arrives from Trino as a boolean
-- [ ] Native gaps: `lakehouse cdc run` prepares bronze through Trino; ekos-cdc has no reader for MySQL's spatial types and Oracle's `ROWID`, `UROWID`, `XMLTYPE`
-- [ ] P4.21–P4.24 equivalence, all reference estates, measurements, docs and demo
+- [x] `lakehouse cdc run` on the native profile without Trino; MySQL's spatial types read as bytes (lakehouse devlog_74)
+- [ ] ekos-cdc has no reader for Oracle's `ROWID`, `UROWID`, `XMLTYPE`
+- [x] P4.21 equivalence harness (`tools/equivalence`) and P4.22 runs: Pagila, LedgerSMB, iDempiere on PostgreSQL (full and incremental) and Oracle, Dolibarr with ekos-cdc, equal apart from listed differences; 5 bugs fixed on the way (lakehouse devlog_74)
+- [ ] Reviewer names on the accepted differences (the owner's)
+- [ ] P4.23 measurements on a quiet machine, both profiles; P4.24 docs, migration guide, demo
