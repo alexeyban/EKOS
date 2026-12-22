@@ -8,8 +8,11 @@
 * `GET /workspaces/{id}/catalog/asset?name=<qualified name or id>` — one asset's page
   (`ekos govern asset --json -- <name>`): description, columns, lineage, domain, terms, labels,
   quality, review items, sign-offs and evidence.
+* `GET /workspaces/{id}/catalog/lineage?name=…&direction=…&depth=…&level=…` — the asset's lineage
+  graph (`ekos govern lineage --json … -- <name>`, RFC 0317 §2), with labels and quality on its
+  nodes.
 
-All three are reads. Every filter value is checked against a fixed list or a character pattern
+All four are reads. Every filter value is checked against a fixed list or a character pattern
 here, and again by `readproc`; the search text and the asset name go after `--`, so they are never
 read as a flag. None is marked `scoped`: the catalog reads the review state from a file beside the
 ledger, which no read scope covers (the MCP tools are in `SCOPE_REFUSED_TOOLS` for the same reason).
@@ -122,3 +125,30 @@ async def catalog_asset(
     if not _TEXT.match(name):
         raise HTTPException(status_code=400, detail="name: a qualified name or an asset id")
     return await _read(settings, ws, ["govern", "asset", "--json", "--", name])
+
+
+DIRECTIONS = ("up", "down", "both")
+LEVELS = ("table", "column")
+
+
+@router.get(
+    "/lineage",
+    dependencies=[Depends(allow("read"))],
+    responses={400: BAD_REQUEST, 502: BAD_GATEWAY},
+)
+async def catalog_lineage(
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    name: str = Query(max_length=400),
+    direction: str = Query(default="both", max_length=10),
+    depth: int = Query(default=3, ge=1, le=8),
+    level: str = Query(default="table", max_length=10),
+) -> dict:
+    """`{root, level, direction, depth, nodes, edges, truncated, outside, not_yet}`."""
+    if not _TEXT.match(name):
+        raise HTTPException(status_code=400, detail="name: a qualified name or an asset id")
+    argv = ["govern", "lineage", "--json"]
+    argv += _one_of("direction", direction, DIRECTIONS)
+    argv += ["--depth", str(depth)]
+    argv += _one_of("level", level, LEVELS)
+    return await _read(settings, ws, [*argv, "--", name])

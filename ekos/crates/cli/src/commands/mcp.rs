@@ -222,6 +222,10 @@ pub const SCOPE_REFUSED_TOOLS: &[(&str, &str)] = &[
         "the page carries review items and sign-off counts read from a file beside the ledger",
     ),
     (
+        "ekos_govern_lineage",
+        "labels on its nodes come from the review state, read from a file beside the ledger",
+    ),
+    (
         "ekos_architecture_drift",
         "compares the whole project against its history",
     ),
@@ -1376,6 +1380,20 @@ fn govern_tool_definitions() -> Vec<Value> {
                 }
             }
         }),
+        json!({
+            "name": "ekos_govern_lineage",
+            "description": "An asset's lineage in the governance catalog (RFC 0317): upstream to where its data comes from (code that writes a source table, the source, its bronze copy) and downstream to what uses it (silver and gold models, views, code that reads it), at table level (compiled relationships) or column level (bronze copies and dbt column lineage). Every edge points the way data moves and says how it is known (`depends_on`, `feeds_into`, `reads`, `writes`, `same_table`, `copied`, `column_lineage`), where it comes from (`compiled` from code, or `name`: the same table matched by name across layers, unconfirmed) and its evidence ids; every node carries its step from the asset, layer, sensitivity labels and quality band. Objects no asset stands for are counted in `outside`, never drawn; the node limit is reported as `truncated`; measures and charts, unresolved references and observed edges are listed in `not_yet`. Read-only.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "The asset id from ekos_govern_search" },
+                    "qualified_name": { "type": "string" },
+                    "direction": { "type": "string", "enum": ["up", "down", "both"] },
+                    "depth": { "type": "integer", "minimum": 1, "maximum": 8 },
+                    "level": { "type": "string", "enum": ["table", "column"] }
+                }
+            }
+        }),
     ]
 }
 
@@ -2467,6 +2485,10 @@ fn call_tool(
         "ekos_govern_asset" => {
             let c = super::govern::catalog(config, workspace, ledger)?;
             Ok(ekos_read::govern::asset(&c, ledger, args)?)
+        }
+        "ekos_govern_lineage" => {
+            let c = super::govern::catalog(config, workspace, ledger)?;
+            Ok(ekos_read::govern::lineage(&c, ledger, args)?)
         }
         "ekos_clickhouse_query" => tool_clickhouse_query(config, workspace, args),
         other => ext
@@ -3714,7 +3736,8 @@ mod tests {
                 "ekos_talend_explain",
                 // RFC 0315 — read-only.
                 "ekos_govern_search",
-                "ekos_govern_asset"
+                "ekos_govern_asset",
+                "ekos_govern_lineage"
             ]
         );
         for tool in tools {

@@ -979,3 +979,83 @@ fn search_reads_descriptions_and_filters_by_label() {
             .success()
     );
 }
+
+#[test]
+fn lineage_reads_the_compiled_edges_the_way_data_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+    let g = json(
+        &ws,
+        &[
+            "govern",
+            "lineage",
+            "script/postgres/customer",
+            "--direction",
+            "down",
+            "--depth",
+            "2",
+            "--json",
+        ],
+    );
+    assert_eq!(g["root"], "script/postgres/customer");
+    assert_eq!(g["level"], "table");
+    let edge = g["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["to"] == "script/postgres/preferred_customers")
+        .expect("the view that reads customer is downstream");
+    assert_eq!(edge["from"], "script/postgres/customer");
+    assert_eq!(edge["origin"], "compiled");
+    let node = g["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["name"] == "script/postgres/preferred_customers")
+        .unwrap();
+    assert_eq!(node["step"], 1);
+    assert!(
+        g["not_yet"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n.as_str().unwrap().contains("charts")),
+        "what is not built is named"
+    );
+    // Upstream of the view, the same edge, the other way round.
+    let up = json(
+        &ws,
+        &[
+            "govern",
+            "lineage",
+            "script/postgres/preferred_customers",
+            "--direction",
+            "up",
+            "--json",
+        ],
+    );
+    assert!(
+        up["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["name"] == "script/postgres/customer" && n["step"] == -1)
+    );
+    // A bad argument is refused, not guessed.
+    assert!(
+        !common::run(
+            &ws,
+            &[
+                "govern",
+                "lineage",
+                "script/postgres/customer",
+                "--depth",
+                "9",
+                "--json"
+            ]
+        )
+        .status
+        .success()
+    );
+}

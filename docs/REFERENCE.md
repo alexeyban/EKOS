@@ -2949,8 +2949,24 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
   - **Publishing:** only the owner, a person, publishes a product. It is refused without an owner, a purpose, how to
     get access, or a model merged from the approved specification.
   - **After publishing:** an edit leaves the product `changed` until the owner publishes it again.
-- **MCP:** `ekos_govern_search` and `ekos_govern_asset`, read-only. Both are refused to a restricted reader for now:
-  the page carries the review state, read from a file beside the ledger.
+- **Lineage** (RFC 0317 §2): `ekos govern lineage <asset> [--direction up|down|both] [--depth 1-8]
+  [--level table|column] [--json]`.
+  - **Table level** follows the compiled relationships, oriented the way data moves: `writes` (code into a table),
+    `reads` (a table read by code or a routine), `depends_on` (a view or model built from it), `feeds_into`, and
+    `same_table` (a source or script table loaded as bronze, matched by name: its origin says `name`, unconfirmed).
+    A live table and its DDL script are one table to a reader, so code linked to either appears. A routine's
+    statement counts as its routine; a trigger's dependency on the table it fires on is not lineage.
+  - **Column level** follows bronze copies (by name) and dbt's column lineage; a table's columns include those only
+    its column lineage names.
+  - **Overlays:** each node carries its sensitivity labels and its own quality band (a column only when rules cover
+    that column).
+  - **Bounded and honest:** at most 400 nodes (`truncated` says so); steps to objects no asset stands for are
+    counted in `outside` and by kind in `outside_kinds`, never drawn; `not_yet` names what is not built (measures
+    and charts, which live in ekos-lakehouse; unresolved references as open ends; observed and imported edges).
+  - Measured (release build): Dolibarr `llx_societe`, both ways, 2 steps: 298 nodes in 1.48 s; iDempiere
+    `c_invoice`: 7.4 s.
+- **MCP:** `ekos_govern_search`, `ekos_govern_asset` and `ekos_govern_lineage`, read-only. All three are refused to
+  a restricted reader for now: they carry the review state, read from a file beside the ledger.
 
 ### From Python (RFC 0269, provisional)
 
@@ -3514,6 +3530,11 @@ a Vite + React app (`web/ui/`).
     signed-in person. Without a signed-in identity (token or local mode) a decision is recorded as
     `token:<name>`/`local:<name>`, and the CLI accepts it only when the owner is named that way. Routes
     `GET /api/workspaces/<id>/glossary[/term|/proposals|/domains]`, `POST …/glossary/term[/approve|/deprecate]`.
+  - **Lineage** (`…/catalog/lineage?name=…`, from an asset page's "Follow its lineage"): steps left to right,
+    upstream on the left; each box shows its layer, labels and quality, outlined by its band; an edge matched by
+    name is dashed and listed as "by name, unconfirmed"; direction, steps and table/column level in the address
+    bar; clicking a box re-roots the graph there; every edge also as a list. `GET
+    /api/workspaces/<id>/catalog/lineage` runs `ekos govern lineage --json … -- <name>`.
 
 - **Phase 1** (RFC 0129): a persisted workspace registry, a supervisor that spawns and restarts
   one `ekos mcp serve --tcp` per workspace on its own, and a statistics dashboard

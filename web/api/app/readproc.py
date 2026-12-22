@@ -146,12 +146,14 @@ _GOVERN_FIXED = (
     ["domain", "list", "--json"],
 )
 _TERM_LIST_FLAGS = frozenset({"--domain", "--status"})
+_LINEAGE_FLAGS = frozenset({"--direction", "--depth", "--level"})
 
 
 def _check_govern(extra: list[str]) -> None:
     """`home --json`, `search --json [<flag> <value>]… [-- <text>]`, `asset --json -- <name>`, and
     the glossary's reads: `term list --json [--domain|--status <value>]…`,
-    `term show --json -- <term>`, `term propose --json`, `domain list --json`."""
+    `term show --json -- <term>`, `term propose --json`, `domain list --json`; and
+    `lineage --json [--direction|--depth|--level <value>]… -- <name>`."""
     if extra in _GOVERN_FIXED:
         return
     if extra[:2] == ["asset", "--json"]:
@@ -162,6 +164,12 @@ def _check_govern(extra: list[str]) -> None:
         return
     if extra[:3] == ["term", "list", "--json"]:
         _check_govern_flags(extra[3:], _TERM_LIST_FLAGS)
+        return
+    if extra[:2] == ["lineage", "--json"]:
+        rest = extra[2:]
+        cut = rest.index("--") if "--" in rest else len(rest)
+        _check_govern_flags(rest[:cut], _LINEAGE_FLAGS)
+        _check_after_dashes(rest[cut:], required=True)
         return
     if extra[:2] != ["search", "--json"]:
         raise ReadProcError(f"argv not on the read-only allowlist: govern {extra[:2]}")

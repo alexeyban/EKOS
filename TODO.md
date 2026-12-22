@@ -7875,7 +7875,10 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] P6.11 slice 2: recently changed assets and the reader's own queue on the home; hold the catalog open between requests
 - [x] P6.12 slice 1: console Glossary — list with filters, proposals on request (added as drafts with their meaning), term page with changes since approval, deciders, impact, versions; edit (`operate`), approve/deprecate (`review`, human-only); a proposal drafted under another name is matched by source (devlog_425)
 - [ ] P6.12 slice 2: a glossary review subject (accept, rename, reject) so terms are part of step 3's sign-off; cache `term propose` (48.7 s on iDempiere); parent as a link to the parent term; term hierarchy view
-- [ ] P6.13–P6.15 console: lineage page, quality/product pages and estate health, policies and requests
+- [x] P6.13 slice 1: reader's lineage — `ekos govern lineage` / MCP `ekos_govern_lineage` / console page; table level over compiled edges (data-flow oriented, source+script twins folded, statements as their routine, trigger attachments skipped, by-name matches marked), column level over bronze copies + dbt column lineage; labels and own quality band per node; `outside_kinds`; 400-node cap (devlog_426)
+- [ ] P6.13 slice 2: measures and charts from ekos-lakehouse (`lakehouse trace`) as the right-hand end; unresolved references (RFC 0233) as open ends; `TransformNode`s (98 reads of iDempiere `c_invoice`) as nodes; a column filter for wide tables; the RFC's `SCOPED_TOOLS` once the review state is scope-aware
+- [ ] Compile side (found by P6.13): a trigger is linked by name to every same-named table — Dolibarr `update_customer_modtime` DependsOn the bronze dbt source and an iceberg-qualified script name as well as `llx_societe` (procedure/trigger name resolution, RFC 0163/0233)
+- [ ] P6.14–P6.15 console: quality/product pages and estate health, policies and requests
 - [ ] P6.16 OpenLineage out (ekos-flow, ekos-cdc) and in
 - [ ] P6.17 policy compiler; row filters and column masks at the SQL endpoint; audit (second release step)
 - [ ] P6.18 Superset synchronisation (second release step)

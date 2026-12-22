@@ -2461,6 +2461,24 @@ enum GovernCommands {
         #[arg(long)]
         json: bool,
     },
+    /// An asset's lineage (RFC 0317 §2): up to where its data comes from and down to what uses it, at table or
+    /// column level, each node with its sensitivity labels and quality band; the same answer as the MCP tool
+    /// `ekos_govern_lineage`. No model call
+    Lineage {
+        /// A qualified name or an asset id
+        name: String,
+        /// `up`, `down` or `both`
+        #[arg(long, default_value = "both")]
+        direction: String,
+        /// Steps to follow, 1 to 8
+        #[arg(long, default_value_t = 3)]
+        depth: u64,
+        /// `table` or `column`
+        #[arg(long, default_value = "table")]
+        level: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Quality scores (RFC 0318 §3), computed from the last results of the checks the pipeline runs: tables worst
     /// first, unverified where a reconciliation failed or its planted control did not fire, and per domain. No model call
     Quality {
@@ -3379,6 +3397,7 @@ fn emits_machine_output(command: &Commands) -> bool {
                 }
                 | GovernCommands::Quality { json, .. }
                 | GovernCommands::Home { json }
+                | GovernCommands::Lineage { json, .. }
                 | GovernCommands::Product {
                     subcommand: ProductCommands::List { json } | ProductCommands::Show { json, .. },
                 }
@@ -3709,6 +3728,22 @@ where
         Commands::Govern {
             subcommand: GovernCommands::Asset { name, json },
         } => crate::commands::govern::asset(&config, &cwd, &name, json),
+        Commands::Govern {
+            subcommand:
+                GovernCommands::Lineage {
+                    name,
+                    direction,
+                    depth,
+                    level,
+                    json,
+                },
+        } => crate::commands::govern::lineage(
+            &config,
+            &cwd,
+            &name,
+            serde_json::json!({ "direction": direction, "depth": depth, "level": level }),
+            json,
+        ),
         Commands::Govern {
             subcommand: GovernCommands::Domain { subcommand },
         } => govern_domain(&config, &cwd, subcommand),

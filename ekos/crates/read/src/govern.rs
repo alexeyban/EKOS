@@ -42,6 +42,8 @@ pub struct Catalog {
     /// A draft for every mart with an approved specification, from the ledger as it is now.
     pub product_drafts: Vec<ekos_govern::products::Product>,
     pub descriptions: std::collections::BTreeMap<String, String>,
+    /// Column-to-column edges, upstream → downstream: bronze copies and dbt `column_lineage` (RFC 0317 §2).
+    pub column_edges: ekos_govern::labels::Edges,
     /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
     pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
@@ -233,6 +235,7 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         products: cached.products,
         product_drafts: cached.product_drafts,
         descriptions: cached.descriptions,
+        column_edges: cached.column_edges,
         places,
         review,
     }
@@ -1052,4 +1055,89 @@ pub fn home(c: &Catalog) -> Result<Value> {
         "terms": { "total": c.terms.len(), "by_status": terms },
         "labels": { "review_state": labels["review_state"], "per_label": labels["per_label"], "exceptions": labels["exceptions"].as_array().map_or(0, Vec::len) },
     }))
+}
+
+/// `govern_lineage` (RFC 0317 §2): the lineage of one asset (`qualified_name` or `id`), `direction` up / down /
+/// both (default both), `depth` steps (default 3, at most 8), `level` table / column (default table). Each node
+/// carries its sensitivity labels and quality band.
+pub fn lineage(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Result<Value> {
+    use ekos_govern::lineage::{Direction, Level, Overlays};
+    let a = if let Some(id) = args.get("id").and_then(Value::as_str) {
+        let id: uuid::Uuid = id
+            .parse()
+            .map_err(|_| ReadError::Argument(format!("id {id}: not an asset id")))?;
+        c.index
+            .get(&id)
+            .ok_or_else(|| ReadError::NotFound(format!("no asset {id}")))?
+    } else if let Some(qn) = args.get("qualified_name").and_then(Value::as_str) {
+        c.index
+            .by_qualified_name(qn)
+            .ok_or_else(|| ReadError::NotFound(format!("no asset {qn}")))?
+    } else {
+        return Err(ReadError::Argument("give `id` or `qualified_name`".into()));
+    };
+    let text = |k: &str, default: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or(default)
+            .to_string()
+    };
+    let direction = Direction::parse(&text("direction", "both"))
+        .ok_or_else(|| ReadError::Argument("direction: up, down or both".into()))?;
+    let level = Level::parse(&text("level", "table"))
+        .ok_or_else(|| ReadError::Argument("level: table or column".into()))?;
+    let depth = args.get("depth").and_then(Value::as_u64).unwrap_or(3) as usize;
+    if !(1..=ekos_govern::lineage::MAX_DEPTH).contains(&depth) {
+        return Err(ReadError::Argument(format!(
+            "depth: 1 to {}",
+            ekos_govern::lineage::MAX_DEPTH
+        )));
+    }
+    let bands = bands(c);
+    let mut by_node: HashMap<&str, Vec<String>> = HashMap::new();
+    for p in &c.labels.labels {
+        if p.state != ekos_govern::labels::State::Downgraded {
+            by_node
+                .entry(p.node.as_str())
+                .or_default()
+                .push(p.label.clone());
+        }
+    }
+    let labels = |node: &str| -> Vec<String> {
+        let prefix = format!("{node}.");
+        let mut v: Vec<String> = by_node
+            .iter()
+            .filter(|(n, _)| **n == node || n.starts_with(&prefix))
+            .flat_map(|(_, l)| l.iter().cloned())
+            .collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    let quality = |name: &str| bands.get(name).cloned();
+    let overlays = Overlays {
+        labels: &labels,
+        quality: &quality,
+    };
+    let g = match level {
+        Level::Table => {
+            let rels_of = |id: &KirId| ledger.relationships_for(id).unwrap_or_default();
+            ekos_govern::lineage::tables(&c.index, a, direction, depth, &rels_of, &overlays)
+        }
+        Level::Column => {
+            ekos_govern::lineage::columns(&c.index, a, direction, depth, &c.column_edges, &overlays)
+        }
+    };
+    // What the steps outside the catalog reached, by kind: a reader sees what is not drawn.
+    let mut outside: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for id in &g.outside_ids {
+        let kind = ledger
+            .get_object(id)?
+            .map_or_else(|| "unknown".to_string(), |o| o.kind.to_string());
+        *outside.entry(kind).or_default() += 1;
+    }
+    let mut v = json!(g);
+    v["outside_kinds"] = json!(outside);
+    v["current_compile"] = json!(c.current_known);
+    Ok(v)
 }

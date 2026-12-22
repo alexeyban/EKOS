@@ -655,3 +655,59 @@
   vertical-align: top;
   overflow-wrap: anywhere;
 }
+
+/* RFC 0317 §2 (console P6.13): the reader's lineage. */
+.ln-scroll {
+  overflow: auto;
+  max-height: 70vh;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  margin: 0.5rem 0;
+}
+.ln-svg {
+  display: block;
+}
+.ln-edge {
+  fill: none;
+  stroke: var(--muted, #999);
+  stroke-width: 1.4;
+}
+.ln-edge-name {
+  stroke-dasharray: 5 4;
+}
+.ln-arrowhead {
+  fill: var(--muted, #999);
+}
+.ln-node {
+  cursor: pointer;
+}
+.ln-node rect {
+  fill: var(--surface-2, #f7f7fb);
+  stroke: var(--border, #ccc);
+  stroke-width: 1.5;
+}
+.ln-node:focus-visible rect,
+.ln-node:hover rect {
+  stroke-width: 2.5;
+}
+.ln-root rect {
+  fill: var(--accent-soft, #efe9ff);
+}
+.ln-good rect {
+  stroke: var(--ok, #3a7);
+}
+.ln-warn rect {
+  stroke: var(--warn, #c93);
+}
+.ln-bad rect {
+  stroke: var(--bad, #c44);
+}
+.ln-name {
+  font-size: 12.5px;
+  fill: var(--text, #222);
+}
+.ln-meta {
+  font-size: 11px;
+  fill: var(--muted, #777);
+}

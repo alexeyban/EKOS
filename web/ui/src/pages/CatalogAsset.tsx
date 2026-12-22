@@ -20,6 +20,7 @@ import {
   trendShares,
 } from "./catalog-shared";
 import { statusChip, termHref } from "./glossary-shared";
+import { lineageHref } from "./lineage-shared";
 import { ObjectPanel } from "./ObjectPanel";
 
 export function CatalogAsset() {
@@ -271,6 +272,17 @@ function Lineage({ workspace, p }: { workspace: string; p: AssetPage }) {
   return (
     <section className="card" aria-label="lineage">
       <h2 className="card-label">Where it comes from and goes</h2>
+      {p.asset.type !== "system" && (
+        <p>
+          <Link to={lineageHref(workspace, p.asset.qualified_name)}>Follow its lineage</Link>
+          {(p.columns ?? []).length > 0 && (
+            <>
+              {" · "}
+              <Link to={lineageHref(workspace, p.asset.qualified_name, { level: "column" })}>column by column</Link>
+            </>
+          )}
+        </p>
+      )}
       <div className="cat-cols">
         {list("Upstream", l.upstream, l.upstream_total)}
         {list("Downstream", l.downstream, l.downstream_total)}

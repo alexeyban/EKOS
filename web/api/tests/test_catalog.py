@@ -37,6 +37,8 @@ if args[:2] == ["govern", "home"]:
 elif args[:2] == ["govern", "search"]:
     item = {"type": "table", "qualified_name": "db/s.t", "name": "t"}
     print(json.dumps({"total": 1, "items": [item]}))
+elif args[:2] == ["govern", "lineage"]:
+    print(json.dumps({"root": args[-1], "nodes": [], "edges": []}))
 elif args[:2] == ["govern", "asset"]:
     print(json.dumps({"asset": {"qualified_name": args[-1]}, "not_yet": []}))
 """
@@ -163,3 +165,51 @@ def test_bad_filters_are_refused_before_anything_runs(setup: tuple[TestClient, P
 def test_a_stranger_sees_nothing(setup: tuple[TestClient, Path]) -> None:
     c, _ = setup
     assert c.get("/api/workspaces/w/catalog").status_code == 401
+
+
+def test_only_the_lineage_read_is_allowed() -> None:
+    _check_allowed(
+        ["govern", "lineage", "--json", "--direction", "up", "--depth", "3", "--", "db/s.t"]
+    )
+    for argv in (
+        ["govern", "lineage", "--json", "db/s.t"],  # the name must follow `--`
+        ["govern", "lineage", "--json", "--type", "table", "--", "x"],
+        ["govern", "lineage", "--json", "--direction", "up;x", "--", "x"],
+        ["govern", "lineage", "--json"],
+    ):
+        with pytest.raises(ReadProcError):
+            _check_allowed(argv)
+
+
+@_not_on_windows("the fake ekos is a #! script")
+def test_a_reader_opens_an_assets_lineage(setup: tuple[TestClient, Path]) -> None:
+    c, log = setup
+    r = c.get(
+        "/api/workspaces/w/catalog/lineage",
+        params={"name": "-x", "direction": "down", "depth": 2, "level": "column"},
+        headers=R,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["root"] == "-x"
+    for params in (
+        {"name": "x", "direction": "sideways"},
+        {"name": "x", "depth": 9},
+        {"name": "x", "level": "row"},
+    ):
+        bad = c.get("/api/workspaces/w/catalog/lineage", params=params, headers=R)
+        assert bad.status_code in (400, 422), params
+    assert _calls(log) == [
+        [
+            "govern",
+            "lineage",
+            "--json",
+            "--direction",
+            "down",
+            "--depth",
+            "2",
+            "--level",
+            "column",
+            "--",
+            "-x",
+        ]
+    ]

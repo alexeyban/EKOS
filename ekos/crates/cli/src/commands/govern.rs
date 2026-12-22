@@ -117,6 +117,68 @@ pub fn asset(config: &EkosConfig, cwd: &Path, name: &str, json_out: bool) -> Res
     Ok(())
 }
 
+/// `ekos govern lineage <name>`: the asset's lineage, upstream steps first.
+pub fn lineage(
+    config: &EkosConfig,
+    cwd: &Path,
+    name: &str,
+    mut args: Value,
+    json_out: bool,
+) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let key = if name.parse::<uuid::Uuid>().is_ok() {
+        "id"
+    } else {
+        "qualified_name"
+    };
+    args[key] = json!(name);
+    let v = ekos_read::govern::lineage(&c, ledger.as_ref(), &args)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    for n in v["nodes"].as_array().into_iter().flatten() {
+        let labels: Vec<String> = n["labels"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(s)
+            .collect();
+        println!(
+            "{:>3}  {:<10} {}{}{}",
+            n["step"],
+            s(&n["layer"]),
+            s(&n["name"]),
+            if labels.is_empty() {
+                String::new()
+            } else {
+                format!("  [{}]", labels.join(", "))
+            },
+            n["quality"]
+                .as_str()
+                .map(|q| format!("  quality {q}"))
+                .unwrap_or_default()
+        );
+    }
+    println!(
+        "{} node(s), {} edge(s){}{}",
+        v["nodes"].as_array().map_or(0, Vec::len),
+        v["edges"].as_array().map_or(0, Vec::len),
+        if v["truncated"] == true {
+            ", cut at the node limit"
+        } else {
+            ""
+        },
+        match v["outside"].as_u64() {
+            Some(0) | None => String::new(),
+            Some(n) => format!(", {n} step(s) to objects outside the catalog"),
+        }
+    );
+    Ok(())
+}
+
 fn render(p: &Value) -> String {
     let a = &p["asset"];
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
