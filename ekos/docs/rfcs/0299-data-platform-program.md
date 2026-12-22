@@ -219,6 +219,14 @@ The iDempiere pipeline, CDC sources included, runs on ekos-flow with Dagster rem
 
 ## Phase 6: ekos-govern, a Purview analogue (RFC 0315–0318)
 
+**Amended by the Phase 6 plan (2026-12-21) and RFC 0315 (2026-12-22):**
+- Microsoft is retiring Purview's data governance: no new accounts, and support ends 12 Nov 2027
+  (`docs/plans/ekos-govern-purview.md`). Purview is therefore a checklist, not a product to resemble, and the phase
+  is framed as a governance catalog generated from evidence, with a one-time import from Purview.
+- The P6.1 inventory (`docs/plans/ekos-govern-inventory.md`) found the glossary empty, no owner named and no review
+  decided on either estate, and found much governance content in lakehouse-docs pages rather than in the ledger.
+  RFC 0315–0318 plan for that. The plan's subtasks P6.1–P6.24 replace the list below.
+
 Most of what Microsoft Purview does, EKOS already compiles: sources, meanings, lineage, sign-offs, PII decisions and documentation. Phase 6 turns that into a governance product with Purview's main surfaces, and with one thing Purview lacks: every catalog entry carries its evidence (code, documentation, data) and who approved it.
 
 | Purview area | ekos-govern | Built from |

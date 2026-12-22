@@ -7848,6 +7848,32 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.24 migration guide (`docs/migrating-to-native.md`), Dolibarr demo re-recorded on the native stack (lakehouse devlog_76; kit unpublished)
 - [ ] DBeaver itself against the endpoint (its queries and JDBC driver were tried)
 
+## RFC 0315–0318 — Phase 6, ekos-govern, the governance catalog (2026-12-22, RFCs proposed)
+
+- [x] P6.1 inventory against the iDempiere and Dolibarr ledgers, from code (`docs/plans/ekos-govern-inventory.md`): glossary 0 items, PII 195/139 proposals all by column name and undecided, no owner, no sign-off; lakehouse-docs holds classification, 16,272 DQ rules and design-time OpenLineage as files
+- [x] P6.2 Purview: retirement read from Microsoft's pages (no new accounts; support ends 12 Nov 2027); export paths per content kind (`docs/plans/ekos-govern-purview.md`); not tested on an account (none can be created)
+- [x] P6.3 RFC 0315 (assets, domains, scans; decisions G1–G12), 0316 (glossary, labels, propagation, SKOS, Purview import), 0317 (lineage, OpenLineage, publishing), 0318 (rules, scores, products, policies, requests, health): proposed
+- [ ] RFC 0315–0318 accepted by the owner; G9 (open source or paid parts) is the owner's
+- [ ] P6.2 follow-up: confirm the Purview API paths on an existing account or on files exported from one
+- [ ] `[semantics]` switched on and compiled on both estates (the glossary's first input)
+- [ ] P6.4 asset view, ids, facets, `Govern*` registry rows, `ekos-read` tools
+- [ ] P6.5 domains, owners, membership proposals
+- [ ] P6.6 glossary: terms, versions, links, approval, impact
+- [ ] P6.7 labels: taxonomy, data and code evidence, conservative application, propagation with exceptions
+- [ ] P6.8 rules, results as facts, scores, roll-up, thresholds, critical data elements
+- [ ] P6.9 data products
+- [ ] P6.10 catalog search
+- [ ] P6.11–P6.15 console: catalog home and asset page, glossary, lineage, quality and products and health, policies and requests
+- [ ] P6.16 OpenLineage out (ekos-flow, ekos-cdc) and in
+- [ ] P6.17 policy compiler; row filters and column masks at the SQL endpoint; audit (second release step)
+- [ ] P6.18 Superset synchronisation (second release step)
+- [ ] P6.19 SKOS, DCAT, data contracts
+- [ ] P6.20 Purview import
+- [ ] P6.21 publishing to OpenMetadata or DataHub (one-day check first)
+- [ ] P6.22 scheduled rescans and quality runs
+- [ ] P6.23 the twelve steward scenarios on iDempiere and Dolibarr (scenarios 1, 5, 9 need approvals a person makes)
+- [ ] P6.24 docs, demo, release
+
 ## RFC 0312–0314 — Phase 5, ekos-flow, the orchestrator (2026-12-22, RFCs accepted)
 
 - [x] P5.1 build or adopt: rivers, swale, ironflow, servo/arco read from source (not run: building them runs third-party build scripts); proposed F1 own core (lakehouse `spikes/flow`)
