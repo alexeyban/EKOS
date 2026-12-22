@@ -116,6 +116,27 @@ ekos:File a rdfs:Class ;
 ekos:FkCandidate a rdfs:Class ;
 	rdfs:label "FkCandidate" ;
 	rdfs:comment "database + child column + parent column — RFC 0252 §3.3, written by `ekos relationships discover`" .
+ekos:GovernDomain a rdfs:Class ;
+	rdfs:label "GovernDomain" ;
+	rdfs:comment "(domain name) — RFC 0315 §4; owners, stewards, membership rules" .
+ekos:GovernLabel a rdfs:Class ;
+	rdfs:label "GovernLabel" ;
+	rdfs:comment "(asset id, label) — RFC 0316 §4; one per label on one asset" .
+ekos:GovernPolicy a rdfs:Class ;
+	rdfs:label "GovernPolicy" ;
+	rdfs:comment "(policy name) — RFC 0318 §5" .
+ekos:GovernProduct a rdfs:Class ;
+	rdfs:label "GovernProduct" ;
+	rdfs:comment "(product name) — RFC 0318 §4" .
+ekos:GovernRequest a rdfs:Class ;
+	rdfs:label "GovernRequest" ;
+	rdfs:comment "(requester, target, raised at) — RFC 0318 §6; two requests for one product by one person are two" .
+ekos:GovernRule a rdfs:Class ;
+	rdfs:label "GovernRule" ;
+	rdfs:comment "(asset id, rule name) — RFC 0318 §2; a quality rule, its results separate facts" .
+ekos:GovernTerm a rdfs:Class ;
+	rdfs:label "GovernTerm" ;
+	rdfs:comment "(domain, term name) — RFC 0316 §2; one id per term, its versions the history" .
 ekos:GovernanceProposal a rdfs:Class ;
 	rdfs:label "GovernanceProposal" ;
 	rdfs:comment "RFC 0032 — id is derived from `snapshot:{space}:{proposal_id}`; two proposals with the same title are different votes and must never merge" .
