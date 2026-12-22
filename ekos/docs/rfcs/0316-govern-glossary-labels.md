@@ -179,9 +179,10 @@ The import is one-time (G2), and every item arrives as a proposal. P6.2 found th
   a report and kept as drafts, never dropped.
 - **What cannot be imported:** sensitivity labels have no documented API field, and data-quality results have no
   confirmed endpoint. The report says so.
-- **Open:** no Purview account can be created any more (P6.2). The import is tested on files exported from an
-  existing account: ours, or a customer's with their consent. Until then it is tested on fixtures written from
-  Microsoft's documented schemas, and marked as such.
+- **Tested on documented schemas only.** No Purview account can be created any more (P6.2), and the owner has none
+  (2026-12-22). The import is built and tested against fixtures written from Microsoft's documented API schemas and
+  the classic glossary's CSV format. Documentation, release notes and the demo say so, and never claim it was run
+  against a live account. A customer's export, with their consent, is the first real test.
 
 ## 8. What must hold (tests)
 

@@ -54,7 +54,7 @@ exists for terms: `name, description, owners, experts, acronyms, resources`, the
 
 Every banner says new data governance accounts can no longer be created. The free-version and quickstart pages
 (<https://learn.microsoft.com/purview/data-governance-free-version>) still describe creating one and carry no banner.
-We have not tried. **An import cannot be tested without an existing account or exported files from one.**
+We have not tried. The owner has no existing account (2026-12-22). **The import is therefore built and tested on fixtures written from Microsoft's documented schemas**, and is described that way until a customer's export is available.
 
 ## What this means for the import (G2)
 

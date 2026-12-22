@@ -7854,7 +7854,7 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P6.2 Purview: retirement read from Microsoft's pages (no new accounts; support ends 12 Nov 2027); export paths per content kind (`docs/plans/ekos-govern-purview.md`); not tested on an account (none can be created)
 - [x] P6.3 RFC 0315 (assets, domains, scans; decisions G1–G12), 0316 (glossary, labels, propagation, SKOS, Purview import), 0317 (lineage, OpenLineage, publishing), 0318 (rules, scores, products, policies, requests, health): proposed
 - [ ] RFC 0315–0318 accepted by the owner; G9 (open source or paid parts) is the owner's
-- [ ] P6.2 follow-up: confirm the Purview API paths on an existing account or on files exported from one
+- [ ] P6.2 follow-up: the owner has no Purview account (2026-12-22) — the import is tested on fixtures from Microsoft's documented schemas; confirm on a customer's export when one is offered
 - [ ] `[semantics]` switched on and compiled on both estates (the glossary's first input)
 - [ ] P6.4 asset view, ids, facets, `Govern*` registry rows, `ekos-read` tools
 - [ ] P6.5 domains, owners, membership proposals
