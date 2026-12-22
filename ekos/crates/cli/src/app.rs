@@ -2455,6 +2455,12 @@ enum GovernCommands {
         #[arg(long)]
         json: bool,
     },
+    /// The catalog home in one read: assets by type and layer, domains, quality per domain and the worst tables,
+    /// products, the glossary by status, labels by class. No model call
+    Home {
+        #[arg(long)]
+        json: bool,
+    },
     /// Quality scores (RFC 0318 §3), computed from the last results of the checks the pipeline runs: tables worst
     /// first, unverified where a reconciliation failed or its planted control did not fire, and per domain. No model call
     Quality {
@@ -3372,6 +3378,7 @@ fn emits_machine_output(command: &Commands) -> bool {
                     subcommand: DomainCommands::List { json } | DomainCommands::Suggest { json },
                 }
                 | GovernCommands::Quality { json, .. }
+                | GovernCommands::Home { json }
                 | GovernCommands::Product {
                     subcommand: ProductCommands::List { json } | ProductCommands::Show { json, .. },
                 }
@@ -3714,6 +3721,9 @@ where
         Commands::Govern {
             subcommand: GovernCommands::Product { subcommand },
         } => govern_product(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand: GovernCommands::Home { json },
+        } => crate::commands::govern::home(&config, &cwd, json),
         Commands::Govern {
             subcommand:
                 GovernCommands::Quality {

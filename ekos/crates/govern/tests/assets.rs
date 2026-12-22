@@ -446,6 +446,19 @@ fn a_source_that_names_a_model_is_that_model() {
     bronze
         .properties
         .insert("dbt_source".into(), json!("doli_dolibarr"));
+    // Whatever order they are read in, the model is the asset's object and the gold project's source only `also`
+    // (found on Dolibarr: a silver page showed gold-duckdb's declaration, without columns).
+    for order in [
+        vec![model.clone(), read_by_gold.clone(), bronze.clone()],
+        vec![read_by_gold.clone(), bronze.clone(), model.clone()],
+    ] {
+        let idx = build(&order, &[], None, &|_| None);
+        let silver = idx
+            .by_qualified_name("lakehouse/silver/dolibarr__llx_societe")
+            .unwrap();
+        assert_eq!(silver.object, model.id);
+        assert_eq!(silver.also, [read_by_gold.id]);
+    }
     let objects = vec![model.clone(), read_by_gold.clone(), bronze];
     let idx = build(&objects, &[], None, &|_| None);
     let tables: Vec<&str> = idx

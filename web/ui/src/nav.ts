@@ -53,6 +53,7 @@ type PageDef = Omit<NavItem, "to"> & { group: string };
 const WORKSPACE_PAGES: PageDef[] = [
   { group: "Overview", id: "", label: "Dashboard", icon: "dashboard", end: true },
   { group: "Overview", id: "sources", label: "Sources", icon: "sources" },
+  { group: "Explore", id: "catalog", label: "Catalog", icon: "catalog" },
   { group: "Explore", id: "graph", label: "Graph", icon: "graph" },
   { group: "Explore", id: "chat", label: "Chat", icon: "chat" },
   { group: "Explore", id: "transformations", label: "Transformations", icon: "transformations" },

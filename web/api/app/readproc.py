@@ -129,7 +129,53 @@ class ReadProcError(RuntimeError):
     pass
 
 
+# RFC 0315 §6 the governance catalog — reads only. `govern search` and `govern asset` end in one
+# positional value after `--` (search text, a qualified name or an asset id): whatever it holds, it
+# is never read as a flag, and it may not hold control characters.
+_GOVERN_FLAGS = frozenset(
+    {"--type", "--system", "--layer", "--domain", "--label", "--owner", "--quality", "--state"}
+    | {"--limit"}
+)
+_GOVERN_VALUE = re.compile(r"^[A-Za-z0-9_.@:/ -]{1,120}$")
+_GOVERN_TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,400}$")
+
+
+def _check_govern(extra: list[str]) -> None:
+    """`home --json`, `search --json [<flag> <value>]… [-- <text>]`, `asset --json -- <name>`."""
+    if extra == ["home", "--json"]:
+        return
+    if extra[:2] == ["asset", "--json"]:
+        _check_after_dashes(extra[2:], required=True)
+        return
+    if extra[:2] != ["search", "--json"]:
+        raise ReadProcError(f"argv not on the read-only allowlist: govern {extra[:2]}")
+    rest = extra[2:]
+    cut = rest.index("--") if "--" in rest else len(rest)
+    _check_govern_flags(rest[:cut])
+    _check_after_dashes(rest[cut:], required=False)
+
+
+def _check_govern_flags(pairs: list[str]) -> None:
+    """`<flag> <value>` pairs: each flag a search filter, each value a plain name."""
+    if len(pairs) % 2:
+        raise ReadProcError("a flag without its value")
+    for flag, value in zip(pairs[::2], pairs[1::2], strict=True):
+        if flag not in _GOVERN_FLAGS or not _GOVERN_VALUE.match(value):
+            raise ReadProcError(f"disallowed argument {flag!r}")
+
+
+def _check_after_dashes(rest: list[str], *, required: bool) -> None:
+    """Nothing, or `-- <one value>` without control characters (required for an asset's name)."""
+    if not rest and not required:
+        return
+    if len(rest) != 2 or rest[0] != "--" or not _GOVERN_TEXT.match(rest[1]):
+        raise ReadProcError(f"disallowed arguments {rest!r}")
+
+
 def _check_allowed(argv: list[str]) -> None:
+    if argv[:1] == ["govern"]:
+        _check_govern(argv[1:])
+        return
     if argv[:2] == ["review", "show"]:
         _check_review_show(argv[2:])
         return

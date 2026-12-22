@@ -3495,6 +3495,16 @@ returning a prefix. Output is deterministic modulo its `generated_at` timestamp.
 `web/` is a browser surface over one or more compiled workspaces — a FastAPI app (`web/api/`) plus
 a Vite + React app (`web/ui/`).
 
+- **Catalog** (Explore → Catalog, RFC 0315–0318):
+  - **Home:** what the catalog holds; domains; quality per domain with the lowest-scored tables; data products with
+    what publication still needs; sensitivity labels by class.
+  - **Search:** over assets, glossary terms and products, with type, layer, quality, label and domain filters. The
+    search lives in the address bar, so it can be linked to.
+  - **Asset pages:** description with its source; quality with each rule's last result and the trend; owner, terms
+    and labels (with their propagation path); lineage; review and sign-off; columns; evidence.
+  - **Reads only:** every view reads one `ekos govern home|search|asset --json` (`GET
+    /api/workspaces/<id>/catalog[/search|/asset]`).
+
 - **Phase 1** (RFC 0129): a persisted workspace registry, a supervisor that spawns and restarts
   one `ekos mcp serve --tcp` per workspace on its own, and a statistics dashboard
   (entry/object/relationship/evidence counts, storage breakdown, objects by kind, a growth

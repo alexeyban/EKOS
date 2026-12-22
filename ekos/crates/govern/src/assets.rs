@@ -275,15 +275,16 @@ pub fn build(
     let mut idx = Index::default();
     let mut systems: BTreeMap<String, (Layer, KirId, String)> = BTreeMap::new();
     let models = model_places(&objs, dialect_of);
+    // A dbt source that names another project's model is that model, read by a later project (gold-duckdb declares
+    // the silver models as its sources): the model's asset, never a second, bronze one. It is placed after every
+    // other object, so the model itself is always the asset's object and the re-declaration only `also`.
+    let mut redeclared: Vec<(&KirObject, &(String, String, Layer))> = Vec::new();
     for o in &objs {
         let kind = o.kind.to_string();
-        // A dbt source that names another project's model is that model, read by a later project (gold-duckdb
-        // declares the silver models as its sources): the model's asset, never a second, bronze one.
         if text(o, "dbt_kind") == Some("source")
-            && let Some((system, prefix, layer)) = models.get(o.name.as_str())
+            && let Some(place) = models.get(o.name.as_str())
         {
-            let qn = format!("{prefix}{}", o.name);
-            push_with_columns(&mut idx, o, &kind, AssetType::Table, &qn, system, layer);
+            redeclared.push((o, place));
             continue;
         }
         match classify(o, &kind, dialect_of, &touches) {
@@ -301,6 +302,18 @@ pub fn build(
                 systems.entry(system).or_insert((platform, o.id, kind));
             }
         }
+    }
+    for (o, (system, prefix, layer)) in redeclared {
+        let qn = format!("{prefix}{}", o.name);
+        push_with_columns(
+            &mut idx,
+            o,
+            &o.kind.to_string(),
+            AssetType::Table,
+            &qn,
+            system,
+            layer,
+        );
     }
     for (name, (layer, object, kind)) in systems {
         idx.push(Asset {

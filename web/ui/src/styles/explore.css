@@ -595,3 +595,49 @@
     height: 60vh;
   }
 }
+
+/* RFC 0315–0318 (console P6.11): the governance catalog. */
+/* Cards bring their own vertical margin (`.card`), so the grids add only the gap between columns. */
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  column-gap: var(--sp-4);
+  align-items: start;
+}
+.cat-page {
+  min-width: 0;
+}
+.cat-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  column-gap: var(--sp-4);
+}
+.cat-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 0;
+}
+.cat-facts dt {
+  font-size: 0.8em;
+  color: var(--muted, #888);
+}
+.cat-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cat-trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 2.5rem;
+  margin: 0.5rem 0;
+}
+.cat-trend span {
+  width: 0.6rem;
+  border-radius: 2px;
+  background: var(--ok, #3a7);
+}
+.cat-trend span.warn {
+  background: var(--warn, #c93);
+}

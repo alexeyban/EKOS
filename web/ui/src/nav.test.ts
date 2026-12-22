@@ -28,7 +28,7 @@ describe("workspace navigation", () => {
       "Extensions",
     ]);
     expect(labels(groups)).toEqual([
-      "Dashboard", "Sources", "Graph", "Chat", "Transformations", "SPARQL", "Interaction", "Review",
+      "Dashboard", "Sources", "Catalog", "Graph", "Chat", "Transformations", "SPARQL", "Interaction", "Review",
       "Semantics", "Conflicts", "Questions", "Inbox", "Notes", "Integrity", "Evals", "Run",
       "Commands", "History", "Schedules", "ekos.toml", "Lakehouse",
     ]);

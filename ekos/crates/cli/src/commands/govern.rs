@@ -1228,3 +1228,30 @@ pub fn product_publish(
     println!("product {}: published", p.name);
     Ok(())
 }
+
+/// `ekos govern home --json`: the catalog home in one read (the console's Catalog page).
+pub fn home(config: &EkosConfig, cwd: &Path, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::home(&c)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    println!(
+        "{} assets; by type {}",
+        v["assets"]["total"], v["assets"]["by_type"]
+    );
+    println!(
+        "domains: {}",
+        v["domains"]["domains"].as_array().map_or(0, Vec::len)
+    );
+    println!(
+        "quality: {} rules; per domain {}",
+        v["quality"]["rules"], v["quality"]["domains"]
+    );
+    println!("products: {}", v["products"].as_array().map_or(0, Vec::len));
+    println!("terms: {}", v["terms"]["by_status"]);
+    println!("labels: {}", v["labels"]["per_label"]);
+    Ok(())
+}

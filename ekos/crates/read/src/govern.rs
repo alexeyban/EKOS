@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 15;
+pub const INDEX_VERSION: u32 = 16;
 
 pub struct Catalog {
     pub index: Index,
@@ -998,5 +998,42 @@ pub fn product(c: &Catalog, ledger: &dyn KnowledgeReader, name: &str) -> Result<
         },
         "missing_for_publication": p.missing_for_publication(),
         "history": history,
+    }))
+}
+
+/// `govern_home` (RFC 0315 §6, the console's catalog home): in one read — what the catalog holds by type and layer,
+/// the domains with their coverage, quality per domain and the worst tables, the products, the glossary by status
+/// and the sensitivity labels by class.
+pub fn home(c: &Catalog) -> Result<Value> {
+    let mut by_type: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let mut by_layer: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for a in &c.index.assets {
+        *by_type.entry(a.asset_type.name().to_string()).or_default() += 1;
+        if a.asset_type != AssetType::Column {
+            *by_layer
+                .entry(word(&a.layer).unwrap_or_default())
+                .or_default() += 1;
+        }
+    }
+    let mut terms: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for t in &c.terms {
+        *terms
+            .entry(word(&t.status()).unwrap_or_default())
+            .or_default() += 1;
+    }
+    let quality = quality(c, &json!({ "limit": 10 }))?;
+    let labels = labels(c, &json!({}))?;
+    Ok(json!({
+        "current_compile": c.current_known,
+        "assets": { "total": c.index.assets.len(), "by_type": by_type, "by_layer": by_layer },
+        "domains": domains(c),
+        "quality": {
+            "rules": quality["rules"], "thresholds": quality["thresholds"], "domains": quality["domains"],
+            "tables_without_rules": quality["tables_without_rules"],
+            "worst": quality["assets"].as_array().map(|a| a.iter().filter(|x| x["score"]["state"] != "no_rules").take(10).cloned().collect::<Vec<_>>()),
+        },
+        "products": products(c)["products"],
+        "terms": { "total": c.terms.len(), "by_status": terms },
+        "labels": { "review_state": labels["review_state"], "per_label": labels["per_label"], "exceptions": labels["exceptions"].as_array().map_or(0, Vec::len) },
     }))
 }

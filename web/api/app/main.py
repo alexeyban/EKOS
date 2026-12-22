@@ -24,6 +24,7 @@ from .channels import service as channel_service
 from .routes import annotations as annotation_routes
 from .routes import (
     auth,
+    catalog,
     channels,
     chat,
     cli,
@@ -65,6 +66,7 @@ ROUTERS = (
     meta,
     auth,
     channels,
+    catalog,
     commands,
     runs,
     schedules,
