@@ -113,7 +113,7 @@ function About({ p }: { p: AssetPage }) {
         <dl className="cat-facts">
           {facts.map(([k, v]) => (
             <div key={k}>
-              <dt>{k.replace(/_/g, " ")}</dt>
+              <dt>{k.replaceAll("_", " ")}</dt>
               <dd>{typeof v === "string" ? v : JSON.stringify(v)}</dd>
             </div>
           ))}
@@ -171,7 +171,7 @@ function Quality({ p }: { p: AssetPage }) {
                     {result.outcome.replace("_", " ")}
                   </span>
                 </td>
-                <td>{rule.check.replace(/_/g, " ")}</td>
+                <td>{rule.check.replaceAll("_", " ")}</td>
                 <td>{rule.asset.slice(p.asset.qualified_name.length + 1) || "the table"}</td>
                 <td>{rule.severity}</td>
                 <td>{result.failing ?? ""}</td>
@@ -234,10 +234,10 @@ function Columns({ p }: { p: AssetPage }) {
 }
 
 function LabelChip({ l }: { l: Placed }) {
-  const how = l.origin === "own" ? l.basis.replace(/_/g, " ") : `propagated from ${l.path[0] ?? "upstream"}`;
+  const how = l.origin === "own" ? l.basis.replaceAll("_", " ") : `propagated from ${l.path[0] ?? "upstream"}`;
   return (
     <span className={l.state === "downgraded" ? "chip small" : "chip small warn"} title={`${l.level}, ${l.state}; ${how}`}>
-      {l.label.replace(/_/g, " ")}
+      {l.label.replaceAll("_", " ")}
       {l.state === "downgraded" ? " (taken off)" : l.state === "confirmed" ? " ✓" : ""}
     </span>
   );
@@ -258,7 +258,7 @@ function Lineage({ workspace, p }: { workspace: string; p: AssetPage }) {
             <li key={`${n.via}:${n.name}`} className="sem-item">
               {n.asset ? <Link to={assetHref(workspace, n.asset)}>{n.name}</Link> : <span>{n.name}</span>}{" "}
               <span className="muted">
-                {n.kind} · {n.via.replace(/_/g, " ")}
+                {n.kind} · {n.via.replaceAll("_", " ")}
               </span>
             </li>
           ))}
@@ -282,7 +282,7 @@ function Lineage({ workspace, p }: { workspace: string; p: AssetPage }) {
             {p.elsewhere?.map((n) => (
               <li key={n.name} className="sem-item">
                 {n.asset ? <Link to={assetHref(workspace, n.asset)}>{n.name}</Link> : n.name}{" "}
-                <span className="muted">{n.via.replace(/_/g, " ")}</span>
+                <span className="muted">{n.via.replaceAll("_", " ")}</span>
               </li>
             ))}
           </ul>
@@ -335,10 +335,10 @@ function Governance({ p }: { p: AssetPage }) {
               {p.labels.map((l) => (
                 <tr key={`${l.node}:${l.label}`}>
                   <td>{l.node.slice(p.asset.qualified_name.length + 1) || l.node}</td>
-                  <td>{l.label.replace(/_/g, " ")}</td>
+                  <td>{l.label.replaceAll("_", " ")}</td>
                   <td>{l.level}</td>
                   <td>{l.state}</td>
-                  <td className="muted">{l.origin === "own" ? l.basis.replace(/_/g, " ") : `from ${l.path.join(" → ")}`}</td>
+                  <td className="muted">{l.origin === "own" ? l.basis.replaceAll("_", " ") : `from ${l.path.join(" → ")}`}</td>
                 </tr>
               ))}
             </tbody>

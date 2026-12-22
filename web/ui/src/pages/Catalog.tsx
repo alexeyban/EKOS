@@ -84,7 +84,7 @@ function SearchBar({
       <option value="">{every}</option>
       {options.map((o) => (
         <option key={o} value={o}>
-          {o.replace(/_/g, " ")}
+          {o.replaceAll("_", " ")}
         </option>
       ))}
     </select>
@@ -162,7 +162,7 @@ function ResultRow({ workspace, item }: { workspace: string; item: SearchItem })
       {item.quality && <span className={qualityChip(item.quality)}>{item.quality}</span>}
       {(item.labels ?? []).map((l) => (
         <span key={l} className="chip small warn">
-          {l.replace(/_/g, " ")}
+          {l.replaceAll("_", " ")}
         </span>
       ))}
     </li>
@@ -330,7 +330,7 @@ function Labels({ workspace, h }: { workspace: string; h: Home }) {
               <tr key={x.label}>
                 <td>
                   <Link to={`/w/${workspace}/catalog?${searchQuery({ label: x.label })}`}>
-                    {x.label.replace(/_/g, " ")}
+                    {x.label.replaceAll("_", " ")}
                   </Link>
                 </td>
                 <td>{x.own}</td>
