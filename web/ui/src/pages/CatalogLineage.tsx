@@ -105,7 +105,7 @@ function Drawing({ workspace, g }: { workspace: string; g: LineageGraph }) {
         {g.current_compile === false && " · no compiled model found: objects from earlier compiles may appear"}
       </p>
       <div className="ln-scroll" role="figure" aria-label={`lineage of ${g.root}`}>
-        <svg width={l.width} height={l.height} className="ln-svg">
+        <svg width={l.width} height={l.height} className="ln-svg" aria-label={`lineage graph of ${g.root}: ${g.nodes.length} nodes`}>
           <defs>
             <marker id="ln-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
               <path d="M 0 0 L 10 5 L 0 10 z" className="ln-arrowhead" />
