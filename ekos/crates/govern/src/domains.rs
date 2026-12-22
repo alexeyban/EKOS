@@ -255,6 +255,11 @@ pub struct Place {
     pub also_matched: Vec<String>,
 }
 
+/// [`Rule::specificity`] for `max_by_key`, which hands over `&&Rule`.
+fn specificity(r: &&Rule) -> usize {
+    r.specificity()
+}
+
 /// Every asset's domain. A column is where its table is; otherwise the most specific matching rule wins, then
 /// the domain's name (so the answer never depends on read order), and the other matches are reported.
 pub fn assign(idx: &Index, domains: &[Domain]) -> HashMap<Uuid, Place> {
@@ -270,9 +275,7 @@ pub fn assign(idx: &Index, domains: &[Domain]) -> HashMap<Uuid, Place> {
                 .rules
                 .iter()
                 .filter(|r| r.matches(a))
-                // The closure is needed: `max_by_key` hands over `&&Rule`, which `Rule::specificity` does not take.
-                .max_by_key(|r| r.specificity())
-            // NOSONAR
+                .max_by_key(specificity)
             {
                 hits.push((r.specificity(), d.name.as_str(), r));
             }
