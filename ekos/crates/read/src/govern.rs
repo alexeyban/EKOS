@@ -11,6 +11,7 @@ use ekos_govern::assets::Layer;
 use ekos_govern::assets::{AssetType, build};
 use ekos_govern::domains::{Domain, Place, assign, facet};
 use ekos_govern::facets::{Neighbour, PageInput, page, same_name};
+use ekos_govern::glossary::Term;
 use ekos_govern::{Asset, Index};
 use ekos_kir::{KirId, KirObject, KirRelationship};
 use ekos_ledger::KnowledgeReader;
@@ -19,11 +20,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 8;
+pub const INDEX_VERSION: u32 = 9;
 
 pub struct Catalog {
     pub index: Index,
     pub domains: Vec<Domain>,
+    /// The glossary's terms, newest version of each (RFC 0316 §2).
+    pub terms: Vec<Term>,
     /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
     pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
@@ -41,6 +44,8 @@ pub struct Cached {
     /// The newest version of each domain: read in the same pass, so a domain change (an append) rebuilds it.
     #[serde(default)]
     pub domains: Vec<Domain>,
+    #[serde(default)]
+    pub terms: Vec<Term>,
 }
 
 #[derive(serde::Deserialize)]
@@ -140,6 +145,7 @@ pub fn build_index(
         duplicates: index.duplicates,
         assets: index.assets,
         domains: ekos_govern::domains::latest(&list),
+        terms: ekos_govern::glossary::latest(&list),
     })
 }
 
@@ -155,6 +161,7 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         current_known: cached.current_known,
         index,
         domains: cached.domains,
+        terms: cached.terms,
         places,
         review,
     }
@@ -325,6 +332,7 @@ pub fn asset(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Result<
             review: c.review.as_ref(),
             elsewhere,
             domain,
+            terms: ekos_govern::glossary::facets(&c.terms, &c.index, &a.qualified_name),
         },
     );
     Ok(serde_json::to_value(p)?)
@@ -360,4 +368,104 @@ pub fn domains(c: &Catalog) -> Value {
 pub fn suggest(c: &Catalog, ledger: &dyn KnowledgeReader) -> Result<Value> {
     let objects = ledger.all_objects()?;
     Ok(json!({ "suggestions": ekos_govern::domains::suggest(&c.index, &objects) }))
+}
+
+fn term_summary(t: &Term) -> Value {
+    json!({
+        "term": t.key(),
+        "domain": t.domain,
+        "name": t.name,
+        "status": t.status(),
+        "definition": t.definition,
+        "synonyms": t.synonyms,
+        "parent": t.parent,
+        "owner": t.owner,
+        "links": t.links,
+        "source": t.source,
+        "approval": t.approval,
+        "deprecated": t.deprecated,
+        "changed_by": t.changed_by,
+    })
+}
+
+/// `govern_terms`: the glossary, filtered by `domain`, `status` and text `q` (name, synonyms, definition).
+pub fn terms(c: &Catalog, args: &Value) -> Result<Value> {
+    let domain = args.get("domain").and_then(Value::as_str);
+    let status = args.get("status").and_then(Value::as_str);
+    let q = args
+        .get("q")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_lowercase();
+    let items: Vec<Value> = c
+        .terms
+        .iter()
+        .filter(|t| domain.is_none_or(|d| t.domain == d))
+        .filter(|t| {
+            status.is_none_or(|s| {
+                serde_json::to_value(t.status())
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .as_deref()
+                    == Some(s)
+            })
+        })
+        .filter(|t| {
+            q.is_empty()
+                || t.name.to_lowercase().contains(&q)
+                || t.synonyms.iter().any(|x| x.to_lowercase().contains(&q))
+                || t.definition.to_lowercase().contains(&q)
+        })
+        .map(term_summary)
+        .collect();
+    Ok(json!({ "total": items.len(), "terms": items }))
+}
+
+/// `govern_term`: one term (`<domain>/<name>`), its versions, and what a change to it affects through lineage.
+pub fn term(c: &Catalog, ledger: &dyn KnowledgeReader, key: &str) -> Result<Value> {
+    let t = c.terms.iter().find(|t| t.key() == key).ok_or_else(|| {
+        ReadError::NotFound(format!("no term {key}; terms are named <domain>/<name>"))
+    })?;
+    let id = Term::id(&t.domain, &t.name);
+    let versions: Vec<Value> = ledger
+        .object_history(&id)?
+        .iter()
+        .filter_map(|o| Term::from_object(o).map(|v| json!({ "at": o.created_at.to_rfc3339(), "status": v.status(), "definition": v.definition, "changed_by": v.changed_by })))
+        .collect();
+    let rels_of = |id: &KirId| ledger.relationships_for(id).unwrap_or_default();
+    let impact = ekos_govern::glossary::impact(&c.index, t, &rels_of, 4);
+    let mut v = term_summary(t);
+    v["history"] = json!(versions);
+    v["impact"] = json!(impact);
+    Ok(v)
+}
+
+/// Drafts from business meanings (RFC 0170) the latest commit derived (`<state>/semantics/current.json`), with the
+/// terms already named like them. Reads every object.
+pub fn term_proposals(
+    config: &EkosConfig,
+    workspace: &Path,
+    c: &Catalog,
+    ledger: &dyn KnowledgeReader,
+) -> Result<Value> {
+    let current: Option<HashSet<KirId>> = std::fs::read(
+        config
+            .ekos_dir(workspace)
+            .join("semantics")
+            .join("current.json"),
+    )
+    .ok()
+    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    .and_then(|v| {
+        v["ids"].as_array().map(|ids| {
+            ids.iter()
+                .filter_map(Value::as_str)
+                .filter_map(|s| s.parse::<uuid::Uuid>().ok())
+                .map(KirId)
+                .collect()
+        })
+    });
+    let objects = ledger.all_objects()?;
+    let p = ekos_govern::glossary::proposals(&objects, &c.index, &c.terms, current.as_ref());
+    Ok(json!({ "semantics": current.is_some(), "proposals": p }))
 }

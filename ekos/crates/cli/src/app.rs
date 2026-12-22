@@ -2441,6 +2441,11 @@ enum GovernCommands {
         #[arg(long)]
         json: bool,
     },
+    /// The business glossary (RFC 0316 §2): list, show, propose from business meanings, add, approve, deprecate
+    Term {
+        #[command(subcommand)]
+        subcommand: TermCommands,
+    },
     /// Governance domains (RFC 0315 §4): list, suggest from structure, add, remove, confirm
     Domain {
         #[command(subcommand)]
@@ -2453,6 +2458,67 @@ enum GovernCommands {
         name: String,
         #[arg(long)]
         json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum TermCommands {
+    /// Terms with their status (draft, approved, changed, deprecated). No model call
+    List {
+        #[arg(long)]
+        domain: Option<String>,
+        #[arg(long)]
+        status: Option<String>,
+        /// Text in the name, a synonym or the definition
+        #[arg(long)]
+        q: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// One term: definition, links, what a change to it affects, its versions. No model call
+    Show {
+        /// `<domain>/<name>`
+        term: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Draft terms from business meanings (RFC 0170), for a person to add. No model call
+    Propose {
+        #[arg(long)]
+        json: bool,
+    },
+    /// A draft term, or a new version of one: definition, synonyms, parent, owner, links to assets
+    Add {
+        /// `<domain>/<name>`
+        term: String,
+        #[arg(long)]
+        definition: Option<String>,
+        #[arg(long = "synonym")]
+        synonyms: Vec<String>,
+        #[arg(long)]
+        parent: Option<String>,
+        #[arg(long)]
+        owner: Option<String>,
+        /// An asset's qualified name; repeatable
+        #[arg(long = "link")]
+        links: Vec<String>,
+        /// A business meaning's id: fills the definition, links and source not given
+        #[arg(long = "from-concept")]
+        from_concept: Option<String>,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// Approve a term as it is now (its owner or a domain owner; a person only)
+    Approve {
+        term: String,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// Deprecate a term (its owner or a domain owner; a person only)
+    Deprecate {
+        term: String,
+        #[arg(long = "as")]
+        by: Option<String>,
     },
 }
 
@@ -3179,6 +3245,12 @@ fn emits_machine_output(command: &Commands) -> bool {
                 | GovernCommands::Asset { json, .. }
                 | GovernCommands::Domain {
                     subcommand: DomainCommands::List { json } | DomainCommands::Suggest { json },
+                }
+                | GovernCommands::Term {
+                    subcommand:
+                        TermCommands::List { json, .. }
+                        | TermCommands::Show { json, .. }
+                        | TermCommands::Propose { json },
                 },
         } => *json,
         Commands::Llm { subcommand } => match subcommand {
@@ -3496,6 +3568,9 @@ where
         Commands::Govern {
             subcommand: GovernCommands::Domain { subcommand },
         } => govern_domain(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand: GovernCommands::Term { subcommand },
+        } => govern_term(&config, &cwd, subcommand),
         Commands::Talend {
             subcommand: TalendCommands::Assess { project, json, out },
         } => crate::commands::talend::assess(&config, &cwd, project.as_deref(), json, out.as_ref()),
@@ -5293,6 +5368,57 @@ async fn dispatch_bench(
             out,
             bench_dir,
         } => bench::export(cwd, bench_dir.as_deref(), &report, target.parse()?, out),
+    }
+}
+
+/// `ekos govern term …` (RFC 0316 §2), out of `main_with_args` to keep its complexity down.
+fn govern_term(
+    config: &ekos_compiler_core::EkosConfig,
+    cwd: &std::path::Path,
+    subcommand: TermCommands,
+) -> anyhow::Result<()> {
+    use crate::commands::govern::{
+        TermChange, term_add, term_approve, term_deprecate, term_list, term_propose, term_show,
+    };
+    match subcommand {
+        TermCommands::List {
+            domain,
+            status,
+            q,
+            json,
+        } => term_list(
+            config,
+            cwd,
+            serde_json::json!({ "domain": domain, "status": status, "q": q }),
+            json,
+        ),
+        TermCommands::Show { term, json } => term_show(config, cwd, &term, json),
+        TermCommands::Propose { json } => term_propose(config, cwd, json),
+        TermCommands::Add {
+            term,
+            definition,
+            synonyms,
+            parent,
+            owner,
+            links,
+            from_concept,
+            by,
+        } => term_add(
+            config,
+            cwd,
+            &term,
+            TermChange {
+                definition,
+                synonyms,
+                parent,
+                owner,
+                links,
+                from_concept,
+            },
+            by,
+        ),
+        TermCommands::Approve { term, by } => term_approve(config, cwd, &term, by),
+        TermCommands::Deprecate { term, by } => term_deprecate(config, cwd, &term, by),
     }
 }
 

@@ -136,7 +136,7 @@ fn the_catalog_lists_assets_with_pages_and_follows_the_current_compile() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|n| n.as_str().unwrap().starts_with("terms"))
+            .any(|n| n.as_str().unwrap().starts_with("labels"))
     );
 
     // The column page, by id.
@@ -314,4 +314,205 @@ fn a_domain_is_created_by_an_admin_and_confirmed_by_its_owner() {
         "confirmed",
         "the confirmed rules again"
     );
+}
+
+#[test]
+fn a_glossary_term_is_drafted_from_a_business_meaning_and_approved_by_its_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+
+    let proposed = json(&ws, &["govern", "term", "propose", "--json"]);
+    assert_eq!(proposed["semantics"], true);
+    let p = proposed["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "PreferredCustomers")
+        .expect("the view's filter is a business meaning");
+    assert_eq!(
+        p["links"][0]["asset"],
+        "script/postgres/customer.c_preferred_cust_flag"
+    );
+    let concept = p["source"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("concept:")
+        .to_string();
+
+    // No term without a domain.
+    assert!(
+        !common::run(
+            &ws,
+            &[
+                "govern",
+                "term",
+                "add",
+                "Marketing/Preferred customer",
+                "--as",
+                "sam"
+            ]
+        )
+        .status
+        .success()
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "domain",
+            "add",
+            "Marketing",
+            "--owner",
+            "ann",
+            "--rule",
+            "name:customer",
+            "--as",
+            "admin",
+        ],
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "term",
+            "add",
+            "Marketing/Preferred customer",
+            "--from-concept",
+            &concept,
+            "--synonym",
+            "VIP",
+            "--as",
+            "sam",
+        ],
+    );
+
+    let page = json(
+        &ws,
+        &[
+            "govern",
+            "asset",
+            "script/postgres/customer.c_preferred_cust_flag",
+            "--json",
+        ],
+    );
+    assert_eq!(page["terms"][0]["term"], "Marketing/Preferred customer");
+    assert_eq!(page["terms"][0]["status"], "draft");
+    assert_eq!(page["terms"][0]["how"], "concept");
+    let table_page = json(
+        &ws,
+        &["govern", "asset", "script/postgres/customer", "--json"],
+    );
+    assert!(
+        table_page["terms"].as_array().unwrap().is_empty(),
+        "the link is to the column, not the table"
+    );
+
+    // Only the term's owner or a domain owner approves.
+    assert!(
+        !common::run(
+            &ws,
+            &[
+                "govern",
+                "term",
+                "approve",
+                "Marketing/Preferred customer",
+                "--as",
+                "sam"
+            ]
+        )
+        .status
+        .success()
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "term",
+            "approve",
+            "Marketing/Preferred customer",
+            "--as",
+            "ann",
+        ],
+    );
+    let shown = json(
+        &ws,
+        &[
+            "govern",
+            "term",
+            "show",
+            "Marketing/Preferred customer",
+            "--json",
+        ],
+    );
+    assert_eq!(shown["status"], "approved");
+    assert_eq!(
+        shown["definition"],
+        "customer.c_preferred_cust_flag IN ('Y')"
+    );
+    let views: Vec<&str> = shown["impact"]["view"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(
+        views,
+        ["script/postgres/preferred_customers"],
+        "the view that reads customer is affected"
+    );
+
+    // An edit is a new version; the approval no longer holds.
+    ok(
+        &ws,
+        &[
+            "govern",
+            "term",
+            "add",
+            "Marketing/Preferred customer",
+            "--definition",
+            "A customer the CRM marks preferred (flag Y)",
+            "--as",
+            "sam",
+        ],
+    );
+    let shown = json(
+        &ws,
+        &[
+            "govern",
+            "term",
+            "show",
+            "Marketing/Preferred customer",
+            "--json",
+        ],
+    );
+    assert_eq!(shown["status"], "changed");
+    let history: Vec<&str> = shown["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        history,
+        ["draft", "approved", "changed"],
+        "every version is kept"
+    );
+
+    ok(
+        &ws,
+        &[
+            "govern",
+            "term",
+            "deprecate",
+            "Marketing/Preferred customer",
+            "--as",
+            "ann",
+        ],
+    );
+    let listed = json(
+        &ws,
+        &["govern", "term", "list", "--status", "deprecated", "--json"],
+    );
+    assert_eq!(listed["total"], 1);
 }

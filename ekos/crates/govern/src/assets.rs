@@ -4,6 +4,18 @@
 
 use ekos_kir::{KirId, KirObject, KirRelationship, ObjectKind, RelationshipKind};
 
+/// The object downstream of `of` through `r`, when `r` carries data away from it: a model that depends on it, what it
+/// feeds, code that reads it.
+pub fn downstream(r: &KirRelationship, of: &KirId) -> Option<KirId> {
+    if (is(&r.kind, "DependsOn") || is(&r.kind, "ReadsFrom")) && r.to == *of && r.from != *of {
+        Some(r.from)
+    } else if is(&r.kind, "FeedsInto") && r.from == *of && r.to != *of {
+        Some(r.to)
+    } else {
+        None
+    }
+}
+
 /// A relationship kind by name: `ReadsFrom`, `WritesTo` and `FeedsInto` are custom kinds.
 pub fn is(k: &RelationshipKind, name: &str) -> bool {
     match k {

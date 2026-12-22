@@ -90,6 +90,8 @@ pub struct Page {
     pub lineage: Lineage,
     /// Its governance domain, owners and stewards (RFC 0315 §4); `None` when no domain's rules take it.
     pub domain: Option<crate::domains::DomainFacet>,
+    /// Glossary terms linked to it, or to its table for a column (RFC 0316 §2.2).
+    pub terms: Vec<TermFacet>,
     /// The same table in its other layers (source, script, bronze, silver), matched by name: unconfirmed, as
     /// identity hypotheses are (RFC 0029). Lineage, code reads and writes, and review often sit on another layer's
     /// asset: code links to the table its scripts declare, not to the live copy.
@@ -117,12 +119,7 @@ const ABOUT: &[&str] = &[
     "family",
 ];
 
-const NOT_YET: &[&str] = &[
-    "terms (P6.6)",
-    "labels (P6.7)",
-    "quality score (P6.8)",
-    "policies (P6.17)",
-];
+const NOT_YET: &[&str] = &["labels (P6.7)", "quality score (P6.8)", "policies (P6.17)"];
 
 fn described(o: &KirObject) -> Vec<Described> {
     let mut out = Vec::new();
@@ -367,6 +364,16 @@ pub fn same_name(idx: &Index, a: &Asset) -> Vec<Neighbour> {
 
 /// The page of one asset. `object` is the object behind it, `rels` every relationship of it and of its `also`
 /// objects, `name_of` names other objects, `review` is the review state when there is one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TermFacet {
+    /// `<domain>/<name>`.
+    pub term: String,
+    pub status: crate::glossary::Status,
+    pub definition: String,
+    /// How the link was made (`concept`, `person`).
+    pub how: String,
+}
+
 /// What a page is built from, besides the index and the asset.
 pub struct PageInput<'a> {
     /// The object behind the asset.
@@ -378,6 +385,7 @@ pub struct PageInput<'a> {
     pub review: Option<&'a Value>,
     pub elsewhere: Vec<Neighbour>,
     pub domain: Option<crate::domains::DomainFacet>,
+    pub terms: Vec<TermFacet>,
 }
 
 pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
@@ -388,6 +396,7 @@ pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
         review,
         elsewhere,
         domain,
+        terms,
     } = input;
     let o = object;
     // A column's review items are its table's, narrowed to it.
@@ -444,6 +453,7 @@ pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
                 .collect(),
             lineage: Lineage::default(),
             domain,
+            terms,
             elsewhere,
             review: col_review.get(&a.name).cloned().unwrap_or_default(),
             approvals,
@@ -465,6 +475,7 @@ pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
             lineage(idx, name_of, rels, &mine)
         },
         domain,
+        terms,
         elsewhere,
         review: own_review,
         approvals,

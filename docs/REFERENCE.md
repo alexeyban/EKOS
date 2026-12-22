@@ -2874,6 +2874,23 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
     where its table is.
   - The owner's confirmation is bound to the rules and owners: a change makes it `stale` until confirmed again.
   - `add` and `remove` are admin commands; `confirm` is human-only.
+- **Glossary** (RFC 0316 §2):
+
+  ```bash
+  ekos govern term propose                       # drafts from business meanings ([semantics] on)
+  ekos govern term add "Marketing/Preferred customer" --from-concept <id> --synonym VIP --as sam
+  ekos govern term approve "Marketing/Preferred customer" --as ann   # its owner or the domain's owner
+  ekos govern term show "Marketing/Preferred customer"               # links, impact, versions
+  ekos govern term list --status draft
+  ```
+
+  - **What a term is:** a draft has a definition, synonyms, a parent, an owner and links to assets, each with how
+    it was made. A domain must exist first.
+  - **Approval** is bound to the definition, synonyms, parent and links. An edit is a new version that leaves the
+    term `changed`; every version stays in its history.
+  - **Impact:** what is downstream of its links through lineage.
+  - **Human-only:** approving and deprecating.
+  - **On pages:** an asset's page lists its terms (a column also carries its table's).
 - **MCP:** `ekos_govern_search` and `ekos_govern_asset`, read-only. Both are refused to a restricted reader for now:
   the page carries the review state, read from a file beside the ledger.
 

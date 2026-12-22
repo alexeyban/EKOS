@@ -452,3 +452,330 @@ pub fn domain_confirm(
     );
     Ok(())
 }
+
+// ── Glossary (RFC 0316 §2) ──
+
+fn split_key(key: &str) -> Result<(String, String)> {
+    let (d, n) = key
+        .split_once('/')
+        .ok_or_else(|| anyhow::anyhow!("`{key}`: a term is named <domain>/<name>"))?;
+    anyhow::ensure!(
+        !d.trim().is_empty() && !n.trim().is_empty(),
+        "`{key}`: a term is named <domain>/<name>"
+    );
+    Ok((d.trim().to_string(), n.trim().to_string()))
+}
+
+fn write_term(config: &EkosConfig, cwd: &Path, t: &ekos_govern::glossary::Term) -> Result<()> {
+    let ledger = super::store::open_store(config, cwd)?;
+    ledger.set_write_context(Some(ekos_ledger::provenance::WriteContext {
+        run_id: ekos_ledger::provenance::new_run_id(),
+        stage: "govern".into(),
+        source_artifact_id: None,
+    }));
+    ledger.append_object(&t.to_object())?;
+    Ok(())
+}
+
+pub fn term_list(config: &EkosConfig, cwd: &Path, args: Value, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::terms(&c, &args)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    for t in v["terms"].as_array().into_iter().flatten() {
+        println!(
+            "{:<40} [{}] {}",
+            t["term"].as_str().unwrap_or_default(),
+            t["status"].as_str().unwrap_or_default(),
+            t["definition"].as_str().unwrap_or_default()
+        );
+    }
+    println!("{} term(s)", v["total"]);
+    Ok(())
+}
+
+pub fn term_show(config: &EkosConfig, cwd: &Path, key: &str, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::term(&c, ledger.as_ref(), key)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    println!(
+        "{} [{}]\n  {}",
+        s(&v["term"]),
+        s(&v["status"]),
+        s(&v["definition"])
+    );
+    println!(
+        "  owner: {}  synonyms: {}  source: {}",
+        s(&v["owner"]),
+        v["synonyms"],
+        s(&v["source"])
+    );
+    for l in v["links"].as_array().into_iter().flatten() {
+        println!("  link: {} ({})", s(&l["asset"]), s(&l["how"]));
+    }
+    if let Some(m) = v["impact"].as_object() {
+        println!("a change affects:");
+        for (kind, list) in m {
+            println!(
+                "  {kind} ({}): {}",
+                list.as_array().map_or(0, Vec::len),
+                list.as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(s)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+    }
+    println!("history:");
+    for h in v["history"].as_array().into_iter().flatten() {
+        println!(
+            "  {} {} by {}: {}",
+            s(&h["at"]),
+            s(&h["status"]),
+            s(&h["changed_by"]),
+            s(&h["definition"])
+        );
+    }
+    Ok(())
+}
+
+pub fn term_propose(config: &EkosConfig, cwd: &Path, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::term_proposals(config, cwd, &c, ledger.as_ref())?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    if v["semantics"] == false {
+        println!(
+            "note: no business meanings were derived (`[semantics] enabled = true`, then commit)"
+        );
+    }
+    for p in v["proposals"].as_array().into_iter().flatten() {
+        let links: Vec<&str> = p["links"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|l| l["asset"].as_str())
+            .collect();
+        println!(
+            "{} [{}] {}\n  source {}  links: {}{}",
+            p["name"].as_str().unwrap_or_default(),
+            p["status"].as_str().unwrap_or_default(),
+            p["definition"].as_str().unwrap_or_default(),
+            p["source"].as_str().unwrap_or_default(),
+            links.join(", "),
+            p["existing"]
+                .as_str()
+                .map(|e| format!("  (in the glossary as {e})"))
+                .unwrap_or_default()
+        );
+    }
+    Ok(())
+}
+
+/// What `ekos govern term add` sets or adds.
+pub struct TermChange {
+    pub definition: Option<String>,
+    pub synonyms: Vec<String>,
+    pub parent: Option<String>,
+    pub owner: Option<String>,
+    pub links: Vec<String>,
+    /// A business meaning's id: its definition, links and source fill what is not given.
+    pub from_concept: Option<String>,
+}
+
+/// `ekos govern term add <domain>/<name>`: a draft term, or a new version of one (an edit of an approved term
+/// leaves it `changed` until approved again). The domain must exist; links must name assets.
+pub fn term_add(
+    config: &EkosConfig,
+    cwd: &Path,
+    key: &str,
+    change: TermChange,
+    by: Option<String>,
+) -> Result<()> {
+    let by = person(by)?;
+    let (domain, name) = split_key(key)?;
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    anyhow::ensure!(
+        c.domains.iter().any(|d| d.name == domain),
+        "no domain {domain}; an admin creates it first (`ekos govern domain add`)"
+    );
+    let mut t = c
+        .terms
+        .iter()
+        .find(|t| t.domain == domain && t.name == name)
+        .cloned()
+        .unwrap_or(ekos_govern::glossary::Term {
+            domain,
+            name,
+            definition: String::new(),
+            synonyms: vec![],
+            parent: None,
+            owner: None,
+            links: vec![],
+            source: "person".into(),
+            approval: None,
+            deprecated: None,
+            changed_by: String::new(),
+        });
+    if let Some(id) = &change.from_concept {
+        let props = ekos_read::govern::term_proposals(config, cwd, &c, ledger.as_ref())?;
+        let p = props["proposals"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|p| {
+                p["source"]
+                    .as_str()
+                    .is_some_and(|s| s.ends_with(id.as_str()))
+            })
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "no business meaning {id} among the proposals (`ekos govern term propose`)"
+                )
+            })?;
+        if t.definition.is_empty() {
+            t.definition = p["definition"].as_str().unwrap_or_default().to_string();
+        }
+        for l in p["links"].as_array().into_iter().flatten() {
+            let link: ekos_govern::glossary::Link = serde_json::from_value(l.clone())?;
+            if !t.links.contains(&link) {
+                t.links.push(link);
+            }
+        }
+        if t.source == "person" {
+            t.source = p["source"].as_str().unwrap_or_default().to_string();
+        }
+    }
+    if let Some(d) = change.definition {
+        t.definition = d;
+    }
+    for s in change.synonyms {
+        if !t.synonyms.contains(&s) {
+            t.synonyms.push(s);
+        }
+    }
+    if change.parent.is_some() {
+        t.parent = change.parent;
+    }
+    if change.owner.is_some() {
+        t.owner = change.owner;
+    }
+    for asset in change.links {
+        anyhow::ensure!(
+            c.index.by_qualified_name(&asset).is_some(),
+            "no asset {asset} (`ekos govern search`)"
+        );
+        let link = ekos_govern::glossary::Link {
+            asset,
+            how: "person".into(),
+        };
+        if !t.links.iter().any(|l| l.asset == link.asset) {
+            t.links.push(link);
+        }
+    }
+    t.changed_by = by;
+    write_term(config, cwd, &t)?;
+    println!(
+        "term {} [{:?}]: {} link(s)",
+        t.key(),
+        t.status(),
+        t.links.len()
+    );
+    Ok(())
+}
+
+/// Who may approve or deprecate a term: its owner, or an owner of its domain.
+fn may_decide(
+    c: &ekos_read::govern::Catalog,
+    t: &ekos_govern::glossary::Term,
+    by: &str,
+) -> Result<()> {
+    let domain_owners: Vec<String> = c
+        .domains
+        .iter()
+        .find(|d| d.name == t.domain)
+        .map(|d| d.owners.clone())
+        .unwrap_or_default();
+    anyhow::ensure!(
+        t.owner.as_deref() == Some(by) || domain_owners.iter().any(|o| o == by),
+        "{by} may not decide {}: its owner ({}) or an owner of {} ({}) does",
+        t.key(),
+        t.owner.as_deref().unwrap_or("none"),
+        t.domain,
+        domain_owners.join(", ")
+    );
+    Ok(())
+}
+
+fn decided_term(
+    config: &EkosConfig,
+    cwd: &Path,
+    key: &str,
+    by: &str,
+) -> Result<ekos_govern::glossary::Term> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let t = c
+        .terms
+        .iter()
+        .find(|t| t.key() == key)
+        .cloned()
+        .ok_or_else(|| anyhow::anyhow!("no term {key}"))?;
+    may_decide(&c, &t, by)?;
+    Ok(t)
+}
+
+/// `ekos govern term approve <domain>/<name> --as <person>` — **human-only** (`review_guard::HUMAN_ONLY`): the
+/// approval is bound to the term's definition, synonyms, parent and links as they are now.
+pub fn term_approve(config: &EkosConfig, cwd: &Path, key: &str, by: Option<String>) -> Result<()> {
+    let by = person(by)?;
+    let mut t = decided_term(config, cwd, key, &by)?;
+    anyhow::ensure!(
+        !t.definition.trim().is_empty(),
+        "{key} has no definition to approve"
+    );
+    t.approval = Some(ekos_govern::glossary::Approval {
+        by: by.clone(),
+        at: chrono::Utc::now().to_rfc3339(),
+        digest: t.digest(),
+    });
+    t.deprecated = None;
+    t.changed_by = by;
+    write_term(config, cwd, &t)?;
+    println!("term {}: approved", t.key());
+    Ok(())
+}
+
+/// `ekos govern term deprecate <domain>/<name> --as <person>` — **human-only**: the term stays, with its history.
+pub fn term_deprecate(
+    config: &EkosConfig,
+    cwd: &Path,
+    key: &str,
+    by: Option<String>,
+) -> Result<()> {
+    let by = person(by)?;
+    let mut t = decided_term(config, cwd, key, &by)?;
+    t.deprecated = Some(ekos_govern::glossary::Approval {
+        by: by.clone(),
+        at: chrono::Utc::now().to_rfc3339(),
+        digest: t.digest(),
+    });
+    t.changed_by = by;
+    write_term(config, cwd, &t)?;
+    println!("term {}: deprecated", t.key());
+    Ok(())
+}

@@ -104,6 +104,13 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("govern domain add", Class::Admin, false),
     ("govern domain remove", Class::Admin, false),
     ("govern domain confirm", Class::Review, false),
+    // RFC 0316 §2: a steward drafts terms; approving and deprecating are a person's decisions.
+    ("govern term list", Class::Read, false),
+    ("govern term show", Class::Read, false),
+    ("govern term propose", Class::Read, false),
+    ("govern term add", Class::Write, false),
+    ("govern term approve", Class::Review, false),
+    ("govern term deprecate", Class::Review, false),
     ("sql check", Class::External, false),
     ("sql generate", Class::External, true),
     ("sql examples", Class::Read, false),

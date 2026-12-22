@@ -238,6 +238,7 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             review: Some(&review),
             elsewhere: vec![],
             domain: None,
+            terms: vec![],
         },
     );
     assert_eq!(p.description[0].source, "source comment");
@@ -260,7 +261,7 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             ("lakehouse/bronze/bronze_app.customer", "feeds_into"),
         ]
     );
-    assert!(p.not_yet.iter().any(|n| n.starts_with("terms")));
+    assert!(p.not_yet.iter().any(|n| n.starts_with("labels")));
     assert!(p.domain.is_none());
     let same: Vec<String> = ekos_govern::facets::same_name(&idx, live)
         .into_iter()
@@ -288,6 +289,7 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             review: Some(&review),
             elsewhere: vec![],
             domain: None,
+            terms: vec![],
         },
     );
     assert!(s.review.is_empty() && s.approvals.is_empty());
@@ -309,6 +311,7 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             review: Some(&review),
             elsewhere: vec![],
             domain: None,
+            terms: vec![],
         },
     );
     assert_eq!(cp.description[0].text, "Contact address");

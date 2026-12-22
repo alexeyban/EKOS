@@ -36,6 +36,18 @@ const HUMAN_ONLY: &[HumanOnly] = &[
         why: "RFC 0315 §4: a domain's owner confirms its membership",
     },
     HumanOnly {
+        path: &["govern", "term_approve"],
+        defined_in: include_str!("govern.rs"),
+        definition: "pub fn term_approve(",
+        why: "RFC 0316 §2.3: a term's owner or its domain's owner approves it",
+    },
+    HumanOnly {
+        path: &["govern", "term_deprecate"],
+        defined_in: include_str!("govern.rs"),
+        definition: "pub fn term_deprecate(",
+        why: "RFC 0316 §2.3: deprecating a term is a person's decision",
+    },
+    HumanOnly {
         path: &["testimony", "add"],
         defined_in: include_str!("testimony.rs"),
         definition: "pub fn add(",
