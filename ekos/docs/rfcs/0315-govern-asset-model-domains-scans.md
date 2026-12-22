@@ -1,6 +1,6 @@
 # RFC 0315: ekos-govern — the asset model, domains and scans
 
-**Status:** proposed (2026-12-22).
+**Status:** accepted (2026-12-22, by the owner).
 **Program:** RFC 0299 (Data Platform), Phase 6. The Phase 6 plan of 2026-12-21 calls this "RFC 0286"; that number
 was taken, and RFC 0299 had reserved 0315–0318. Plan subtasks P6.4, P6.5, P6.10, P6.11, P6.22.
 **With:** RFC 0316 (glossary and labels), RFC 0317 (lineage and OpenLineage), RFC 0318 (quality, products, policies).
@@ -72,7 +72,7 @@ catalog must do (P6.2). It is not a product to stay compatible with. The import 
 | G6 | Objectives and key results | **Out** of v1 | A management feature, not a data one |
 | G7 | Default label taxonomy | Personal data, financial, credentials; health and similar categories when a project adds them | RFC 0316 §4 |
 | G8 | Release in one step or two | **Two**: catalog, glossary, labels, lineage and quality first; policies and enforcement second | Enforcement needs engine work the inventory found missing (row filters, column masks) |
-| G9 | Open source or paid parts | **The owner's decision.** These RFCs assume everything is open source, like the rest of the program | Nothing in the design depends on it |
+| G9 | Open source or paid parts | **All open source** (decided by the owner, 2026-12-22) | As the rest of the program; nothing in the design depended on it |
 | G10 | Repository | **EKOS core** for the catalog: crate `govern`, `ekos govern …` commands, console pages, MCP read tools. **ekos-lakehouse** for what touches pipelines and engines (marts as products, rules compiled into dbt tests, results from runs, enforcement at the SQL endpoint, Superset synchronisation, OpenLineage run events) | Every catalog facet is a view over the ledger, and the reader's pages need the console proper; extension pages (RFC 0198) are panels of command output |
 | G11 | lakehouse-docs and the catalog | **The ledger becomes the source.** Classes, owners and DQ rules are written as `Govern*` facts. lakehouse-docs' classification, RACI and DQ pages read them through the Python package (RFC 0269) instead of deriving them again | Two derivations of one fact would disagree; the twin stays an export |
 | G12 | Who decides | People. Approving a term, downgrading a label, publishing a policy and deciding a request are **human-only** (`review_guard::HUMAN_ONLY`); MCP stays read-only | The RFC 0213 rule |

@@ -7848,12 +7848,12 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.24 migration guide (`docs/migrating-to-native.md`), Dolibarr demo re-recorded on the native stack (lakehouse devlog_76; kit unpublished)
 - [ ] DBeaver itself against the endpoint (its queries and JDBC driver were tried)
 
-## RFC 0315–0318 — Phase 6, ekos-govern, the governance catalog (2026-12-22, RFCs proposed)
+## RFC 0315–0318 — Phase 6, ekos-govern, the governance catalog (2026-12-22, RFCs accepted)
 
 - [x] P6.1 inventory against the iDempiere and Dolibarr ledgers, from code (`docs/plans/ekos-govern-inventory.md`): glossary 0 items, PII 195/139 proposals all by column name and undecided, no owner, no sign-off; lakehouse-docs holds classification, 16,272 DQ rules and design-time OpenLineage as files
 - [x] P6.2 Purview: retirement read from Microsoft's pages (no new accounts; support ends 12 Nov 2027); export paths per content kind (`docs/plans/ekos-govern-purview.md`); not tested on an account (none can be created)
 - [x] P6.3 RFC 0315 (assets, domains, scans; decisions G1–G12), 0316 (glossary, labels, propagation, SKOS, Purview import), 0317 (lineage, OpenLineage, publishing), 0318 (rules, scores, products, policies, requests, health): proposed
-- [ ] RFC 0315–0318 accepted by the owner; G9 (open source or paid parts) is the owner's
+- [x] RFC 0315–0318 accepted by the owner (2026-12-22); G9: all open source
 - [ ] P6.2 follow-up: the owner has no Purview account (2026-12-22) — the import is tested on fixtures from Microsoft's documented schemas; confirm on a customer's export when one is offered
 - [ ] `[semantics]` switched on and compiled on both estates (the glossary's first input)
 - [ ] P6.4 asset view, ids, facets, `Govern*` registry rows, `ekos-read` tools

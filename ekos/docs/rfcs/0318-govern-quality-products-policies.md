@@ -1,6 +1,6 @@
 # RFC 0318: ekos-govern — quality rules and scores, data products, access policies and requests, estate health
 
-**Status:** proposed (2026-12-22).
+**Status:** accepted (2026-12-22, by the owner).
 **Program:** RFC 0299, Phase 6 ("RFC 0289" in the plan of 2026-12-21). Plan subtasks P6.8, P6.9, P6.14, P6.15,
 P6.17, P6.18, P6.19 (DCAT, data contracts).
 **With:** RFC 0315 (assets, domains; G4, G5, G8, G12), RFC 0316 (labels, critical data elements), RFC 0317 (lineage).

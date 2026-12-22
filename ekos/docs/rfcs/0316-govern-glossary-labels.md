@@ -1,6 +1,6 @@
 # RFC 0316: ekos-govern — the business glossary, labels and their propagation
 
-**Status:** proposed (2026-12-22).
+**Status:** accepted (2026-12-22, by the owner).
 **Program:** RFC 0299, Phase 6 ("RFC 0287" in the plan of 2026-12-21). Plan subtasks P6.6, P6.7, P6.12, P6.19
 (SKOS), P6.20 (Purview import).
 **With:** RFC 0315 (assets, domains; decisions G1–G12), RFC 0317 (lineage), RFC 0318 (quality, products, policies).

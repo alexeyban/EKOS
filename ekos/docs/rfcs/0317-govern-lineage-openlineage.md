@@ -1,6 +1,6 @@
 # RFC 0317: ekos-govern — lineage for readers, OpenLineage in and out, and publishing to other catalogs
 
-**Status:** proposed (2026-12-22).
+**Status:** accepted (2026-12-22, by the owner).
 **Program:** RFC 0299, Phase 6 ("RFC 0288" in the plan of 2026-12-21). Plan subtasks P6.13, P6.16, P6.21.
 **With:** RFC 0315 (assets; G3), RFC 0316 (labels follow this lineage), RFC 0318.
 
