@@ -1348,12 +1348,16 @@ fn govern_tool_definitions() -> Vec<Value> {
     vec![
         json!({
             "name": "ekos_govern_search",
-            "description": "Find data assets in the governance catalog (RFC 0315): source and script tables, views, columns, routines, lakehouse tables by layer (bronze, silver, gold), marts, code that reads or writes data, systems. Matches the name or qualified name (exact name first); filter by type, system, layer or governance domain (`unassigned` for assets no domain takes); each result names its domain. Each result has a stable asset id and a qualified name like `<system>/<schema>.<table>`, `script/<dialect>/<table>`, `lakehouse/silver/<model>` or `code/<language>/<Class>::<method>`. Read-only.",
+            "description": "Search the governance catalog (RFC 0315): data assets (source and script tables, views, columns, routines, lakehouse tables by layer, marts, code that reads or writes data, systems), glossary terms and data products, ranked together — by name (exact first) and by their descriptions, glossary terms, synonyms and sensitivity labels (BM25), fused by reciprocal rank. Filter by type (an asset type, `term`, `product`), system, layer, governance domain (`unassigned` for assets no domain takes), sensitivity label, owner, quality (good, warning, failing, unverified) or approval state. An asset result has a stable id and a qualified name like `<system>/<schema>.<table>`, `script/<dialect>/<table>`, `lakehouse/silver/<model>` or `code/<language>/<Class>::<method>`; a term's key is `<domain>/<name>`. Read-only.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "q": { "type": "string", "description": "Text to find; empty lists everything" },
-                    "type": { "type": "string", "enum": ["system", "table", "view", "column", "routine", "mart", "code"] },
+                    "type": { "type": "string", "enum": ["system", "table", "view", "column", "routine", "mart", "code", "term", "product"] },
+                    "label": { "type": "string", "description": "A sensitivity label, e.g. email" },
+                    "owner": { "type": "string" },
+                    "quality": { "type": "string", "enum": ["good", "warning", "failing", "unverified"] },
+                    "state": { "type": "string", "description": "An approval state: draft, approved, changed, deprecated (terms); proposal, draft, published, changed (products)" },
                     "system": { "type": "string" },
                     "layer": { "type": "string", "enum": ["source", "script", "bronze", "silver", "gold", "application", "platform"] },
                     "domain": { "type": "string", "description": "A governance domain's name, or `unassigned`" },
@@ -1363,7 +1367,7 @@ fn govern_tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "ekos_govern_asset",
-            "description": "One data asset's page in the governance catalog (RFC 0315): description with its source, facts (rows, dialect, key), columns with their review items (PII proposals), lineage (upstream, downstream, references, each with how it is known), the same table in its other layers (unconfirmed, by name), the review items and sign-offs that cover it (with who signed and whether the sign-off is still valid), and its evidence ids. Facets not built yet (owner, domain, terms, labels, quality, policies) are listed in `not_yet`, never shown as empty. Read-only.",
+            "description": "One data asset's page in the governance catalog (RFC 0315): description with its source, facts (rows, dialect, key), columns with their review items (PII proposals), lineage (upstream, downstream, references, each with how it is known), the same table in its other layers (unconfirmed, by name), the review items and sign-offs that cover it (with who signed and whether the sign-off is still valid), and its evidence ids. It also carries its domain, glossary terms, sensitivity labels (own or propagated, with their path) and quality score (computed from the pipeline's checks, with each rule's last result). Facets not built yet (policies) are listed in `not_yet`, never shown as empty. Read-only.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

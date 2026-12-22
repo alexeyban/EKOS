@@ -902,3 +902,57 @@ fn a_product_whose_model_was_merged_from_another_spec_cannot_be_published() {
         String::from_utf8_lossy(&refused.stderr).contains("built from the approved specification")
     );
 }
+
+#[test]
+fn search_reads_descriptions_and_filters_by_label() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+    let names = |v: &Value| -> Vec<String> {
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["qualified_name"].as_str().unwrap_or_default().to_string())
+            .collect()
+    };
+    // A view named `preferred_customers` leads (its name starts with the query); the column whose comment says
+    // "preferred customer" is found too, through its text.
+    let v = json(&ws, &["govern", "search", "preferred", "--json"]);
+    assert_eq!(
+        names(&v)[0],
+        "script/postgres/preferred_customers",
+        "{:?}",
+        names(&v)
+    );
+    let col = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["qualified_name"] == "script/postgres/customer.c_preferred_cust_flag")
+        .expect("the commented column");
+    assert!(col["matched"]["text"].is_number());
+    // A label filter: the labelled column and its table, nothing else.
+    let v = json(&ws, &["govern", "search", "--label", "email", "--json"]);
+    let mut got = names(&v);
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            "script/postgres/customer",
+            "script/postgres/customer.c_email_address"
+        ]
+    );
+    // The exact name leads.
+    let v = json(
+        &ws,
+        &["govern", "search", "customer", "--type", "table", "--json"],
+    );
+    assert_eq!(names(&v)[0], "script/postgres/customer");
+    // An unknown type is refused, not ignored.
+    assert!(
+        !common::run(&ws, &["govern", "search", "x", "--type", "tabel"])
+            .status
+            .success()
+    );
+}

@@ -59,7 +59,7 @@ pub fn search(config: &EkosConfig, cwd: &Path, args: Value, json_out: bool) -> R
     }
     let items = v["items"].as_array().cloned().unwrap_or_default();
     println!(
-        "{} asset(s){}",
+        "{} result(s){}",
         v["total"],
         if items.len() < v["total"].as_u64().unwrap_or(0) as usize {
             format!(", first {}", items.len())
@@ -68,10 +68,30 @@ pub fn search(config: &EkosConfig, cwd: &Path, args: Value, json_out: bool) -> R
         }
     );
     for a in items {
+        let key = a["qualified_name"]
+            .as_str()
+            .or_else(|| a["key"].as_str())
+            .unwrap_or_default();
+        let mut extra: Vec<String> = Vec::new();
+        if let Some(st) = a["state"].as_str() {
+            extra.push(st.to_string());
+        }
+        if let Some(q) = a["quality"].as_str() {
+            extra.push(format!("quality {q}"));
+        }
+        if let Some(l) = a["labels"].as_array() {
+            extra.push(
+                l.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(","),
+            );
+        }
         println!(
-            "  {:<8} {}",
+            "  {:<8} {} {}",
             a["type"].as_str().unwrap_or_default(),
-            a["qualified_name"].as_str().unwrap_or_default()
+            key,
+            extra.join("  ")
         );
     }
     if !c.current_known {

@@ -2835,9 +2835,19 @@ ekos-govern turns what EKOS compiles into a governance catalog: every data asset
 is, where it comes from and who approved it, with the evidence. It is a set of views over the ledger.
 
 ```bash
-ekos govern search llx_societe                       # assets by name; --type, --system, --layer, --json
+ekos govern search llx_societe                       # assets, terms and products; --json
+ekos govern search customer --type term               # filters: --type (asset type, term, product), --system,
+ekos govern search --label email --type table         #   --layer, --domain, --label, --owner,
+ekos govern search --quality warning --layer silver   #   --quality (good|warning|failing|unverified), --state
 ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qualified name or id
 ```
+
+- **Search** (RFC 0315 §6) ranks assets, glossary terms and data products together. The two signals are fused by
+  reciprocal rank:
+  - the name: exact, prefix, contains, then the qualified name;
+  - BM25 over each entry's text: descriptions, glossary terms and synonyms, labels; a plain plural is folded.
+
+  An exact name always leads. Filters apply before ranking.
 
 - **Assets** (RFC 0315 §3), each with its qualified name and an id derived from it (UUID v5):
   - systems;

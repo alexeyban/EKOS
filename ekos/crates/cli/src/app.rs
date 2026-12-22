@@ -2420,14 +2420,28 @@ enum TalendCommands {
 
 #[derive(Subcommand)]
 enum GovernCommands {
-    /// Assets whose name or qualified name contains the text: tables, views, columns, routines, marts, code that
-    /// reads or writes data, systems. The same answer as the MCP tool `ekos_govern_search`. No model call
+    /// Assets, glossary terms and data products ranked together: by name, and by their descriptions, terms,
+    /// synonyms and labels (BM25), fused by reciprocal rank. The same answer as the MCP tool `ekos_govern_search`.
+    /// No model call
     Search {
-        /// Text to find (empty: every asset)
+        /// Text to find (empty: every entry)
         q: Option<String>,
-        /// system, table, view, column, routine, mart, code
+        /// system, table, view, column, routine, mart, code, term, product
         #[arg(long = "type")]
         asset_type: Option<String>,
+        /// A sensitivity label (`ekos govern label taxonomy`)
+        #[arg(long)]
+        label: Option<String>,
+        /// An owner: a domain's, a term's or a product's
+        #[arg(long)]
+        owner: Option<String>,
+        /// good, warning, failing, unverified
+        #[arg(long)]
+        quality: Option<String>,
+        /// An approval state: a term's (draft, approved, changed, deprecated) or a product's (proposal, draft,
+        /// published, changed)
+        #[arg(long)]
+        state: Option<String>,
         #[arg(long)]
         system: Option<String>,
         /// source, script, bronze, silver, gold, application, platform
@@ -3668,6 +3682,10 @@ where
                 GovernCommands::Search {
                     q,
                     asset_type,
+                    label,
+                    owner,
+                    quality,
+                    state,
                     system,
                     layer,
                     domain,
@@ -3677,7 +3695,8 @@ where
         } => crate::commands::govern::search(
             &config,
             &cwd,
-            serde_json::json!({ "q": q, "type": asset_type, "system": system, "layer": layer, "domain": domain, "limit": limit }),
+            serde_json::json!({ "q": q, "type": asset_type, "system": system, "layer": layer, "domain": domain,
+                "label": label, "owner": owner, "quality": quality, "state": state, "limit": limit }),
             json,
         ),
         Commands::Govern {

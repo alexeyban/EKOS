@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 14;
+pub const INDEX_VERSION: u32 = 15;
 
 pub struct Catalog {
     pub index: Index,
@@ -41,6 +41,7 @@ pub struct Catalog {
     pub products: Vec<ekos_govern::products::Product>,
     /// A draft for every mart with an approved specification, from the ledger as it is now.
     pub product_drafts: Vec<ekos_govern::products::Product>,
+    pub descriptions: std::collections::BTreeMap<String, String>,
     /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
     pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
@@ -75,6 +76,9 @@ pub struct Cached {
     pub products: Vec<ekos_govern::products::Product>,
     #[serde(default)]
     pub product_drafts: Vec<ekos_govern::products::Product>,
+    /// Each asset's description, by qualified name, for search (RFC 0315 §6).
+    #[serde(default)]
+    pub descriptions: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -180,6 +184,7 @@ pub fn build_index(
     let (runs, checks) = ekos_govern::quality::facts(&all);
     let rules = ekos_govern::quality::rules(&index, &all, &checks);
     let product_drafts = ekos_govern::products::proposals(&index, &all);
+    let descriptions = descriptions(&index, &list);
     Ok(Cached {
         key,
         current_known: current.is_some(),
@@ -194,6 +199,7 @@ pub fn build_index(
         checks,
         products: ekos_govern::products::latest(&list),
         product_drafts,
+        descriptions,
     })
 }
 
@@ -226,6 +232,7 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         runs: cached.runs,
         products: cached.products,
         product_drafts: cached.product_drafts,
+        descriptions: cached.descriptions,
         places,
         review,
     }
@@ -272,74 +279,268 @@ fn summary(a: &Asset, place: Option<&Place>) -> Value {
     json!({ "id": a.id, "type": a.asset_type, "qualified_name": a.qualified_name, "name": a.name, "system": a.system, "layer": a.layer, "domain": place.map(|p| p.domain.clone()) })
 }
 
-/// `govern_search`: assets whose name or qualified name contains `q` (case ignored), best match first: the exact
-/// name, then a name that starts with it, then one that contains it, then the qualified name. Filters `type`,
-/// `system`, `layer`, `domain` (a name, or `unassigned`). Ranking over descriptions, terms and products is P6.10.
+/// The description text an asset is searched by: the object's own (`description`, `comment`), or for a column its
+/// entry in the table's column list. Cut to 400 characters.
+fn descriptions(
+    index: &Index,
+    objects: &[KirObject],
+) -> std::collections::BTreeMap<String, String> {
+    let by_id: HashMap<KirId, &KirObject> = objects.iter().map(|o| (o.id, o)).collect();
+    let said = |v: &Value| -> Option<String> {
+        ["description", "comment"]
+            .iter()
+            .find_map(|k| v.get(*k).and_then(Value::as_str))
+            .map(|t| t.chars().take(400).collect())
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for a in &index.assets {
+        let Some(o) = by_id.get(&a.object) else {
+            continue;
+        };
+        let text = if a.asset_type == AssetType::Column {
+            o.properties
+                .get("columns")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .find(|c| c.get("name").and_then(Value::as_str) == Some(a.name.as_str()))
+                .and_then(said)
+        } else {
+            said(&serde_json::to_value(&o.properties).unwrap_or_default())
+        };
+        if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
+            out.insert(a.qualified_name.clone(), t);
+        }
+    }
+    out
+}
+
+fn word<T: serde::Serialize>(v: &T) -> Option<String> {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+}
+
+/// Quality per asset: a table's over its rules and its columns', a column's over its own.
+fn bands(c: &Catalog) -> HashMap<String, String> {
+    let view = ekos_govern::quality::View::new(&c.rules, &c.results);
+    let mut by: HashMap<String, Vec<(&ekos_govern::quality::Rule, &ekos_govern::quality::Result)>> =
+        HashMap::new();
+    for r in &c.rules {
+        let Some(x) = view.results.get(r.id.as_str()) else {
+            continue;
+        };
+        by.entry(r.asset.clone()).or_default().push((r, x));
+        if let Some((table, _)) = r.asset.rsplit_once('.')
+            && c.index.by_qualified_name(table).is_some()
+            && c.index
+                .by_qualified_name(&r.asset)
+                .is_some_and(|a| a.asset_type == AssetType::Column)
+        {
+            by.entry(table.to_string()).or_default().push((r, x));
+        }
+    }
+    by.into_iter()
+        .filter_map(|(qn, pairs)| {
+            let s = ekos_govern::quality::score(&pairs, ekos_govern::quality::DEFAULT_THRESHOLDS);
+            let band = if s.state == "unverified" {
+                Some("unverified".to_string())
+            } else {
+                s.band.as_ref().and_then(word)
+            };
+            band.map(|b| (qn, b))
+        })
+        .collect()
+}
+
+/// Every catalog entry — assets (in the index's order, so entry `i < assets` is asset `i`), then terms, then
+/// products — with its search text and facets.
+pub fn entries(c: &Catalog) -> Vec<ekos_govern::search::Entry> {
+    use ekos_govern::search::{Entry, Facets};
+    let mut labels: HashMap<&str, Vec<String>> = HashMap::new();
+    for p in &c.labels.labels {
+        labels
+            .entry(p.node.as_str())
+            .or_default()
+            .push(p.label.clone());
+        if let Some((table, _)) = p.node.rsplit_once('.') {
+            labels.entry(table).or_default().push(p.label.clone());
+        }
+    }
+    for v in labels.values_mut() {
+        v.sort();
+        v.dedup();
+    }
+    let owners_of = |d: Option<&str>| -> Vec<String> {
+        d.and_then(|d| c.domains.iter().find(|x| x.name == d))
+            .map(|x| x.owners.clone())
+            .unwrap_or_default()
+    };
+    let bands = bands(c);
+    let mut out: Vec<Entry> = c
+        .index
+        .assets
+        .iter()
+        .map(|a| {
+            let domain = c.places.get(&a.id).map(|p| p.domain.clone());
+            let terms = ekos_govern::glossary::terms_of(&c.terms, &c.index, &a.qualified_name);
+            let lab = labels
+                .get(a.qualified_name.as_str())
+                .cloned()
+                .unwrap_or_default();
+            let mut text = format!("{} {}", a.qualified_name, a.name);
+            for t in &terms {
+                text.push(' ');
+                text.push_str(&t.name);
+                for s in &t.synonyms {
+                    text.push(' ');
+                    text.push_str(s);
+                }
+            }
+            for l in &lab {
+                text.push(' ');
+                text.push_str(&l.replace('_', " "));
+            }
+            if let Some(d) = c.descriptions.get(&a.qualified_name) {
+                text.push(' ');
+                text.push_str(d);
+            }
+            Entry {
+                key: a.qualified_name.clone(),
+                name: a.name.clone(),
+                text,
+                facets: Facets {
+                    kind: a.asset_type.name().to_string(),
+                    owners: owners_of(domain.as_deref()),
+                    domain,
+                    labels: lab,
+                    quality: bands.get(&a.qualified_name).cloned(),
+                    state: None,
+                },
+            }
+        })
+        .collect();
+    for t in &c.terms {
+        let mut owners: Vec<String> = t.owner.iter().cloned().collect();
+        owners.extend(owners_of(Some(&t.domain)));
+        out.push(Entry {
+            key: t.key(),
+            name: t.name.clone(),
+            text: format!("{} {} {}", t.name, t.synonyms.join(" "), t.definition),
+            facets: Facets {
+                kind: "term".into(),
+                domain: Some(t.domain.clone()),
+                owners,
+                state: word(&t.status()),
+                ..Facets::default()
+            },
+        });
+    }
+    let products = c.products.iter().map(|p| (p, true)).chain(
+        c.product_drafts
+            .iter()
+            .filter(|d| !c.products.iter().any(|p| p.name == d.name))
+            .map(|p| (p, false)),
+    );
+    for (p, written) in products {
+        let q = product_quality(c, p);
+        let quality = if q.state == "unverified" {
+            Some("unverified".into())
+        } else {
+            q.band.as_ref().and_then(word)
+        };
+        out.push(Entry {
+            key: p.name.clone(),
+            name: p.name.clone(),
+            text: format!(
+                "{} {} {}",
+                p.name.replace('_', " "),
+                p.purpose,
+                p.terms.join(" ")
+            ),
+            facets: Facets {
+                kind: "product".into(),
+                domain: p.domain.clone(),
+                owners: p.owner.iter().cloned().collect(),
+                quality,
+                state: Some(product_status(p, written)),
+                ..Facets::default()
+            },
+        });
+    }
+    out
+}
+
+/// `govern_search` (RFC 0315 §6): assets, glossary terms and data products ranked together — names and BM25 over
+/// descriptions, terms, synonyms and labels, fused by reciprocal rank. Filters `type` (an asset type, `term`,
+/// `product`), `system`, `layer`, `domain` (a name, or `unassigned`), `label`, `owner`, `quality` (good, warning,
+/// failing, unverified), `state` (an approval state).
 pub fn search(c: &Catalog, args: &Value) -> Result<Value> {
     let q = args
         .get("q")
         .and_then(Value::as_str)
         .unwrap_or_default()
-        .to_lowercase();
+        .to_string();
     let limit = bounded_arg(args, "limit", 20, 1, 500)? as usize;
-    let want_type = match args.get("type").and_then(Value::as_str) {
-        Some(t) => Some(AssetType::parse(t).ok_or_else(|| {
-            ReadError::Argument(format!(
-                "type {t}: one of system, table, view, column, routine, mart, code"
-            ))
-        })?),
-        None => None,
-    };
-    let system = args.get("system").and_then(Value::as_str);
-    // A domain's name, or `unassigned`.
-    let domain = args.get("domain").and_then(Value::as_str);
-    let in_domain = |a: &Asset| match (domain, c.places.get(&a.id)) {
-        (None, _) => true,
-        (Some("unassigned"), p) => p.is_none(),
-        (Some(d), Some(p)) => p.domain == d,
-        (Some(_), None) => false,
-    };
-    let layer = args.get("layer").and_then(Value::as_str);
-    let mut hits: Vec<(u8, &Asset)> = c
-        .index
-        .assets
-        .iter()
-        .filter(|a| want_type.is_none_or(|t| a.asset_type == t))
-        .filter(|a| system.is_none_or(|s| a.system == s))
-        .filter(|a| in_domain(a))
-        .filter(|a| {
-            layer.is_none_or(|l| {
-                serde_json::to_value(&a.layer)
-                    .ok()
-                    .and_then(|v| v.as_str().map(str::to_string))
-                    .as_deref()
-                    == Some(l)
+    let want = |k: &str| args.get(k).and_then(Value::as_str);
+    if let Some(t) = want("type")
+        && !matches!(t, "term" | "product")
+        && AssetType::parse(t).is_none()
+    {
+        return Err(ReadError::Argument(format!(
+            "type {t}: one of system, table, view, column, routine, mart, code, term, product"
+        )));
+    }
+    let entries = entries(c);
+    let assets = c.index.assets.len();
+    let keep = |i: usize| -> bool {
+        let e = &entries[i];
+        let f = &e.facets;
+        let asset = (i < assets).then(|| &c.index.assets[i]);
+        want("type").is_none_or(|t| f.kind == t)
+            && want("system").is_none_or(|s| asset.is_some_and(|a| a.system == s))
+            && want("layer")
+                .is_none_or(|l| asset.and_then(|a| word(&a.layer)).as_deref() == Some(l))
+            && want("domain").is_none_or(|d| {
+                if d == "unassigned" {
+                    f.domain.is_none()
+                } else {
+                    f.domain.as_deref() == Some(d)
+                }
             })
-        })
-        .filter_map(|a| {
-            let (name, qn) = (a.name.to_lowercase(), a.qualified_name.to_lowercase());
-            let rank = if q.is_empty() || name == q {
-                0
-            } else if name.starts_with(&q) {
-                1
-            } else if name.contains(&q) {
-                2
-            } else if qn.contains(&q) {
-                3
-            } else {
-                return None;
-            };
-            Some((rank, a))
-        })
-        .collect();
-    hits.sort_by(|x, y| {
-        (x.0, x.1.asset_type, &x.1.qualified_name).cmp(&(y.0, y.1.asset_type, &y.1.qualified_name))
-    });
+            && want("label").is_none_or(|l| f.labels.iter().any(|x| x == l))
+            && want("owner").is_none_or(|o| f.owners.iter().any(|x| x == o))
+            && want("quality").is_none_or(|b| f.quality.as_deref() == Some(b))
+            && want("state").is_none_or(|s| f.state.as_deref() == Some(s))
+    };
+    let bm25 = ekos_govern::search::Bm25::new(&entries);
+    let hits = ekos_govern::search::search(&entries, &bm25, &q, &keep);
     let total = hits.len();
     let items: Vec<Value> = hits
         .into_iter()
         .take(limit)
-        .map(|(_, a)| summary(a, c.places.get(&a.id)))
+        .map(|h| {
+            let e = &entries[h.entry];
+            let mut v = if h.entry < assets {
+                let a = &c.index.assets[h.entry];
+                summary(a, c.places.get(&a.id))
+            } else {
+                json!({ "type": e.facets.kind, "key": e.key, "name": e.name, "domain": e.facets.domain, "state": e.facets.state })
+            };
+            if let Value::Object(m) = &mut v {
+                if !e.facets.labels.is_empty() {
+                    m.insert("labels".into(), json!(e.facets.labels));
+                }
+                if let Some(q) = &e.facets.quality {
+                    m.insert("quality".into(), json!(q));
+                }
+                if !q.trim().is_empty() {
+                    m.insert("score".into(), json!(h.score));
+                    m.insert("matched".into(), json!({ "name": h.name_rank, "text": h.text_rank }));
+                }
+            }
+            v
+        })
         .collect();
     Ok(
         json!({ "total": total, "items": items, "current_compile": c.current_known, "shared_names": c.index.duplicates }),

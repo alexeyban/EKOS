@@ -7869,7 +7869,8 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] P6.8 slice 2: steward rules (`govern/rules/*.yaml`, pattern/range/freshness/sql) compiled by `lakehouse generate`, owner approval (human-only); per-test result facts from `run_results.json` (lakehouse `record_dbt_results`); `DQ-nnn` ids (G11); thresholds per domain + critical data elements; alerts (scenario 4)
 - [x] P6.9 slice 1: data products drafted from approved mart specifications (purpose, gold contents with roles, reads, both approvals, quality, observed freshness), owner-only human-only publication bound to a digest; `ekos govern product list|show|add|publish` (devlog_422)
 - [ ] P6.9 slice 2: DCAT + ODCS data-contract exports (byte-identical), dashboards in contents, measure definitions (front matter keeps no maps), stated freshness from the plan's schedule (lakehouse fact)
-- [ ] P6.10 catalog search
+- [x] P6.10 slice 1: one search over assets, terms and products — names + BM25 over descriptions/terms/synonyms/labels, RRF, exact name first, plural fold; filters type/system/layer/domain/label/owner/quality/state; iDempiere search step p50 120 ms, p95 150 ms (release) (devlog_423)
+- [ ] P6.10 slice 2: a vector signal (entries need embeddings); the MCP server and console hold the catalog and its BM25 index (a CLI call is 2.3 s, mostly opening the ledger)
 - [ ] P6.11–P6.15 console: catalog home and asset page, glossary, lineage, quality and products and health, policies and requests
 - [ ] P6.16 OpenLineage out (ekos-flow, ekos-cdc) and in
 - [ ] P6.17 policy compiler; row filters and column masks at the SQL endpoint; audit (second release step)

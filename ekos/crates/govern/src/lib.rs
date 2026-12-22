@@ -9,6 +9,7 @@ pub mod glossary;
 pub mod labels;
 pub mod products;
 pub mod quality;
+pub mod search;
 
 pub use assets::{Asset, AssetType, Index};
 
