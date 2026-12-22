@@ -1096,6 +1096,7 @@ dependencies = [
  "ekos-docs-gen",
  "ekos-ekl",
  "ekos-evals",
+ "ekos-govern",
  "ekos-identity",
  "ekos-kir",
  "ekos-ledger",
@@ -1349,6 +1350,16 @@ dependencies = [
  "toml",
  "tracing",
  "zip",
+]
+
+[[package]]
+name = "ekos-govern"
+version = "1.8.3"
+dependencies = [
+ "ekos-kir",
+ "serde",
+ "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -2103,15 +2114,20 @@ name = "ekos-read"
 version = "1.8.3"
 dependencies = [
  "chrono",
+ "ekos-common",
  "ekos-compiler-core",
  "ekos-ekl",
+ "ekos-govern",
  "ekos-kir",
  "ekos-ledger",
  "ekos-rdf-gen",
  "ekos-runtime",
  "ekos-semantic",
+ "glob",
+ "serde",
  "serde_json",
  "thiserror",
+ "uuid",
 ]
 
 [[package]]
