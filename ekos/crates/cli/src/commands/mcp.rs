@@ -1348,7 +1348,7 @@ fn govern_tool_definitions() -> Vec<Value> {
     vec![
         json!({
             "name": "ekos_govern_search",
-            "description": "Find data assets in the governance catalog (RFC 0315): source and script tables, views, columns, routines, lakehouse tables by layer (bronze, silver, gold), marts, code that reads or writes data, systems. Matches the name or qualified name (exact name first). Each result has a stable asset id and a qualified name like `<system>/<schema>.<table>`, `script/<dialect>/<table>`, `lakehouse/silver/<model>` or `code/<language>/<Class>::<method>`. Read-only.",
+            "description": "Find data assets in the governance catalog (RFC 0315): source and script tables, views, columns, routines, lakehouse tables by layer (bronze, silver, gold), marts, code that reads or writes data, systems. Matches the name or qualified name (exact name first); filter by type, system, layer or governance domain (`unassigned` for assets no domain takes); each result names its domain. Each result has a stable asset id and a qualified name like `<system>/<schema>.<table>`, `script/<dialect>/<table>`, `lakehouse/silver/<model>` or `code/<language>/<Class>::<method>`. Read-only.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1356,6 +1356,7 @@ fn govern_tool_definitions() -> Vec<Value> {
                     "type": { "type": "string", "enum": ["system", "table", "view", "column", "routine", "mart", "code"] },
                     "system": { "type": "string" },
                     "layer": { "type": "string", "enum": ["source", "script", "bronze", "silver", "gold", "application", "platform"] },
+                    "domain": { "type": "string", "description": "A governance domain's name, or `unassigned`" },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 500 }
                 }
             }

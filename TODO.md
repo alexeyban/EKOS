@@ -7859,7 +7859,8 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P6.4 asset view, ids, facets, `Govern*` registry rows, `ekos-read` tools — crate `govern`, `ekos govern search|asset`, MCP `ekos_govern_search|asset` (scope-refused for now: review state is a file); iDempiere 13,836 assets, Dolibarr 22,036; cached index 1.7 s / 0.9 s (devlog_417)
 - [ ] P6.4 follow-up: a scope-aware page (review items filtered to the reader's scope), then move the two tools to `SCOPED_TOOLS`
 - [ ] P6.4 findings for EKOS analyzers: Dolibarr `install/pgsql/functions/*.sql` labelled `language: mysql`; a trigger's `DependsOn` resolves to the dbt source of its table's name
-- [ ] P6.5 domains, owners, membership proposals
+- [x] P6.5 domains, owners, membership proposals — `ekos govern domain list|suggest|add|remove|confirm` (confirm human-only, owners only, bound to a digest of rules + owners), `--domain` search filter, page facet; suggestions Dolibarr 86 / iDempiere 29 (devlog_418)
+- [ ] P6.5 follow-up: import `[[owners]]` from `lakehouse-docs.toml` into domains; lakehouse-docs RACI pages read domains (G11)
 - [ ] P6.6 glossary: terms, versions, links, approval, impact
 - [ ] P6.7 labels: taxonomy, data and code evidence, conservative application, propagation with exceptions
 - [ ] P6.8 rules, results as facts, scores, roll-up, thresholds, critical data elements

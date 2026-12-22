@@ -1422,6 +1422,7 @@ dependencies = [
  "ekos-docs-gen",
  "ekos-ekl",
  "ekos-evals",
+ "ekos-govern",
  "ekos-identity",
  "ekos-kir",
  "ekos-ledger",

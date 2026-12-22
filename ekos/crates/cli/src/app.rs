@@ -2433,10 +2433,18 @@ enum GovernCommands {
         /// source, script, bronze, silver, gold, application, platform
         #[arg(long)]
         layer: Option<String>,
+        /// A domain's name, or `unassigned`
+        #[arg(long)]
+        domain: Option<String>,
         #[arg(long, default_value_t = 20)]
         limit: u64,
         #[arg(long)]
         json: bool,
+    },
+    /// Governance domains (RFC 0315 §4): list, suggest from structure, add, remove, confirm
+    Domain {
+        #[command(subcommand)]
+        subcommand: DomainCommands,
     },
     /// One asset's page: description, columns, lineage, review and sign-offs, evidence. By qualified name or id;
     /// the same answer as the MCP tool `ekos_govern_asset`. No model call
@@ -2445,6 +2453,57 @@ enum GovernCommands {
         name: String,
         #[arg(long)]
         json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum DomainCommands {
+    /// Every domain with its state (proposed, confirmed, stale), owners, stewards, rules and asset counts, and how
+    /// many assets no domain takes. No model call
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Domains proposed from structure (code modules, table-name prefixes), for an admin to create. No model call
+    Suggest {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Create a domain, or add owners, stewards and membership rules to it. Rules: `name:<glob>`,
+    /// `qualified:<glob>`, `system:<name>`, `layer:<layer>`
+    Add {
+        name: String,
+        #[arg(long)]
+        description: Option<String>,
+        /// An identity (OIDC subject or group name); repeatable
+        #[arg(long = "owner")]
+        owners: Vec<String>,
+        #[arg(long = "steward")]
+        stewards: Vec<String>,
+        #[arg(long = "rule")]
+        rules: Vec<String>,
+        /// Who makes the change
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// Take rules, owners or stewards off a domain
+    Remove {
+        name: String,
+        #[arg(long = "owner")]
+        owners: Vec<String>,
+        #[arg(long = "steward")]
+        stewards: Vec<String>,
+        #[arg(long = "rule")]
+        rules: Vec<String>,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// The domain's owner confirms its membership as the rules and owners are now (a person only)
+    Confirm {
+        name: String,
+        /// The owner confirming
+        #[arg(long = "as")]
+        by: Option<String>,
     },
 }
 
@@ -3115,7 +3174,12 @@ fn emits_machine_output(command: &Commands) -> bool {
             subcommand: TalendCommands::Assess { json, .. } | TalendCommands::Explain { json, .. },
         } => *json,
         Commands::Govern {
-            subcommand: GovernCommands::Search { json, .. } | GovernCommands::Asset { json, .. },
+            subcommand:
+                GovernCommands::Search { json, .. }
+                | GovernCommands::Asset { json, .. }
+                | GovernCommands::Domain {
+                    subcommand: DomainCommands::List { json } | DomainCommands::Suggest { json },
+                },
         } => *json,
         Commands::Llm { subcommand } => match subcommand {
             LlmCommands::Routes { json }
@@ -3416,18 +3480,22 @@ where
                     asset_type,
                     system,
                     layer,
+                    domain,
                     limit,
                     json,
                 },
         } => crate::commands::govern::search(
             &config,
             &cwd,
-            serde_json::json!({ "q": q, "type": asset_type, "system": system, "layer": layer, "limit": limit }),
+            serde_json::json!({ "q": q, "type": asset_type, "system": system, "layer": layer, "domain": domain, "limit": limit }),
             json,
         ),
         Commands::Govern {
             subcommand: GovernCommands::Asset { name, json },
         } => crate::commands::govern::asset(&config, &cwd, &name, json),
+        Commands::Govern {
+            subcommand: GovernCommands::Domain { subcommand },
+        } => govern_domain(&config, &cwd, subcommand),
         Commands::Talend {
             subcommand: TalendCommands::Assess { project, json, out },
         } => crate::commands::talend::assess(&config, &cwd, project.as_deref(), json, out.as_ref()),
@@ -5225,6 +5293,59 @@ async fn dispatch_bench(
             out,
             bench_dir,
         } => bench::export(cwd, bench_dir.as_deref(), &report, target.parse()?, out),
+    }
+}
+
+/// `ekos govern domain …` (RFC 0315 §4), out of `main_with_args` to keep its complexity down.
+fn govern_domain(
+    config: &ekos_compiler_core::EkosConfig,
+    cwd: &std::path::Path,
+    subcommand: DomainCommands,
+) -> anyhow::Result<()> {
+    use crate::commands::govern::{
+        DomainChange, domain_add, domain_confirm, domain_list, domain_remove, domain_suggest,
+    };
+    match subcommand {
+        DomainCommands::List { json } => domain_list(config, cwd, json),
+        DomainCommands::Suggest { json } => domain_suggest(config, cwd, json),
+        DomainCommands::Add {
+            name,
+            description,
+            owners,
+            stewards,
+            rules,
+            by,
+        } => domain_add(
+            config,
+            cwd,
+            &name,
+            DomainChange {
+                description,
+                owners,
+                stewards,
+                rules,
+            },
+            by,
+        ),
+        DomainCommands::Remove {
+            name,
+            owners,
+            stewards,
+            rules,
+            by,
+        } => domain_remove(
+            config,
+            cwd,
+            &name,
+            DomainChange {
+                description: None,
+                owners,
+                stewards,
+                rules,
+            },
+            by,
+        ),
+        DomainCommands::Confirm { name, by } => domain_confirm(config, cwd, &name, by),
     }
 }
 

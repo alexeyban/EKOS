@@ -206,3 +206,249 @@ fn render(p: &Value) -> String {
     );
     out
 }
+
+// ── Domains (RFC 0315 §4) ──
+
+fn person(by: Option<String>) -> Result<String> {
+    by.filter(|b| !b.trim().is_empty())
+        .ok_or_else(|| anyhow::anyhow!("who is this? Pass --as <you>"))
+}
+
+fn current_domain(
+    config: &EkosConfig,
+    cwd: &Path,
+    name: &str,
+) -> Result<Option<ekos_govern::domains::Domain>> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    Ok(c.domains.into_iter().find(|d| d.name == name))
+}
+
+fn write_domain(config: &EkosConfig, cwd: &Path, d: &ekos_govern::domains::Domain) -> Result<()> {
+    let ledger = super::store::open_store(config, cwd)?;
+    ledger.set_write_context(Some(ekos_ledger::provenance::WriteContext {
+        run_id: ekos_ledger::provenance::new_run_id(),
+        stage: "govern".into(),
+        source_artifact_id: None,
+    }));
+    ledger.append_object(&d.to_object())?;
+    Ok(())
+}
+
+pub fn domain_list(config: &EkosConfig, cwd: &Path, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::domains(&c);
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    let list = |v: &Value| {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .map(s)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    for d in v["domains"].as_array().into_iter().flatten() {
+        println!(
+            "{} [{}] — {} asset(s){}",
+            s(&d["name"]),
+            s(&d["state"]),
+            d["assets"],
+            if d["also_matched_elsewhere"].as_u64().unwrap_or(0) > 0 {
+                format!(
+                    ", {} also matched by another domain",
+                    d["also_matched_elsewhere"]
+                )
+            } else {
+                String::new()
+            }
+        );
+        println!(
+            "  owners: {}   stewards: {}",
+            list(&d["owners"]),
+            list(&d["stewards"])
+        );
+        println!("  rules: {}", list(&d["rules"]));
+    }
+    println!("unassigned: {} asset(s)", v["unassigned"]);
+    Ok(())
+}
+
+pub fn domain_suggest(config: &EkosConfig, cwd: &Path, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::suggest(&c, ledger.as_ref())?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    for x in v["suggestions"].as_array().into_iter().flatten() {
+        let rules: Vec<&str> = x["rules"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let shown = if rules.len() > 4 {
+            format!("{} … ({} rules)", rules[..4].join(" "), rules.len())
+        } else {
+            rules.join(" ")
+        };
+        println!(
+            "{:<24} {:>5} asset(s)  {:<11} {}",
+            x["name"].as_str().unwrap_or_default(),
+            x["assets"],
+            x["method"].as_str().unwrap_or_default(),
+            shown
+        );
+    }
+    Ok(())
+}
+
+/// What `ekos govern domain add` and `remove` change.
+pub struct DomainChange {
+    pub description: Option<String>,
+    pub owners: Vec<String>,
+    pub stewards: Vec<String>,
+    pub rules: Vec<String>,
+}
+
+/// `ekos govern domain add`: creates a domain, or adds owners, stewards and rules to it (a new version). An
+/// admin's act (catalogue class admin); a rule change leaves a confirmed membership stale until its owner
+/// confirms again.
+pub fn domain_add(
+    config: &EkosConfig,
+    cwd: &Path,
+    name: &str,
+    change: DomainChange,
+    by: Option<String>,
+) -> Result<()> {
+    let by = person(by)?;
+    anyhow::ensure!(
+        !name.trim().is_empty() && !name.contains('/'),
+        "a domain's name is one word or phrase, without `/`"
+    );
+    let rules = change
+        .rules
+        .iter()
+        .map(|r| ekos_govern::domains::Rule::parse(r).map_err(anyhow::Error::msg))
+        .collect::<Result<Vec<_>>>()?;
+    let mut d = current_domain(config, cwd, name)?.unwrap_or(ekos_govern::domains::Domain {
+        name: name.to_string(),
+        description: String::new(),
+        owners: vec![],
+        stewards: vec![],
+        rules: vec![],
+        confirmation: None,
+        changed_by: String::new(),
+    });
+    if let Some(t) = change.description {
+        d.description = t;
+    }
+    for o in change.owners {
+        if !d.owners.contains(&o) {
+            d.owners.push(o);
+        }
+    }
+    for s in change.stewards {
+        if !d.stewards.contains(&s) {
+            d.stewards.push(s);
+        }
+    }
+    for r in rules {
+        if !d.rules.contains(&r) {
+            d.rules.push(r);
+        }
+    }
+    d.changed_by = by;
+    write_domain(config, cwd, &d)?;
+    println!(
+        "domain {} [{:?}]: {} owner(s), {} steward(s), {} rule(s)",
+        d.name,
+        d.state(),
+        d.owners.len(),
+        d.stewards.len(),
+        d.rules.len()
+    );
+    Ok(())
+}
+
+/// `ekos govern domain remove`: takes rules, owners or stewards off a domain (a new version).
+pub fn domain_remove(
+    config: &EkosConfig,
+    cwd: &Path,
+    name: &str,
+    change: DomainChange,
+    by: Option<String>,
+) -> Result<()> {
+    let by = person(by)?;
+    let mut d =
+        current_domain(config, cwd, name)?.ok_or_else(|| anyhow::anyhow!("no domain {name}"))?;
+    let rules = change
+        .rules
+        .iter()
+        .map(|r| ekos_govern::domains::Rule::parse(r).map_err(anyhow::Error::msg))
+        .collect::<Result<Vec<_>>>()?;
+    let before = (d.rules.len(), d.owners.len(), d.stewards.len());
+    d.rules.retain(|r| !rules.contains(r));
+    d.owners.retain(|o| !change.owners.contains(o));
+    d.stewards.retain(|s| !change.stewards.contains(s));
+    anyhow::ensure!(
+        before != (d.rules.len(), d.owners.len(), d.stewards.len()),
+        "nothing to remove: no such rule, owner or steward on {name}"
+    );
+    d.changed_by = by;
+    write_domain(config, cwd, &d)?;
+    println!(
+        "domain {} [{:?}]: {} owner(s), {} steward(s), {} rule(s)",
+        d.name,
+        d.state(),
+        d.owners.len(),
+        d.stewards.len(),
+        d.rules.len()
+    );
+    Ok(())
+}
+
+/// `ekos govern domain confirm <name> --as <owner>` — **human-only** (`review_guard::HUMAN_ONLY`): the domain's
+/// owner confirms its membership as the rules and owners are now. Only someone listed as an owner may.
+pub fn domain_confirm(
+    config: &EkosConfig,
+    cwd: &Path,
+    name: &str,
+    by: Option<String>,
+) -> Result<()> {
+    let by = person(by)?;
+    let mut d =
+        current_domain(config, cwd, name)?.ok_or_else(|| anyhow::anyhow!("no domain {name}"))?;
+    anyhow::ensure!(
+        !d.owners.is_empty(),
+        "{name} has no owner; an admin adds one first (`ekos govern domain add {name} --owner …`)"
+    );
+    anyhow::ensure!(
+        d.owners.contains(&by),
+        "{by} is not an owner of {name} (owners: {})",
+        d.owners.join(", ")
+    );
+    anyhow::ensure!(
+        !d.rules.is_empty(),
+        "{name} has no membership rule to confirm"
+    );
+    d.confirmation = Some(ekos_govern::domains::Confirmation {
+        by: by.clone(),
+        at: chrono::Utc::now().to_rfc3339(),
+        digest: d.digest(),
+    });
+    d.changed_by = by;
+    write_domain(config, cwd, &d)?;
+    println!(
+        "domain {}: membership confirmed ({} rule(s))",
+        d.name,
+        d.rules.len()
+    );
+    Ok(())
+}

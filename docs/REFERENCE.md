@@ -2859,6 +2859,21 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
   Facets not built yet (owner, domain, terms, labels, quality, policies) are listed in `not_yet`.
 - **The index is cached** in `<state>/govern/assets.json` under the ledger's counts and the compiled model's size and
   time. Dolibarr: 11 s to build, 0.9 s from the cache.
+- **Domains** (RFC 0315 §4):
+
+  ```bash
+  ekos govern domain suggest                     # proposals from code modules and table-name prefixes
+  ekos govern domain add Finance --owner ann --steward sam --rule 'name:c_invoice*' --as admin
+  ekos govern domain confirm Finance --as ann    # the owner, a person only
+  ekos govern domain list                        # state, owners, stewards, rules, assets; the unassigned count
+  ekos govern search --domain unassigned
+  ```
+
+  - Rules are `name:<glob>` (the bare table name), `qualified:<glob>`, `system:<name>` and `layer:<layer>`.
+  - Every asset is in one domain (the most specific rule wins; other matches are shown) or unassigned; a column is
+    where its table is.
+  - The owner's confirmation is bound to the rules and owners: a change makes it `stale` until confirmed again.
+  - `add` and `remove` are admin commands; `confirm` is human-only.
 - **MCP:** `ekos_govern_search` and `ekos_govern_asset`, read-only. Both are refused to a restricted reader for now:
   the page carries the review state, read from a file beside the ledger.
 

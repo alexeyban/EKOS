@@ -88,6 +88,8 @@ pub struct Page {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<ColumnFacet>,
     pub lineage: Lineage,
+    /// Its governance domain, owners and stewards (RFC 0315 §4); `None` when no domain's rules take it.
+    pub domain: Option<crate::domains::DomainFacet>,
     /// The same table in its other layers (source, script, bronze, silver), matched by name: unconfirmed, as
     /// identity hypotheses are (RFC 0029). Lineage, code reads and writes, and review often sit on another layer's
     /// asset: code links to the table its scripts declare, not to the live copy.
@@ -116,7 +118,6 @@ const ABOUT: &[&str] = &[
 ];
 
 const NOT_YET: &[&str] = &[
-    "owner, domain (P6.5)",
     "terms (P6.6)",
     "labels (P6.7)",
     "quality score (P6.8)",
@@ -366,15 +367,28 @@ pub fn same_name(idx: &Index, a: &Asset) -> Vec<Neighbour> {
 
 /// The page of one asset. `object` is the object behind it, `rels` every relationship of it and of its `also`
 /// objects, `name_of` names other objects, `review` is the review state when there is one.
-pub fn page(
-    idx: &Index,
-    a: &Asset,
-    object: Option<&KirObject>,
-    rels: &[KirRelationship],
-    name_of: NameOf<'_>,
-    review: Option<&Value>,
-    elsewhere: Vec<Neighbour>,
-) -> Page {
+/// What a page is built from, besides the index and the asset.
+pub struct PageInput<'a> {
+    /// The object behind the asset.
+    pub object: Option<&'a KirObject>,
+    /// Every relationship of it and of its `also` objects.
+    pub rels: &'a [KirRelationship],
+    pub name_of: NameOf<'a>,
+    /// The review state, when there is one.
+    pub review: Option<&'a Value>,
+    pub elsewhere: Vec<Neighbour>,
+    pub domain: Option<crate::domains::DomainFacet>,
+}
+
+pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
+    let PageInput {
+        object,
+        rels,
+        name_of,
+        review,
+        elsewhere,
+        domain,
+    } = input;
     let o = object;
     // A column's review items are its table's, narrowed to it.
     let reviewed = if a.asset_type == AssetType::Column {
@@ -429,6 +443,7 @@ pub fn page(
                 .into_iter()
                 .collect(),
             lineage: Lineage::default(),
+            domain,
             elsewhere,
             review: col_review.get(&a.name).cloned().unwrap_or_default(),
             approvals,
@@ -449,6 +464,7 @@ pub fn page(
                 .collect();
             lineage(idx, name_of, rels, &mine)
         },
+        domain,
         elsewhere,
         review: own_review,
         approvals,

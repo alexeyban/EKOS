@@ -70,6 +70,7 @@ ekos-clickhouse-query.workspace = true
 ekos-identity.workspace = true
 ekos-ekl.workspace = true
 ekos-read.workspace = true
+ekos-govern.workspace = true
 ekos-marketing.workspace = true
 ekos-docs-gen.workspace = true
 ekos-evals.workspace = true

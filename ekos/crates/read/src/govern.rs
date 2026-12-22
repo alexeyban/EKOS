@@ -9,7 +9,8 @@ use crate::{ReadError, Result};
 use ekos_compiler_core::EkosConfig;
 use ekos_govern::assets::Layer;
 use ekos_govern::assets::{AssetType, build};
-use ekos_govern::facets::{Neighbour, page, same_name};
+use ekos_govern::domains::{Domain, Place, assign, facet};
+use ekos_govern::facets::{Neighbour, PageInput, page, same_name};
 use ekos_govern::{Asset, Index};
 use ekos_kir::{KirId, KirObject, KirRelationship};
 use ekos_ledger::KnowledgeReader;
@@ -18,10 +19,13 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 6;
+pub const INDEX_VERSION: u32 = 8;
 
 pub struct Catalog {
     pub index: Index,
+    pub domains: Vec<Domain>,
+    /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
+    pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
     /// Whether the latest compile's ids were found; without them every object counts as current.
     pub current_known: bool,
@@ -34,6 +38,9 @@ pub struct Cached {
     pub current_known: bool,
     pub assets: Vec<Asset>,
     pub duplicates: std::collections::BTreeMap<String, usize>,
+    /// The newest version of each domain: read in the same pass, so a domain change (an append) rebuilds it.
+    #[serde(default)]
+    pub domains: Vec<Domain>,
 }
 
 #[derive(serde::Deserialize)]
@@ -132,6 +139,7 @@ pub fn build_index(
         current_known: current.is_some(),
         duplicates: index.duplicates,
         assets: index.assets,
+        domains: ekos_govern::domains::latest(&list),
     })
 }
 
@@ -141,9 +149,13 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         std::fs::read_to_string(config.ekos_dir(workspace).join("review").join("state.json"))
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok());
+    let index = Index::from_parts(cached.assets, cached.duplicates);
+    let places = assign(&index, &cached.domains);
     Catalog {
         current_known: cached.current_known,
-        index: Index::from_parts(cached.assets, cached.duplicates),
+        index,
+        domains: cached.domains,
+        places,
         review,
     }
 }
@@ -162,12 +174,13 @@ pub fn load(
     ))
 }
 
-fn summary(a: &Asset) -> Value {
-    json!({ "id": a.id, "type": a.asset_type, "qualified_name": a.qualified_name, "name": a.name, "system": a.system, "layer": a.layer })
+fn summary(a: &Asset, place: Option<&Place>) -> Value {
+    json!({ "id": a.id, "type": a.asset_type, "qualified_name": a.qualified_name, "name": a.name, "system": a.system, "layer": a.layer, "domain": place.map(|p| p.domain.clone()) })
 }
+
 /// `govern_search`: assets whose name or qualified name contains `q` (case ignored), best match first: the exact
 /// name, then a name that starts with it, then one that contains it, then the qualified name. Filters `type`,
-/// `system`, `layer`. Ranking over descriptions, terms and products is P6.10.
+/// `system`, `layer`, `domain` (a name, or `unassigned`). Ranking over descriptions, terms and products is P6.10.
 pub fn search(c: &Catalog, args: &Value) -> Result<Value> {
     let q = args
         .get("q")
@@ -184,6 +197,14 @@ pub fn search(c: &Catalog, args: &Value) -> Result<Value> {
         None => None,
     };
     let system = args.get("system").and_then(Value::as_str);
+    // A domain's name, or `unassigned`.
+    let domain = args.get("domain").and_then(Value::as_str);
+    let in_domain = |a: &Asset| match (domain, c.places.get(&a.id)) {
+        (None, _) => true,
+        (Some("unassigned"), p) => p.is_none(),
+        (Some(d), Some(p)) => p.domain == d,
+        (Some(_), None) => false,
+    };
     let layer = args.get("layer").and_then(Value::as_str);
     let mut hits: Vec<(u8, &Asset)> = c
         .index
@@ -191,6 +212,7 @@ pub fn search(c: &Catalog, args: &Value) -> Result<Value> {
         .iter()
         .filter(|a| want_type.is_none_or(|t| a.asset_type == t))
         .filter(|a| system.is_none_or(|s| a.system == s))
+        .filter(|a| in_domain(a))
         .filter(|a| {
             layer.is_none_or(|l| {
                 serde_json::to_value(&a.layer)
@@ -223,7 +245,7 @@ pub fn search(c: &Catalog, args: &Value) -> Result<Value> {
     let items: Vec<Value> = hits
         .into_iter()
         .take(limit)
-        .map(|(_, a)| summary(a))
+        .map(|(_, a)| summary(a, c.places.get(&a.id)))
         .collect();
     Ok(
         json!({ "total": total, "items": items, "current_compile": c.current_known, "shared_names": c.index.duplicates }),
@@ -292,14 +314,50 @@ pub fn asset(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Result<
     }
     elsewhere.sort();
     elsewhere.dedup();
+    let domain = c.places.get(&a.id).and_then(|p| facet(&c.domains, p));
     let p = page(
         &c.index,
         a,
-        object.as_ref(),
-        &rels,
-        &name_of,
-        c.review.as_ref(),
-        elsewhere,
+        PageInput {
+            object: object.as_ref(),
+            rels: &rels,
+            name_of: &name_of,
+            review: c.review.as_ref(),
+            elsewhere,
+            domain,
+        },
     );
     Ok(serde_json::to_value(p)?)
+}
+
+/// `govern_domains`: every domain with its state, owners, stewards, rules and asset counts, and the unassigned
+/// count (columns and systems are not counted).
+pub fn domains(c: &Catalog) -> Value {
+    let cov = ekos_govern::domains::coverage(&c.index, &c.places);
+    let list: Vec<Value> = c
+        .domains
+        .iter()
+        .map(|d| {
+            let (assets, overlapping) = cov.per_domain.get(&d.name).copied().unwrap_or_default();
+            json!({
+                "name": d.name,
+                "description": d.description,
+                "state": d.state(),
+                "owners": d.owners,
+                "stewards": d.stewards,
+                "rules": d.rules.iter().map(ekos_govern::domains::Rule::text).collect::<Vec<_>>(),
+                "confirmation": d.confirmation,
+                "changed_by": d.changed_by,
+                "assets": assets,
+                "also_matched_elsewhere": overlapping,
+            })
+        })
+        .collect();
+    json!({ "domains": list, "unassigned": cov.unassigned })
+}
+
+/// Domains proposed from structure (code modules, name prefixes), for an admin to create. Reads every object.
+pub fn suggest(c: &Catalog, ledger: &dyn KnowledgeReader) -> Result<Value> {
+    let objects = ledger.all_objects()?;
+    Ok(json!({ "suggestions": ekos_govern::domains::suggest(&c.index, &objects) }))
 }

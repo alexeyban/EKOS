@@ -136,7 +136,7 @@ fn the_catalog_lists_assets_with_pages_and_follows_the_current_compile() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|n| n.as_str().unwrap().starts_with("owner"))
+            .any(|n| n.as_str().unwrap().starts_with("terms"))
     );
 
     // The column page, by id.
@@ -167,5 +167,151 @@ fn the_catalog_lists_assets_with_pages_and_follows_the_current_compile() {
     assert!(
         history.contains("scratch_notes"),
         "the ledger still has it: {history}"
+    );
+}
+
+#[test]
+fn a_domain_is_created_by_an_admin_and_confirmed_by_its_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+
+    let suggested = json(&ws, &["govern", "domain", "suggest", "--json"]);
+    assert!(
+        suggested["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["method"] == "name_prefix"),
+        "{suggested}"
+    );
+
+    ok(
+        &ws,
+        &[
+            "govern",
+            "domain",
+            "add",
+            "Sales",
+            "--owner",
+            "ann",
+            "--steward",
+            "sam",
+            "--rule",
+            "name:store*",
+            "--as",
+            "admin",
+        ],
+    );
+    let list = json(&ws, &["govern", "domain", "list", "--json"]);
+    let sales = &list["domains"][0];
+    assert_eq!(
+        (
+            sales["name"].as_str(),
+            sales["state"].as_str(),
+            sales["assets"].as_u64()
+        ),
+        (Some("Sales"), Some("proposed"), Some(2)),
+        "store and store_sales: {list}"
+    );
+    assert_eq!(sales["changed_by"], "admin");
+
+    let page = json(
+        &ws,
+        &["govern", "asset", "script/postgres/store_sales", "--json"],
+    );
+    assert_eq!(page["domain"]["name"], "Sales");
+    assert_eq!(page["domain"]["state"], "proposed");
+    assert_eq!(page["domain"]["rule"], "name:store*");
+    assert!(
+        !page["not_yet"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n.as_str().unwrap().starts_with("owner")),
+        "the domain facet is built"
+    );
+
+    // Only an owner confirms.
+    let refused = common::run(
+        &ws,
+        &["govern", "domain", "confirm", "Sales", "--as", "sam"],
+    );
+    assert!(!refused.status.success(), "a steward is not an owner");
+    ok(
+        &ws,
+        &["govern", "domain", "confirm", "Sales", "--as", "ann"],
+    );
+    assert_eq!(
+        json(&ws, &["govern", "asset", "script/postgres/store", "--json"])["domain"]["state"],
+        "confirmed"
+    );
+
+    // A new rule needs a new confirmation.
+    ok(
+        &ws,
+        &[
+            "govern",
+            "domain",
+            "add",
+            "Sales",
+            "--rule",
+            "name:item",
+            "--as",
+            "admin",
+        ],
+    );
+    let list = json(&ws, &["govern", "domain", "list", "--json"]);
+    assert_eq!(
+        (
+            list["domains"][0]["state"].as_str(),
+            list["domains"][0]["assets"].as_u64()
+        ),
+        (Some("stale"), Some(3))
+    );
+
+    // What no domain takes.
+    let un = json(
+        &ws,
+        &[
+            "govern",
+            "search",
+            "--type",
+            "table",
+            "--domain",
+            "unassigned",
+            "--json",
+        ],
+    );
+    let names: Vec<&str> = un["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["customer", "date_dim"], "{un}");
+    assert_eq!(
+        list["unassigned"].as_u64(),
+        Some(2 + 1),
+        "customer, date_dim and the view"
+    );
+
+    ok(
+        &ws,
+        &[
+            "govern",
+            "domain",
+            "remove",
+            "Sales",
+            "--rule",
+            "name:item",
+            "--as",
+            "admin",
+        ],
+    );
+    assert_eq!(
+        json(&ws, &["govern", "domain", "list", "--json"])["domains"][0]["state"],
+        "confirmed",
+        "the confirmed rules again"
     );
 }

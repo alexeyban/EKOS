@@ -98,6 +98,12 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     // RFC 0315: the asset index and pages, through a read-only store.
     ("govern search", Class::Read, false),
     ("govern asset", Class::Read, false),
+    // RFC 0315 §4: an admin creates and edits domains; the owner's confirmation is a person's decision.
+    ("govern domain list", Class::Read, false),
+    ("govern domain suggest", Class::Read, false),
+    ("govern domain add", Class::Admin, false),
+    ("govern domain remove", Class::Admin, false),
+    ("govern domain confirm", Class::Review, false),
     ("sql check", Class::External, false),
     ("sql generate", Class::External, true),
     ("sql examples", Class::Read, false),

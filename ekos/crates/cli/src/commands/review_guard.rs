@@ -30,6 +30,12 @@ struct HumanOnly {
 
 const HUMAN_ONLY: &[HumanOnly] = &[
     HumanOnly {
+        path: &["govern", "domain_confirm"],
+        defined_in: include_str!("govern.rs"),
+        definition: "pub fn domain_confirm(",
+        why: "RFC 0315 §4: a domain's owner confirms its membership",
+    },
+    HumanOnly {
         path: &["testimony", "add"],
         defined_in: include_str!("testimony.rs"),
         definition: "pub fn add(",

@@ -2,7 +2,7 @@
 //! silver and gold, a view, a routine, a mart, code that reads and code that does not, and a deleted table.
 
 use ekos_govern::assets::{AssetType, Layer, asset_id, build};
-use ekos_govern::facets::page;
+use ekos_govern::facets::{PageInput, page};
 use ekos_kir::{KirId, KirObject, KirRelationship, ObjectKind, RelationshipKind};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -231,11 +231,14 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
     let p = page(
         &idx,
         live,
-        latest.get(&live.object).copied(),
-        &rels_of(live),
-        &name_of,
-        Some(&review),
-        vec![],
+        PageInput {
+            object: latest.get(&live.object).copied(),
+            rels: &rels_of(live),
+            name_of: &name_of,
+            review: Some(&review),
+            elsewhere: vec![],
+            domain: None,
+        },
     );
     assert_eq!(p.description[0].source, "source comment");
     assert_eq!(p.about["num_rows"], json!(1200));
@@ -257,7 +260,8 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             ("lakehouse/bronze/bronze_app.customer", "feeds_into"),
         ]
     );
-    assert!(p.not_yet.iter().any(|n| n.starts_with("owner")));
+    assert!(p.not_yet.iter().any(|n| n.starts_with("terms")));
+    assert!(p.domain.is_none());
     let same: Vec<String> = ekos_govern::facets::same_name(&idx, live)
         .into_iter()
         .map(|n| n.name)
@@ -277,11 +281,14 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
     let s = page(
         &idx,
         silver,
-        latest.get(&silver.object).copied(),
-        &rels_of(silver),
-        &name_of,
-        Some(&review),
-        vec![],
+        PageInput {
+            object: latest.get(&silver.object).copied(),
+            rels: &rels_of(silver),
+            name_of: &name_of,
+            review: Some(&review),
+            elsewhere: vec![],
+            domain: None,
+        },
     );
     assert!(s.review.is_empty() && s.approvals.is_empty());
     assert_eq!(
@@ -295,11 +302,14 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
     let cp = page(
         &idx,
         c,
-        latest.get(&c.object).copied(),
-        &rels_of(c),
-        &name_of,
-        Some(&review),
-        vec![],
+        PageInput {
+            object: latest.get(&c.object).copied(),
+            rels: &rels_of(c),
+            name_of: &name_of,
+            review: Some(&review),
+            elsewhere: vec![],
+            domain: None,
+        },
     );
     assert_eq!(cp.description[0].text, "Contact address");
     assert_eq!(cp.review[0].facts["class"], "email");
