@@ -113,6 +113,11 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("govern term deprecate", Class::Review, false),
     // RFC 0316 §4: only a person confirms or takes a label off.
     ("govern quality", Class::Read, false),
+    // RFC 0318 §4: only the owner, a person, publishes a product.
+    ("govern product list", Class::Read, false),
+    ("govern product show", Class::Read, false),
+    ("govern product add", Class::Write, false),
+    ("govern product publish", Class::Review, false),
     ("govern label list", Class::Read, false),
     ("govern label taxonomy", Class::Read, false),
     ("govern label confirm", Class::Review, false),

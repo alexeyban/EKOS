@@ -7,6 +7,7 @@ pub mod domains;
 pub mod facets;
 pub mod glossary;
 pub mod labels;
+pub mod products;
 pub mod quality;
 
 pub use assets::{Asset, AssetType, Index};

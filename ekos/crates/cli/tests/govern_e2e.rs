@@ -686,3 +686,219 @@ fn quality_has_no_score_without_rules_and_the_page_says_so() {
     assert!(page["quality"].is_null());
     assert_eq!(page["not_yet"], serde_json::json!(["policies (P6.17)"]));
 }
+
+/// What a gold mart leaves in the ledger (ekos-lakehouse writes these): the specification document, the mart, the
+/// requirement approval bound to the specification's SHA-256, and the merge of the model built from it.
+fn plant_mart(ws: &Path, merged_from: &str) {
+    use ekos_kir::{KirObject, ObjectKind};
+    let config = ekos_compiler_core::EkosConfig::from_file(&ws.join("ekos.toml")).unwrap();
+    let store = ekos::commands::store::open_store(&config, ws).unwrap();
+    let add = |name: &str, kind: &str, props: Value| {
+        let mut o = KirObject::new(name, ObjectKind::Custom(kind.into()));
+        if let Value::Object(m) = props {
+            o.properties = m.into_iter().collect();
+        }
+        store.append_object(&o).unwrap();
+    };
+    add(
+        "marts/store_sales_by_month.md",
+        "Document",
+        serde_json::json!({ "excerpt": "Store sales per month and store.", "front_matter": { "mart": "store_sales_by_month", "grain": ["month", "store"] } }),
+    );
+    add(
+        "gold mart store_sales_by_month",
+        "LakehouseMart",
+        serde_json::json!({ "mart": "store_sales_by_month", "status": "proposed" }),
+    );
+    add(
+        "mart requirement store_sales_by_month",
+        "LakehouseApproval",
+        serde_json::json!({ "subject": "mart requirement", "mart": "store_sales_by_month", "by": "ann", "at": "2026-12-22T09:00:00Z", "digest": "d1", "needs": ["store_sales"] }),
+    );
+    add(
+        "gold mart store_sales_by_month merged",
+        "LakehouseApproval",
+        serde_json::json!({ "subject": "gold mart", "mart": "store_sales_by_month", "by": "bob", "at": "2026-12-22T09:30:00Z", "requirement_digest": merged_from }),
+    );
+}
+
+#[test]
+fn a_product_is_drafted_from_an_approved_spec_and_only_its_owner_publishes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+    plant_mart(&ws, "d1");
+
+    let v = json(&ws, &["govern", "product", "list", "--json"]);
+    assert_eq!(v["total"], 1);
+    assert_eq!(v["products"][0]["status"], "proposal");
+    assert_eq!(
+        v["products"][0]["purpose"],
+        "Store sales per month and store."
+    );
+
+    // A proposal is not published; a written draft without access is not either; nor by anyone but its owner.
+    assert!(
+        !common::run(
+            &ws,
+            &[
+                "govern",
+                "product",
+                "publish",
+                "store_sales_by_month",
+                "--as",
+                "ann"
+            ]
+        )
+        .status
+        .success()
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "product",
+            "add",
+            "store_sales_by_month",
+            "--owner",
+            "ann",
+            "--as",
+            "ann",
+        ],
+    );
+    let refused = common::run(
+        &ws,
+        &[
+            "govern",
+            "product",
+            "publish",
+            "store_sales_by_month",
+            "--as",
+            "ann",
+        ],
+    );
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("how to get access"));
+    ok(
+        &ws,
+        &[
+            "govern",
+            "product",
+            "add",
+            "store_sales_by_month",
+            "--access",
+            "Ask ann for read access to gold.",
+            "--as",
+            "ann",
+        ],
+    );
+    assert!(
+        !common::run(
+            &ws,
+            &[
+                "govern",
+                "product",
+                "publish",
+                "store_sales_by_month",
+                "--as",
+                "bob"
+            ]
+        )
+        .status
+        .success()
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "product",
+            "publish",
+            "store_sales_by_month",
+            "--as",
+            "ann",
+        ],
+    );
+
+    let page = json(
+        &ws,
+        &[
+            "govern",
+            "product",
+            "show",
+            "store_sales_by_month",
+            "--json",
+        ],
+    );
+    assert_eq!(page["status"], "published");
+    assert_eq!(page["product"]["spec"]["model_matches_spec"], true);
+    assert!(
+        page["service_levels"]["freshness_stated"].is_null(),
+        "no schedule in the ledger, none invented"
+    );
+    assert_eq!(page["history"].as_array().unwrap().len(), 3);
+
+    // An edit after publishing: changed, until the owner publishes again.
+    ok(
+        &ws,
+        &[
+            "govern",
+            "product",
+            "add",
+            "store_sales_by_month",
+            "--purpose",
+            "Store sales per month, store and channel.",
+            "--as",
+            "bob",
+        ],
+    );
+    assert_eq!(
+        json(
+            &ws,
+            &[
+                "govern",
+                "product",
+                "show",
+                "store_sales_by_month",
+                "--json"
+            ]
+        )["status"],
+        "changed"
+    );
+}
+
+#[test]
+fn a_product_whose_model_was_merged_from_another_spec_cannot_be_published() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+    plant_mart(&ws, "an-earlier-spec");
+    ok(
+        &ws,
+        &[
+            "govern",
+            "product",
+            "add",
+            "store_sales_by_month",
+            "--owner",
+            "ann",
+            "--access",
+            "Ask ann.",
+            "--as",
+            "ann",
+        ],
+    );
+    let refused = common::run(
+        &ws,
+        &[
+            "govern",
+            "product",
+            "publish",
+            "store_sales_by_month",
+            "--as",
+            "ann",
+        ],
+    );
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("built from the approved specification")
+    );
+}

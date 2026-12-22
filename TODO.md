@@ -7867,7 +7867,8 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] P6.7 slice 2: data-pattern and code evidence (profiles never run on the estates), project taxonomy file, review subject `pii` → `labels`, downstream masking for undecided labels
 - [x] P6.8 slice 1: rules = the pipeline's dbt tests and reconciliations (active), results from run and reconciliation facts (matched on table **and** layer), severity-weighted scores with the unverified and no-rules gates, bands, domain roll-up, trend; `ekos govern quality`, page facet; P6.4 fix: a dbt source naming a model is that model (Dolibarr 1,323 → 883 tables) (devlog_421)
 - [ ] P6.8 slice 2: steward rules (`govern/rules/*.yaml`, pattern/range/freshness/sql) compiled by `lakehouse generate`, owner approval (human-only); per-test result facts from `run_results.json` (lakehouse `record_dbt_results`); `DQ-nnn` ids (G11); thresholds per domain + critical data elements; alerts (scenario 4)
-- [ ] P6.9 data products
+- [x] P6.9 slice 1: data products drafted from approved mart specifications (purpose, gold contents with roles, reads, both approvals, quality, observed freshness), owner-only human-only publication bound to a digest; `ekos govern product list|show|add|publish` (devlog_422)
+- [ ] P6.9 slice 2: DCAT + ODCS data-contract exports (byte-identical), dashboards in contents, measure definitions (front matter keeps no maps), stated freshness from the plan's schedule (lakehouse fact)
 - [ ] P6.10 catalog search
 - [ ] P6.11–P6.15 console: catalog home and asset page, glossary, lineage, quality and products and health, policies and requests
 - [ ] P6.16 OpenLineage out (ekos-flow, ekos-cdc) and in

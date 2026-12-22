@@ -2460,6 +2460,11 @@ enum GovernCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Data products (RFC 0318 §4): drafted from approved mart specifications, published by their owner
+    Product {
+        #[command(subcommand)]
+        subcommand: ProductCommands,
+    },
     /// Sensitivity labels (RFC 0316 §4): where each lives, own or propagated, and a person's confirm or downgrade
     Label {
         #[command(subcommand)]
@@ -2482,6 +2487,46 @@ enum GovernCommands {
         name: String,
         #[arg(long)]
         json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ProductCommands {
+    /// Every product with its status, quality and what publication still needs; marts with an approved
+    /// specification that have no product yet are listed as proposals. No model call
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// The product page: purpose, terms, contents, quality, what it reads, approvals, freshness, access, versions
+    Show {
+        name: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write the draft, or a new version (an edit of a published product leaves it changed)
+    Add {
+        name: String,
+        #[arg(long)]
+        purpose: Option<String>,
+        #[arg(long)]
+        owner: Option<String>,
+        #[arg(long)]
+        domain: Option<String>,
+        /// How a consumer gets access, in the owner's words
+        #[arg(long)]
+        access: Option<String>,
+        /// A glossary term, `<domain>/<name>`; repeatable
+        #[arg(long = "term")]
+        terms: Vec<String>,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// Publish (the product's owner only, a person only)
+    Publish {
+        name: String,
+        #[arg(long = "as")]
+        by: Option<String>,
     },
 }
 
@@ -3313,6 +3358,9 @@ fn emits_machine_output(command: &Commands) -> bool {
                     subcommand: DomainCommands::List { json } | DomainCommands::Suggest { json },
                 }
                 | GovernCommands::Quality { json, .. }
+                | GovernCommands::Product {
+                    subcommand: ProductCommands::List { json } | ProductCommands::Show { json, .. },
+                }
                 | GovernCommands::Label {
                     subcommand: LabelCommands::List { json, .. } | LabelCommands::Taxonomy { json },
                 }
@@ -3644,6 +3692,9 @@ where
         Commands::Govern {
             subcommand: GovernCommands::Label { subcommand },
         } => govern_label(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand: GovernCommands::Product { subcommand },
+        } => govern_product(&config, &cwd, subcommand),
         Commands::Govern {
             subcommand:
                 GovernCommands::Quality {
@@ -5457,6 +5508,43 @@ async fn dispatch_bench(
             out,
             bench_dir,
         } => bench::export(cwd, bench_dir.as_deref(), &report, target.parse()?, out),
+    }
+}
+
+/// `ekos govern product …` (RFC 0318 §4), out of `main_with_args` to keep its complexity down.
+fn govern_product(
+    config: &ekos_compiler_core::EkosConfig,
+    cwd: &std::path::Path,
+    subcommand: ProductCommands,
+) -> anyhow::Result<()> {
+    use crate::commands::govern::{
+        ProductChange, product_add, product_list, product_publish, product_show,
+    };
+    match subcommand {
+        ProductCommands::List { json } => product_list(config, cwd, json),
+        ProductCommands::Show { name, json } => product_show(config, cwd, &name, json),
+        ProductCommands::Add {
+            name,
+            purpose,
+            owner,
+            domain,
+            access,
+            terms,
+            by,
+        } => product_add(
+            config,
+            cwd,
+            &name,
+            ProductChange {
+                purpose,
+                owner,
+                domain,
+                access,
+                terms,
+            },
+            by,
+        ),
+        ProductCommands::Publish { name, by } => product_publish(config, cwd, &name, by),
     }
 }
 

@@ -60,6 +60,12 @@ const HUMAN_ONLY: &[HumanOnly] = &[
         why: "RFC 0316 §4.2: only a person takes a label off (the RFC 0157 rule)",
     },
     HumanOnly {
+        path: &["govern", "product_publish"],
+        defined_in: include_str!("govern.rs"),
+        definition: "pub fn product_publish(",
+        why: "RFC 0318 §4: a product is published by its owner, a person",
+    },
+    HumanOnly {
         path: &["testimony", "add"],
         defined_in: include_str!("testimony.rs"),
         definition: "pub fn add(",

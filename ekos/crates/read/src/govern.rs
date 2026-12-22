@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 13;
+pub const INDEX_VERSION: u32 = 14;
 
 pub struct Catalog {
     pub index: Index,
@@ -37,6 +37,10 @@ pub struct Catalog {
     pub results: Vec<ekos_govern::quality::Result>,
     /// Every run fact, for trends.
     pub runs: Vec<ekos_govern::quality::RunFact>,
+    /// Data products written to the ledger, newest version of each (RFC 0318 §4).
+    pub products: Vec<ekos_govern::products::Product>,
+    /// A draft for every mart with an approved specification, from the ledger as it is now.
+    pub product_drafts: Vec<ekos_govern::products::Product>,
     /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
     pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
@@ -67,6 +71,10 @@ pub struct Cached {
     pub runs: Vec<ekos_govern::quality::RunFact>,
     #[serde(default)]
     pub checks: Vec<ekos_govern::quality::CheckFact>,
+    #[serde(default)]
+    pub products: Vec<ekos_govern::products::Product>,
+    #[serde(default)]
+    pub product_drafts: Vec<ekos_govern::products::Product>,
 }
 
 #[derive(serde::Deserialize)]
@@ -171,6 +179,7 @@ pub fn build_index(
     let all: Vec<&KirObject> = list.iter().collect();
     let (runs, checks) = ekos_govern::quality::facts(&all);
     let rules = ekos_govern::quality::rules(&index, &all, &checks);
+    let product_drafts = ekos_govern::products::proposals(&index, &all);
     Ok(Cached {
         key,
         current_known: current.is_some(),
@@ -183,6 +192,8 @@ pub fn build_index(
         rules,
         runs,
         checks,
+        products: ekos_govern::products::latest(&list),
+        product_drafts,
     })
 }
 
@@ -213,6 +224,8 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         rules: cached.rules,
         results,
         runs: cached.runs,
+        products: cached.products,
+        product_drafts: cached.product_drafts,
         places,
         review,
     }
@@ -675,4 +688,114 @@ fn layer_word(l: &Layer) -> String {
         .ok()
         .and_then(|v| v.as_str().map(str::to_string))
         .unwrap_or_default()
+}
+
+/// A product by name: the one written to the ledger, else the draft from its mart's approved specification.
+pub fn find_product<'a>(
+    c: &'a Catalog,
+    name: &str,
+) -> Option<(&'a ekos_govern::products::Product, bool)> {
+    c.products
+        .iter()
+        .find(|p| p.name == name)
+        .map(|p| (p, true))
+        .or_else(|| {
+            c.product_drafts
+                .iter()
+                .find(|p| p.name == name)
+                .map(|p| (p, false))
+        })
+}
+
+fn product_quality(c: &Catalog, p: &ekos_govern::products::Product) -> ekos_govern::quality::Score {
+    let view = ekos_govern::quality::View::new(&c.rules, &c.results);
+    let pairs: Vec<_> = p.tables.iter().flat_map(|t| view.of(t)).collect();
+    ekos_govern::quality::score(&pairs, ekos_govern::quality::DEFAULT_THRESHOLDS)
+}
+
+fn product_status(p: &ekos_govern::products::Product, written: bool) -> String {
+    if !written {
+        return "proposal".into();
+    }
+    serde_json::to_value(p.status())
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// `govern_products`: every product (written ones first), with its status, quality and what publication still
+/// needs; drafts not yet written are listed as `proposal`.
+pub fn products(c: &Catalog) -> Value {
+    let mut rows: Vec<Value> = c
+        .products
+        .iter()
+        .map(|p| (p, true))
+        .chain(c.product_drafts.iter().filter(|d| !c.products.iter().any(|p| p.name == d.name)).map(|p| (p, false)))
+        .map(|(p, written)| {
+            let q = product_quality(c, p);
+            json!({
+                "name": p.name, "status": product_status(p, written), "owner": p.owner, "domain": p.domain,
+                "purpose": p.purpose, "tables": p.tables, "quality": { "score": q.score, "state": q.state, "band": q.band },
+                "missing_for_publication": p.missing_for_publication(),
+            })
+        })
+        .collect();
+    rows.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    json!({ "total": rows.len(), "products": rows })
+}
+
+/// `govern_product`: the product page (RFC 0318 §4) — what it is with its terms' definitions, its contents, its
+/// quality, what it reads, its approvals, freshness as observed, how to get access, and its versions.
+pub fn product(c: &Catalog, ledger: &dyn KnowledgeReader, name: &str) -> Result<Value> {
+    let (p, written) =
+        find_product(c, name).ok_or_else(|| ReadError::NotFound(format!("no product {name}")))?;
+    let q = product_quality(c, p);
+    let terms: Vec<Value> = p
+        .terms
+        .iter()
+        .map(|k| {
+            let t = c.terms.iter().find(|t| &t.key() == k);
+            json!({ "term": k, "definition": t.map(|t| t.definition.clone()), "status": t.map(ekos_govern::glossary::Term::status) })
+        })
+        .collect();
+    let gold_runs = |t: &str| {
+        let model = t.rsplit('/').next().unwrap_or(t);
+        let table = ekos_govern::quality::run_table(model);
+        c.runs
+            .iter()
+            .filter(move |r| r.table == table && r.layer == "gold")
+            .max_by(|a, b| a.at.cmp(&b.at))
+    };
+    let freshness: Vec<Value> = p
+        .tables
+        .iter()
+        .map(|t| {
+            let last = gold_runs(t);
+            json!({ "table": t, "last_run": last.map(|r| &r.at), "status": last.map(|r| &r.status), "run_id": last.map(|r| &r.run_id) })
+        })
+        .collect();
+    let history = if written {
+        ledger
+            .object_history(&ekos_govern::products::Product::id(&p.name))
+            .map_err(|e| ReadError::Store(e.to_string()))?
+            .iter()
+            .filter_map(|o| ekos_govern::products::Product::from_object(o).map(|v| (o.created_at.to_rfc3339(), v)))
+            .map(|(at, v)| json!({ "at": at, "by": v.changed_by, "status": v.status(), "published_by": v.publication.as_ref().map(|x| &x.by) }))
+            .collect()
+    } else {
+        vec![]
+    };
+    Ok(json!({
+        "product": p,
+        "status": product_status(p, written),
+        "terms": terms,
+        "quality": q,
+        "service_levels": {
+            "freshness_observed": freshness,
+            "freshness_stated": Value::Null,
+            "note": "the pipeline's schedule is not in the ledger: freshness is the last gold run observed, not a promise",
+        },
+        "missing_for_publication": p.missing_for_publication(),
+        "history": history,
+    }))
 }

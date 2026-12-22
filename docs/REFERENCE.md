@@ -2923,6 +2923,22 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
     unverified, and its number is not a grade.
   - **No score:** a table without rules has none.
   - **Asset pages:** each shows the score, every rule with its result, and the trend over the last 10 runs.
+- **Data products** (RFC 0318 §4):
+
+  ```bash
+  ekos govern product list                # products and proposals, with quality and what publication needs
+  ekos govern product show sales_by_product_month
+  ekos govern product add sales_by_product_month --owner ann --access "Ask ann for read access to gold." --as ann
+  ekos govern product publish sales_by_product_month --as ann
+  ```
+
+  - **Drafts:** each mart with an approved specification is proposed as a product. Its purpose is the
+    specification's text, and its contents are the gold model's columns (grain columns are dimensions, the rest
+    measures). It also shows the silver tables it reads, both approvals verbatim, its quality score and the last
+    gold run.
+  - **Publishing:** only the owner, a person, publishes a product. It is refused without an owner, a purpose, how to
+    get access, or a model merged from the approved specification.
+  - **After publishing:** an edit leaves the product `changed` until the owner publishes it again.
 - **MCP:** `ekos_govern_search` and `ekos_govern_asset`, read-only. Both are refused to a restricted reader for now:
   the page carries the review state, read from a file beside the ledger.
 

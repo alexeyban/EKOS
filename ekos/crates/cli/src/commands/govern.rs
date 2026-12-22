@@ -980,3 +980,231 @@ pub fn quality(config: &EkosConfig, cwd: &Path, args: Value, json_out: bool) -> 
     }
     Ok(())
 }
+
+// ── Data products (RFC 0318 §4) ──
+
+fn write_product(
+    config: &EkosConfig,
+    cwd: &Path,
+    p: &ekos_govern::products::Product,
+) -> Result<()> {
+    let ledger = super::store::open_store(config, cwd)?;
+    ledger.set_write_context(Some(ekos_ledger::provenance::WriteContext {
+        run_id: ekos_ledger::provenance::new_run_id(),
+        stage: "govern".into(),
+        source_artifact_id: None,
+    }));
+    ledger.append_object(&p.to_object())?;
+    Ok(())
+}
+
+pub fn product_list(config: &EkosConfig, cwd: &Path, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::products(&c);
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    let s = |v: &Value| v.as_str().unwrap_or("-").to_string();
+    for p in v["products"].as_array().into_iter().flatten() {
+        let score = p["quality"]["score"]
+            .as_f64()
+            .map(|x| format!("{:.1}%", x * 100.0))
+            .unwrap_or_else(|| "-".into());
+        println!(
+            "{:<36} {:<10} owner {:<12} quality {:>6} {}",
+            s(&p["name"]),
+            s(&p["status"]),
+            s(&p["owner"]),
+            score,
+            s(&p["purpose"])
+        );
+        let missing: Vec<&str> = p["missing_for_publication"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        if !missing.is_empty() {
+            println!("{:<36} to publish it needs: {}", "", missing.join(", "));
+        }
+    }
+    println!("{} product(s)", v["total"]);
+    Ok(())
+}
+
+pub fn product_show(config: &EkosConfig, cwd: &Path, name: &str, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::product(&c, ledger.as_ref(), name)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    let s = |v: &Value| v.as_str().unwrap_or("-").to_string();
+    let p = &v["product"];
+    println!(
+        "{} [{}]\n{}",
+        s(&p["name"]),
+        s(&v["status"]),
+        s(&p["purpose"])
+    );
+    println!("owner {}  domain {}", s(&p["owner"]), s(&p["domain"]));
+    for t in p["contents"].as_array().into_iter().flatten() {
+        println!("  {:<9} {}", s(&t["role"]), s(&t["asset"]));
+    }
+    println!(
+        "reads: {}",
+        p["reads"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let sp = &p["spec"];
+    println!(
+        "specification {} approved by {} at {}; model merged by {} — built from it: {}",
+        s(&sp["path"]),
+        s(&sp["approved_by"]),
+        s(&sp["approved_at"]),
+        s(&sp["merged_by"]),
+        sp["model_matches_spec"]
+    );
+    let q = &v["quality"];
+    println!(
+        "quality {} {} ({} of {} rules passed)",
+        q["score"]
+            .as_f64()
+            .map(|x| format!("{:.1}%", x * 100.0))
+            .unwrap_or_else(|| "-".into()),
+        s(&q["state"]),
+        q["passed"],
+        q["rules"]
+    );
+    for f in v["service_levels"]["freshness_observed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        println!("last gold run {} ({})", s(&f["last_run"]), s(&f["status"]));
+    }
+    println!(
+        "access: {}",
+        if p["access"].as_str().unwrap_or_default().is_empty() {
+            "not stated by the owner".to_string()
+        } else {
+            s(&p["access"])
+        }
+    );
+    let missing: Vec<&str> = v["missing_for_publication"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if !missing.is_empty() {
+        println!("to publish it needs: {}", missing.join(", "));
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub struct ProductChange {
+    pub purpose: Option<String>,
+    pub owner: Option<String>,
+    pub domain: Option<String>,
+    pub access: Option<String>,
+    pub terms: Vec<String>,
+}
+
+/// `ekos govern product add <name>`: write the draft (from its mart's approved specification) or a new version of a
+/// written product. An edit of a published product leaves it `changed` until its owner publishes again.
+pub fn product_add(
+    config: &EkosConfig,
+    cwd: &Path,
+    name: &str,
+    change: ProductChange,
+    by: Option<String>,
+) -> Result<()> {
+    let by = person(by)?;
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let (base, _) = ekos_read::govern::find_product(&c, name)
+        .ok_or_else(|| anyhow::anyhow!("no product {name}: a product is drafted from a mart's approved specification (`ekos govern product list`)"))?;
+    let mut p = base.clone();
+    if let Some(d) = &change.domain {
+        anyhow::ensure!(c.domains.iter().any(|x| &x.name == d), "no domain {d}");
+        p.domain = Some(d.clone());
+    }
+    for k in &change.terms {
+        anyhow::ensure!(
+            c.terms.iter().any(|t| &t.key() == k),
+            "no term {k} (`ekos govern term list`)"
+        );
+        if !p.terms.contains(k) {
+            p.terms.push(k.clone());
+        }
+    }
+    if let Some(x) = change.purpose {
+        p.purpose = x;
+    }
+    if let Some(x) = change.owner {
+        p.owner = Some(x);
+    }
+    if let Some(x) = change.access {
+        p.access = x;
+    }
+    p.changed_by = by;
+    write_product(config, cwd, &p)?;
+    let status = serde_json::to_value(p.status())?;
+    println!(
+        "product {}: {}",
+        p.name,
+        status.as_str().unwrap_or_default()
+    );
+    Ok(())
+}
+
+/// `ekos govern product publish <name> --as <owner>` — **human-only**, and only by the product's owner. Refused
+/// while anything publication needs is missing (an owner, a purpose, how to get access, an approved specification
+/// whose model was built from it).
+pub fn product_publish(
+    config: &EkosConfig,
+    cwd: &Path,
+    name: &str,
+    by: Option<String>,
+) -> Result<()> {
+    let by = person(by)?;
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let (base, written) = ekos_read::govern::find_product(&c, name)
+        .ok_or_else(|| anyhow::anyhow!("no product {name}"))?;
+    anyhow::ensure!(
+        written,
+        "{name} is a proposal: write it first (`ekos govern product add {name} --owner … --access …`)"
+    );
+    anyhow::ensure!(
+        base.owner.as_deref() == Some(by.as_str()),
+        "only the product's owner publishes it ({})",
+        base.owner.as_deref().unwrap_or("no owner yet")
+    );
+    let missing = base.missing_for_publication();
+    anyhow::ensure!(
+        missing.is_empty(),
+        "{name} cannot be published yet: it needs {}",
+        missing.join(", ")
+    );
+    let mut p = base.clone();
+    p.publication = Some(ekos_govern::products::Publication {
+        by: by.clone(),
+        at: chrono::Utc::now().to_rfc3339(),
+        digest: p.digest(),
+    });
+    p.changed_by = by;
+    write_product(config, cwd, &p)?;
+    println!("product {}: published", p.name);
+    Ok(())
+}
