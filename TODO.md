@@ -7848,13 +7848,14 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.24 migration guide (`docs/migrating-to-native.md`), Dolibarr demo re-recorded on the native stack (lakehouse devlog_76; kit unpublished)
 - [ ] DBeaver itself against the endpoint (its queries and JDBC driver were tried)
 
-## RFC 0312–0314 — Phase 5, ekos-flow, the orchestrator (2026-12-22, RFCs proposed)
+## RFC 0312–0314 — Phase 5, ekos-flow, the orchestrator (2026-12-22, RFCs accepted)
 
 - [x] P5.1 build or adopt: rivers, swale, ironflow, servo/arco read from source (not run: building them runs third-party build scripts); proposed F1 own core (lakehouse `spikes/flow`)
 - [x] P5.2 state model: events fold to state, intent before start, recovery through the executor, writes fenced by epoch and by compare-and-append; 3,000 simulated seeds and 40 real-process seeds (360 schedulers SIGKILLed) hold every invariant; each check fails on a planted fault (lakehouse `spikes/flow`, devlog_77)
 - [x] P5.3 RFC 0312 (core), 0313 (workflows and editor), 0314 (Python steps, Dagster and Airflow wrapping): proposed
-- [ ] RFC 0312–0314 accepted by the owner
-- [ ] P5.1 follow-up: run the iDempiere graph on rivers and swale, if the owner allows building them
+- [x] RFC 0312–0314 accepted by the owner (2026-12-22)
+- [x] P5.1 follow-up: the iDempiere graph (1,702 assets) run on rivers 0.7.2: ~20 s per run; resume after SIGKILL re-ran 249–735 finished steps (completions queued in memory); embedded store single-process. F1 stands (lakehouse `spikes/flow/rivers`, devlog_78)
+- [ ] P5.1 follow-up: swale not run (consent covered rivers only)
 - [ ] P5.4 crates `flow-core`, `flow-exec`, binary `ekos-flow`; state store on SQLite and PostgreSQL; lease; incremental fold
 - [ ] P5.5 graph from the repository at a commit; graph diff; ledger lineage cross-check
 - [ ] P5.6 planner: closure, pauses from `.lakehouse/status.json`, pools, priorities, batch decisions

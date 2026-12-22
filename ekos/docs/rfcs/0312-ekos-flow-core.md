@@ -1,6 +1,6 @@
 # RFC 0312: ekos-flow — an orchestrator whose graph nobody writes
 
-**Status:** proposed (2026-12-22).
+**Status:** accepted (2026-12-22, by the owner).
 **Program:** RFC 0299 (Data Platform), Phase 5. The Phase 5 plan of 2026-12-20 calls this "RFC 0283"; that number
 was taken, and RFC 0299 had reserved 0312–0314. Plan subtasks P5.4–P5.14, P5.17, P5.18, P5.21–P5.23.
 **With:** RFC 0313 (workflows and the editor), RFC 0314 (Python steps, Dagster and Airflow wrapping).
@@ -53,6 +53,13 @@ commit (§10). Dagster stays supported.
 | F6 | Airflow as a third generated profile | No: wrap only (RFC 0314) | Generating a third orchestrator's code is not worth its upkeep |
 | F7 | Repository | A workspace member of ekos-lakehouse: crates `flow-core`, `flow-exec`, binary `ekos-flow` | As `lakehouse-engine` / `ekos-lake` in Phase 4 |
 | F8 | Who may launch | The console's write role, and API tokens for CI | Agents never |
+
+**F1 measured (2026-12-22, after acceptance).** With the owner's consent rivers 0.7.2 was run from its published
+wheel on the real iDempiere graph (1,702 assets, 861 edges; ekos-lakehouse `spikes/flow/rivers`). It ran the graph
+in order in about 20 s with 8 workers (235 MB). Killed and resumed with the same run id, it ran again between 249 and
+735 steps that had already finished (in-process: 2–3), because a completion waits in an in-memory queue before it is
+written: the opposite of rule 2 below, and of rule 4 for a step that is not idempotent. Its embedded store admits one
+process; a standby needs the SurrealDB server. F1 stands. swale was not run.
 
 ## 3. Assets and the graph
 

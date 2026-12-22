@@ -1,6 +1,6 @@
 # RFC 0314: ekos-flow Python steps, and moving from Dagster or Airflow
 
-**Status:** proposed (2026-12-22).
+**Status:** accepted (2026-12-22, by the owner).
 **Program:** RFC 0299, Phase 5 ("RFC 0285" in the plan of 2026-12-20). Plan subtasks P5.15 (the Python SDK and the
 `python` step), P5.16.
 **With:** RFC 0312 (the core), RFC 0313 (workflows).
