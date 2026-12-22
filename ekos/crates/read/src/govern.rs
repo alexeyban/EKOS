@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 10;
+pub const INDEX_VERSION: u32 = 13;
 
 pub struct Catalog {
     pub index: Index,
@@ -31,6 +31,12 @@ pub struct Catalog {
     pub labels: ekos_govern::labels::View,
     /// Whether the review state was there to take evidence from.
     pub review_known: bool,
+    /// Quality rules (RFC 0318 §2): the checks the pipeline runs.
+    pub rules: Vec<ekos_govern::quality::Rule>,
+    /// Each rule's last result.
+    pub results: Vec<ekos_govern::quality::Result>,
+    /// Every run fact, for trends.
+    pub runs: Vec<ekos_govern::quality::RunFact>,
     /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
     pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
@@ -55,6 +61,12 @@ pub struct Cached {
     pub column_edges: ekos_govern::labels::Edges,
     #[serde(default)]
     pub label_decisions: Vec<ekos_govern::labels::Decision>,
+    #[serde(default)]
+    pub rules: Vec<ekos_govern::quality::Rule>,
+    #[serde(default)]
+    pub runs: Vec<ekos_govern::quality::RunFact>,
+    #[serde(default)]
+    pub checks: Vec<ekos_govern::quality::CheckFact>,
 }
 
 #[derive(serde::Deserialize)]
@@ -156,6 +168,9 @@ pub fn build_index(
     for (k, v) in ekos_govern::labels::lineage_edges(&index, &refs) {
         edges.entry(k).or_default().extend(v);
     }
+    let all: Vec<&KirObject> = list.iter().collect();
+    let (runs, checks) = ekos_govern::quality::facts(&all);
+    let rules = ekos_govern::quality::rules(&index, &all, &checks);
     Ok(Cached {
         key,
         current_known: current.is_some(),
@@ -165,6 +180,9 @@ pub fn build_index(
         terms: ekos_govern::glossary::latest(&list),
         column_edges: edges,
         label_decisions: ekos_govern::labels::latest(&list),
+        rules,
+        runs,
+        checks,
     })
 }
 
@@ -184,6 +202,7 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         &cached.label_decisions,
     );
     let review_known = review.is_some();
+    let results = ekos_govern::quality::results(&cached.rules, &cached.runs, &cached.checks);
     Catalog {
         current_known: cached.current_known,
         index,
@@ -191,6 +210,9 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         terms: cached.terms,
         labels,
         review_known,
+        rules: cached.rules,
+        results,
+        runs: cached.runs,
         places,
         review,
     }
@@ -389,6 +411,12 @@ pub fn asset(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Result<
                 .into_iter()
                 .cloned()
                 .collect(),
+            quality: ekos_govern::quality::facet(
+                &ekos_govern::quality::View::new(&c.rules, &c.results),
+                &c.runs,
+                &a.qualified_name,
+                ekos_govern::quality::DEFAULT_THRESHOLDS,
+            ),
         },
     );
     Ok(serde_json::to_value(p)?)
@@ -565,4 +593,86 @@ pub fn labels(c: &Catalog, args: &Value) -> Result<Value> {
         "unknown_classes": c.labels.unknown_classes,
         "taxonomy": ekos_govern::labels::TAXONOMY,
     }))
+}
+
+/// `govern_quality`: every table with a score (or none), worst first; per domain the roll-up over its tables' rules;
+/// filters `domain`, `state` (scored, unverified, no_rules), `band`, `layer`.
+pub fn quality(c: &Catalog, args: &Value) -> Result<Value> {
+    use ekos_govern::quality::{DEFAULT_THRESHOLDS, View, score};
+    let view = View::new(&c.rules, &c.results);
+    let want = |k: &str| args.get(k).and_then(Value::as_str);
+    let mut rows = Vec::new();
+    let mut per_domain: std::collections::BTreeMap<
+        String,
+        Vec<(&ekos_govern::quality::Rule, &ekos_govern::quality::Result)>,
+    > = std::collections::BTreeMap::new();
+    let mut no_rules = 0usize;
+    for a in c
+        .index
+        .assets
+        .iter()
+        .filter(|a| a.asset_type == ekos_govern::assets::AssetType::Table)
+    {
+        if !matches!(a.layer, Layer::Bronze | Layer::Silver | Layer::Gold) {
+            continue;
+        }
+        let pairs = view.of(&a.qualified_name);
+        let domain = c.places.get(&a.id).map(|p| p.domain.clone());
+        per_domain
+            .entry(domain.clone().unwrap_or_else(|| "(unassigned)".into()))
+            .or_default()
+            .extend(pairs.iter().copied());
+        let s = score(&pairs, DEFAULT_THRESHOLDS);
+        if s.state == "no_rules" {
+            no_rules += 1;
+        }
+        if want("domain").is_some_and(|d| {
+            domain.as_deref() != Some(d) && !(d == "unassigned" && domain.is_none())
+        }) || want("layer").is_some_and(|l| layer_word(&a.layer) != l)
+            || want("state").is_some_and(|x| s.state != x)
+            || want("band").is_some_and(|b| {
+                s.band.map(|v| serde_json::to_value(v).unwrap_or_default()) != Some(json!(b))
+            })
+        {
+            continue;
+        }
+        rows.push(json!({ "asset": a.qualified_name, "layer": layer_word(&a.layer), "domain": domain, "score": s }));
+    }
+    let order = |v: &Value| match v["score"]["state"].as_str() {
+        Some("unverified") => 0,
+        Some("scored") => 1,
+        _ => 2,
+    };
+    rows.sort_by(|a, b| {
+        order(a).cmp(&order(b)).then(
+            a["score"]["score"]
+                .as_f64()
+                .unwrap_or(2.0)
+                .total_cmp(&b["score"]["score"].as_f64().unwrap_or(2.0)),
+        )
+    });
+    let domains: Vec<Value> = per_domain
+        .iter()
+        .map(|(d, pairs)| {
+            let s = score(pairs, DEFAULT_THRESHOLDS);
+            json!({ "domain": d, "rules": s.rules, "passed": s.passed, "failed": s.failed, "not_run": s.not_run, "score": s.score, "state": s.state, "band": s.band })
+        })
+        .collect();
+    let total = rows.len();
+    rows.truncate(args.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize);
+    Ok(json!({
+        "rules": c.rules.len(),
+        "thresholds": DEFAULT_THRESHOLDS,
+        "tables_without_rules": no_rules,
+        "domains": domains,
+        "total": total,
+        "assets": rows,
+    }))
+}
+
+fn layer_word(l: &Layer) -> String {
+    serde_json::to_value(l)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
 }

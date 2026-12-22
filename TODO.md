@@ -7865,7 +7865,8 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] P6.6 slice 2: drafts from requirement terms and application labels (`AD_Element`); the review `glossary` subject on terms with sign-off per domain; cache `term propose` (85 s Dolibarr, 195 s iDempiere, debug)
 - [x] P6.7 labels slice 1: taxonomy (= the PII classes, tested), evidence from the PII review, conservative application, propagation source → bronze → silver → gold with exceptions (review mask, a person's downgrade), human-only confirm/downgrade, random-graph property test; PII name rules fixed (`email_address`, `ss_net_profit`) (devlog_420)
 - [ ] P6.7 slice 2: data-pattern and code evidence (profiles never run on the estates), project taxonomy file, review subject `pii` → `labels`, downstream masking for undecided labels
-- [ ] P6.8 rules, results as facts, scores, roll-up, thresholds, critical data elements
+- [x] P6.8 slice 1: rules = the pipeline's dbt tests and reconciliations (active), results from run and reconciliation facts (matched on table **and** layer), severity-weighted scores with the unverified and no-rules gates, bands, domain roll-up, trend; `ekos govern quality`, page facet; P6.4 fix: a dbt source naming a model is that model (Dolibarr 1,323 → 883 tables) (devlog_421)
+- [ ] P6.8 slice 2: steward rules (`govern/rules/*.yaml`, pattern/range/freshness/sql) compiled by `lakehouse generate`, owner approval (human-only); per-test result facts from `run_results.json` (lakehouse `record_dbt_results`); `DQ-nnn` ids (G11); thresholds per domain + critical data elements; alerts (scenario 4)
 - [ ] P6.9 data products
 - [ ] P6.10 catalog search
 - [ ] P6.11–P6.15 console: catalog home and asset page, glossary, lineage, quality and products and health, policies and requests

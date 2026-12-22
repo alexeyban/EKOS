@@ -274,8 +274,18 @@ pub fn build(
     let touches = touching(relationships);
     let mut idx = Index::default();
     let mut systems: BTreeMap<String, (Layer, KirId, String)> = BTreeMap::new();
+    let models = model_places(&objs, dialect_of);
     for o in &objs {
         let kind = o.kind.to_string();
+        // A dbt source that names another project's model is that model, read by a later project (gold-duckdb
+        // declares the silver models as its sources): the model's asset, never a second, bronze one.
+        if text(o, "dbt_kind") == Some("source")
+            && let Some((system, prefix, layer)) = models.get(o.name.as_str())
+        {
+            let qn = format!("{prefix}{}", o.name);
+            push_with_columns(&mut idx, o, &kind, AssetType::Table, &qn, system, layer);
+            continue;
+        }
         match classify(o, &kind, dialect_of, &touches) {
             Found::Skip => {}
             Found::Catalog(system) => {
@@ -306,6 +316,19 @@ pub fn build(
         });
     }
     idx
+}
+
+/// Where each dbt model is placed, by name.
+fn model_places<'a>(
+    objs: &[&'a KirObject],
+    dialect_of: DialectOf<'_>,
+) -> HashMap<&'a str, (String, String, Layer)> {
+    objs.iter()
+        .filter(|o| {
+            o.kind == ObjectKind::Table && text(o, "dbt_kind").is_some_and(|k| k != "source")
+        })
+        .map(|o| (o.name.as_str(), place(o, dialect_of)))
+        .collect()
 }
 
 /// The newest version of each object, filtered to the current compile, in a stable order (so a shared name

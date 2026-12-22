@@ -2441,6 +2441,25 @@ enum GovernCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Quality scores (RFC 0318 §3), computed from the last results of the checks the pipeline runs: tables worst
+    /// first, unverified where a reconciliation failed or its planted control did not fire, and per domain. No model call
+    Quality {
+        #[arg(long)]
+        domain: Option<String>,
+        /// scored, unverified, no_rules
+        #[arg(long)]
+        state: Option<String>,
+        /// good, warning, failing
+        #[arg(long)]
+        band: Option<String>,
+        /// bronze, silver, gold
+        #[arg(long)]
+        layer: Option<String>,
+        #[arg(long, default_value_t = 200)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
     /// Sensitivity labels (RFC 0316 §4): where each lives, own or propagated, and a person's confirm or downgrade
     Label {
         #[command(subcommand)]
@@ -3293,6 +3312,7 @@ fn emits_machine_output(command: &Commands) -> bool {
                 | GovernCommands::Domain {
                     subcommand: DomainCommands::List { json } | DomainCommands::Suggest { json },
                 }
+                | GovernCommands::Quality { json, .. }
                 | GovernCommands::Label {
                     subcommand: LabelCommands::List { json, .. } | LabelCommands::Taxonomy { json },
                 }
@@ -3624,6 +3644,22 @@ where
         Commands::Govern {
             subcommand: GovernCommands::Label { subcommand },
         } => govern_label(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand:
+                GovernCommands::Quality {
+                    domain,
+                    state,
+                    band,
+                    layer,
+                    limit,
+                    json,
+                },
+        } => crate::commands::govern::quality(
+            &config,
+            &cwd,
+            serde_json::json!({ "domain": domain, "state": state, "band": band, "layer": layer, "limit": limit }),
+            json,
+        ),
         Commands::Talend {
             subcommand: TalendCommands::Assess { project, json, out },
         } => crate::commands::talend::assess(&config, &cwd, project.as_deref(), json, out.as_ref()),

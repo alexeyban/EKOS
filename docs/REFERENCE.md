@@ -2906,6 +2906,23 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
   - **Where propagation stops:** only with a recorded reason, either a mask chosen in the review or a person's
     downgrade.
   - **Human-only:** confirming and downgrading.
+- **Quality** (RFC 0318 §2–3):
+
+  ```bash
+  ekos govern quality                     # every lakehouse table worst first, and per domain
+  ekos govern quality --band warning --layer silver
+  ```
+
+  - **Rules:** the checks the pipeline already runs, all active: dbt tests on silver and gold columns, bronze
+    reconciliations and mart reconciliations.
+  - **Results:** each rule's last result from the lakehouse's run and reconciliation facts. That is pass, fail
+    (with dbt's failing count), or not run; "not run" is never a pass.
+  - **Score:** the severity-weighted share passed (critical 4, high 3, medium 2, low 1).
+  - **Bands:** good at 95 % or more, warning at 80 % or more, failing below.
+  - **Unverified:** a reconciliation that diverged, or whose planted control did not fire, makes the table
+    unverified, and its number is not a grade.
+  - **No score:** a table without rules has none.
+  - **Asset pages:** each shows the score, every rule with its result, and the trend over the last 10 runs.
 - **MCP:** `ekos_govern_search` and `ekos_govern_asset`, read-only. Both are refused to a restricted reader for now:
   the page carries the review state, read from a file beside the ledger.
 

@@ -136,7 +136,7 @@ fn the_catalog_lists_assets_with_pages_and_follows_the_current_compile() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|n| n.as_str().unwrap().starts_with("quality"))
+            .any(|n| n.as_str().unwrap().starts_with("policies"))
     );
 
     // The column page, by id.
@@ -529,35 +529,160 @@ fn labels_are_applied_from_evidence_and_only_a_person_takes_one_off() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|p| (p["node"].as_str().unwrap().to_string(), p["label"].as_str().unwrap().to_string(), p["state"].as_str().unwrap().to_string()))
+        .map(|p| {
+            (
+                p["node"].as_str().unwrap().to_string(),
+                p["label"].as_str().unwrap().to_string(),
+                p["state"].as_str().unwrap().to_string(),
+            )
+        })
         .collect();
     placed.sort();
     assert_eq!(
         placed,
         [
-            ("script/postgres/customer.c_email_address".to_string(), "email".to_string(), "applied".to_string()),
-            ("script/postgres/customer.c_first_name".to_string(), "person_name".to_string(), "applied".to_string()),
-            ("script/postgres/customer.c_last_name".to_string(), "person_name".to_string(), "applied".to_string()),
+            (
+                "script/postgres/customer.c_email_address".to_string(),
+                "email".to_string(),
+                "applied".to_string()
+            ),
+            (
+                "script/postgres/customer.c_first_name".to_string(),
+                "person_name".to_string(),
+                "applied".to_string()
+            ),
+            (
+                "script/postgres/customer.c_last_name".to_string(),
+                "person_name".to_string(),
+                "applied".to_string()
+            ),
         ],
         "applied before anyone confirms; ss_net_profit is no national id"
     );
 
-    let page = json(&ws, &["govern", "asset", "script/postgres/customer.c_email_address", "--json"]);
+    let page = json(
+        &ws,
+        &[
+            "govern",
+            "asset",
+            "script/postgres/customer.c_email_address",
+            "--json",
+        ],
+    );
     assert_eq!(page["labels"][0]["label"], "email");
     assert_eq!(page["labels"][0]["level"], "confidential");
-    let table = json(&ws, &["govern", "asset", "script/postgres/customer", "--json"]);
-    assert_eq!(table["labels"].as_array().unwrap().len(), 3, "a table lists its labelled columns");
+    let table = json(
+        &ws,
+        &["govern", "asset", "script/postgres/customer", "--json"],
+    );
+    assert_eq!(
+        table["labels"].as_array().unwrap().len(),
+        3,
+        "a table lists its labelled columns"
+    );
 
-    ok(&ws, &["govern", "label", "confirm", "script/postgres/customer.c_email_address", "email", "--as", "ann"]);
+    ok(
+        &ws,
+        &[
+            "govern",
+            "label",
+            "confirm",
+            "script/postgres/customer.c_email_address",
+            "email",
+            "--as",
+            "ann",
+        ],
+    );
     // A downgrade needs a reason, and the column must carry the label.
-    assert!(!common::run(&ws, &["govern", "label", "downgrade", "script/postgres/customer.c_first_name", "person_name", "--as", "ann"]).status.success());
-    assert!(!common::run(&ws, &["govern", "label", "downgrade", "script/postgres/item.i_item_sk", "email", "--reason", "x", "--as", "ann"]).status.success());
-    ok(&ws, &["govern", "label", "downgrade", "script/postgres/customer.c_first_name", "person_name", "--reason", "a loyalty tier name, not a person's", "--as", "ann"]);
+    assert!(
+        !common::run(
+            &ws,
+            &[
+                "govern",
+                "label",
+                "downgrade",
+                "script/postgres/customer.c_first_name",
+                "person_name",
+                "--as",
+                "ann"
+            ]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        !common::run(
+            &ws,
+            &[
+                "govern",
+                "label",
+                "downgrade",
+                "script/postgres/item.i_item_sk",
+                "email",
+                "--reason",
+                "x",
+                "--as",
+                "ann"
+            ]
+        )
+        .status
+        .success()
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "label",
+            "downgrade",
+            "script/postgres/customer.c_first_name",
+            "person_name",
+            "--reason",
+            "a loyalty tier name, not a person's",
+            "--as",
+            "ann",
+        ],
+    );
 
     let v = json(&ws, &["govern", "label", "list", "--json"]);
-    let state = |node: &str| v["labels"].as_array().unwrap().iter().find(|p| p["node"] == node).unwrap()["state"].as_str().unwrap().to_string();
-    assert_eq!(state("script/postgres/customer.c_email_address"), "confirmed");
+    let state = |node: &str| {
+        v["labels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["node"] == node)
+            .unwrap()["state"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(
+        state("script/postgres/customer.c_email_address"),
+        "confirmed"
+    );
     assert_eq!(state("script/postgres/customer.c_first_name"), "downgraded");
     assert_eq!(state("script/postgres/customer.c_last_name"), "applied");
-    assert!(v["exceptions"].as_array().unwrap().iter().any(|e| e["reason"].as_str().unwrap().contains("loyalty tier")));
+    assert!(
+        v["exceptions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["reason"].as_str().unwrap().contains("loyalty tier"))
+    );
+}
+
+#[test]
+fn quality_has_no_score_without_rules_and_the_page_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+    // TPC-DS has no lakehouse: no test, no reconciliation, so no rule and no score — never a made-up 100%.
+    let v = json(&ws, &["govern", "quality", "--json"]);
+    assert_eq!(v["rules"], 0);
+    assert_eq!(v["total"], 0, "only lakehouse tables are scored");
+    let page = json(
+        &ws,
+        &["govern", "asset", "script/postgres/customer", "--json"],
+    );
+    assert!(page["quality"].is_null());
+    assert_eq!(page["not_yet"], serde_json::json!(["policies (P6.17)"]));
 }

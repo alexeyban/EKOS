@@ -240,6 +240,7 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             domain: None,
             terms: vec![],
             labels: vec![],
+            quality: None,
         },
     );
     assert_eq!(p.description[0].source, "source comment");
@@ -262,7 +263,7 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             ("lakehouse/bronze/bronze_app.customer", "feeds_into"),
         ]
     );
-    assert!(p.not_yet.iter().any(|n| n.starts_with("quality")));
+    assert!(p.not_yet.iter().any(|n| n.starts_with("policies")));
     assert!(p.domain.is_none());
     let same: Vec<String> = ekos_govern::facets::same_name(&idx, live)
         .into_iter()
@@ -292,6 +293,7 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             domain: None,
             terms: vec![],
             labels: vec![],
+            quality: None,
         },
     );
     assert!(s.review.is_empty() && s.approvals.is_empty());
@@ -315,6 +317,7 @@ fn a_page_has_lineage_review_and_says_what_is_not_built_yet() {
             domain: None,
             terms: vec![],
             labels: vec![],
+            quality: None,
         },
     );
     assert_eq!(cp.description[0].text, "Contact address");
@@ -416,4 +419,52 @@ fn a_shared_name_keeps_every_object_and_triggers_belong_to_their_table() {
         idx.duplicates.clone(),
     );
     assert_eq!(again.main_of(&b.id).unwrap().id, t.id);
+}
+
+/// Found on Dolibarr (P6.8): gold-duckdb declares the silver models as a dbt source (`silver_doli_dolibarr`). Those
+/// are the silver tables, not 440 more bronze ones.
+#[test]
+fn a_source_that_names_a_model_is_that_model() {
+    let mut model = KirObject::new("dolibarr__llx_societe", ObjectKind::Table);
+    model.properties.insert("dbt_kind".into(), json!("model"));
+    model.properties.insert(
+        "source_path".into(),
+        json!("models/silver/dolibarr__llx_societe.sql"),
+    );
+    let mut read_by_gold = KirObject::new("dolibarr__llx_societe", ObjectKind::Table);
+    read_by_gold
+        .properties
+        .insert("dbt_kind".into(), json!("source"));
+    read_by_gold
+        .properties
+        .insert("dbt_source".into(), json!("silver_doli_dolibarr"));
+    read_by_gold
+        .properties
+        .insert("dbt_project".into(), json!("pipeline:gold-duckdb"));
+    let mut bronze = KirObject::new("llx_societe", ObjectKind::Table);
+    bronze.properties.insert("dbt_kind".into(), json!("source"));
+    bronze
+        .properties
+        .insert("dbt_source".into(), json!("doli_dolibarr"));
+    let objects = vec![model.clone(), read_by_gold.clone(), bronze];
+    let idx = build(&objects, &[], None, &|_| None);
+    let tables: Vec<&str> = idx
+        .assets
+        .iter()
+        .filter(|a| a.asset_type == AssetType::Table)
+        .map(|a| a.qualified_name.as_str())
+        .collect();
+    assert_eq!(tables.len(), 2, "{tables:?}");
+    let silver = idx
+        .by_qualified_name("lakehouse/silver/dolibarr__llx_societe")
+        .unwrap();
+    assert_eq!(silver.layer, Layer::Silver);
+    assert!(
+        silver.object == read_by_gold.id || silver.also.contains(&read_by_gold.id),
+        "the gold project's source is kept on the model's asset"
+    );
+    assert!(
+        idx.by_qualified_name("lakehouse/bronze/silver_doli_dolibarr.dolibarr__llx_societe")
+            .is_none()
+    );
 }

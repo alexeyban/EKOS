@@ -921,3 +921,62 @@ pub fn label_downgrade(
     })?;
     label_decision(config, cwd, node, label, "downgraded", reason, by)
 }
+
+// ── Quality (RFC 0318 §2–3) ──
+
+/// `ekos govern quality`: tables worst first with their score, and the roll-up per domain.
+pub fn quality(config: &EkosConfig, cwd: &Path, args: Value, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::quality(&c, &args)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    let s = |v: &Value| v.as_str().unwrap_or("-").to_string();
+    let pct = |v: &Value| {
+        v.as_f64()
+            .map(|x| format!("{:.1}%", x * 100.0))
+            .unwrap_or_else(|| "-".into())
+    };
+    println!(
+        "{} rules; {} tables without a rule",
+        v["rules"], v["tables_without_rules"]
+    );
+    for d in v["domains"].as_array().into_iter().flatten() {
+        println!(
+            "domain {:<24} {:>7} {:<10} {:<8} {} rules: {} passed, {} failed, {} not run",
+            s(&d["domain"]),
+            pct(&d["score"]),
+            s(&d["state"]),
+            s(&d["band"]),
+            d["rules"],
+            d["passed"],
+            d["failed"],
+            d["not_run"]
+        );
+    }
+    for a in v["assets"].as_array().into_iter().flatten() {
+        let sc = &a["score"];
+        if sc["state"] == "no_rules" {
+            continue;
+        }
+        println!(
+            "  {:>7} {:<10} {:<8} {}",
+            pct(&sc["score"]),
+            s(&sc["state"]),
+            s(&sc["band"]),
+            s(&a["asset"])
+        );
+        for w in sc["worst"].as_array().into_iter().flatten().take(3) {
+            println!(
+                "           {} {} on {}: {}",
+                s(&w["result"]["outcome"]),
+                s(&w["check"]),
+                s(&w["asset"]),
+                s(&w["result"]["basis"])
+            );
+        }
+    }
+    Ok(())
+}
