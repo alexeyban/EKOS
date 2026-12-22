@@ -7855,14 +7855,14 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P6.3 RFC 0315 (assets, domains, scans; decisions G1–G12), 0316 (glossary, labels, propagation, SKOS, Purview import), 0317 (lineage, OpenLineage, publishing), 0318 (rules, scores, products, policies, requests, health): proposed
 - [x] RFC 0315–0318 accepted by the owner (2026-12-22); G9: all open source
 - [ ] P6.2 follow-up: the owner has no Purview account (2026-12-22) — the import is tested on fixtures from Microsoft's documented schemas; confirm on a customer's export when one is offered
-- [ ] `[semantics]` switched on and compiled on both estates (the glossary's first input)
+- [x] `[semantics]` switched on and compiled on both estates (owner's consent, 2026-12-22): Dolibarr 322 concepts → 322 glossary drafts, iDempiere 218 → 218; iDempiere resolve passed with `--force` over the `dual` view/table conflict as on 2026-11-08 (devlog_419 addendum)
 - [x] P6.4 asset view, ids, facets, `Govern*` registry rows, `ekos-read` tools — crate `govern`, `ekos govern search|asset`, MCP `ekos_govern_search|asset` (scope-refused for now: review state is a file); iDempiere 13,836 assets, Dolibarr 22,036; cached index 1.7 s / 0.9 s (devlog_417)
 - [ ] P6.4 follow-up: a scope-aware page (review items filtered to the reader's scope), then move the two tools to `SCOPED_TOOLS`
 - [ ] P6.4 findings for EKOS analyzers: Dolibarr `install/pgsql/functions/*.sql` labelled `language: mysql`; a trigger's `DependsOn` resolves to the dbt source of its table's name
 - [x] P6.5 domains, owners, membership proposals — `ekos govern domain list|suggest|add|remove|confirm` (confirm human-only, owners only, bound to a digest of rules + owners), `--domain` search filter, page facet; suggestions Dolibarr 86 / iDempiere 29 (devlog_418)
 - [ ] P6.5 follow-up: import `[[owners]]` from `lakehouse-docs.toml` into domains; lakehouse-docs RACI pages read domains (G11)
 - [x] P6.6 glossary slice 1: terms, versions, links, approval bound to a digest (human-only, owner or domain owner), impact through lineage, drafts from business meanings, page facet (devlog_419)
-- [ ] P6.6 slice 2: drafts from requirement terms and application labels (`AD_Element`); the review `glossary` subject on terms with sign-off per domain; run on the estates once `[semantics]` is on (owner's consent)
+- [ ] P6.6 slice 2: drafts from requirement terms and application labels (`AD_Element`); the review `glossary` subject on terms with sign-off per domain; cache `term propose` (85 s Dolibarr, 195 s iDempiere, debug)
 - [ ] P6.7 labels: taxonomy, data and code evidence, conservative application, propagation with exceptions
 - [ ] P6.8 rules, results as facts, scores, roll-up, thresholds, critical data elements
 - [ ] P6.9 data products

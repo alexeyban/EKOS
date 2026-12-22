@@ -59,6 +59,30 @@ writes their ledgers, waits for the owner's word.
 
 ---
 
+## Addendum: the estates, with business meanings on (the owner's consent, 2026-12-22)
+
+`[semantics] enabled = true` was added to both projects' `ekos.toml`; the previous files are kept. Both were
+recompiled from recover on, because `build` reads the live databases, which were not running and whose sources had
+not changed. No model call was made: `llm-definitions` stays off, and API keys were unset.
+
+| Estate | Recompile | Business semantics (all hypotheses) | Glossary drafts |
+| --- | --- | --- | --- |
+| Dolibarr (`ekos-lakehouse` binary, so the extension's passes run) | recover 122 s, compile 25 s, commit 398 s | 322 concepts, 664 coded values in 344 columns, 2,742 constraints, 838 gaps, 10 conflicts | 322, each linked to its columns (usually the live table's and the script's) |
+| iDempiere (`--project idempiere`) | recover 356 s, compile 43 s, commit 1,255 s (4.7 GB) | 218 concepts, 849 coded values in 444 columns (12 explained), 2,212 constraints, 216 gaps, 952 rationale links | 218, all linked |
+
+- **iDempiere's `resolve` stopped on one identity conflict:** `dual` appears as a view and as a table. The run of
+  8 Nov 2026 stopped on the same conflict and was passed with `--force`, so `--force` was used again; `dual` is not
+  merged.
+- **The drafts are filters recovered from code with generated names:** "LlxAccountingBookkeepingDocTypeBank" is
+  `doc_type IN ('bank')`. A few are business definitions as they stand: Dolibarr's
+  "GoldSalesByProductMonth", `fk_statut > 0 AND type IN (0)`, is the validated standard invoices the sales mart
+  counts. Naming them, and deciding which belong in the glossary, is a person's job, which is why a draft is never
+  a term until someone adds it.
+- **`term propose` reads every object:** 85 s on Dolibarr and 195 s on iDempiere, debug build. Worth caching like
+  the index when it becomes a console page.
+
+---
+
 ## Knowledge Captured
 
 - `BusinessConcept` objects are written at **commit**, not compile: they are not in `ckm/model.json`. Their current
