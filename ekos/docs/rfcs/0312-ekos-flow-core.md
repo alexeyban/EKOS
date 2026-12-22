@@ -259,6 +259,21 @@ Each line of the plan's parity table is a requirement of this RFC; none is dropp
   | 5,000 steps | 0.47 s | | |
   | 20,002 steps | 6.9 s | 83 ms | |
 
+**P5.5 (2026-12-22, ekos-lakehouse `crates/flow-graph`, `crates/lake-project`; devlog_80).**
+- "The same parser `ekos-lake build` uses" is now its own crate, `lake-project`. It has a structure mode for a
+  project on any profile: it reads no environment and skips run hooks and macro copies. The scheduler therefore
+  shares the reader without linking the engine.
+- Keys are Dagster's, so P5.21 can match the two orchestrators' assets by name. Edges are finer than Dagster's: a
+  DuckDB mart needs the models it reads, not all of silver, and the marts share one publish step.
+- A dbt source the plan does not list (Pentaho's landed files) is an `external` asset that nothing runs.
+- The cross-check is `lakehouse graph check`, against the latest compiled model, not the ledger's history:
+
+  | Repository | Result |
+  | --- | --- |
+  | iDempiere | 861 of 861 edges agree |
+  | Dolibarr | 447 of 447 agree |
+  | The Pentaho demo | 54 edges through snapshots, which EKOS's dbt analyzer does not read, and 102 out of disabled models, which it compiles; both are RFC 0117 follow-ups |
+
 **What the mutation tests showed about §4.1.** Rule 3's length fence and rule 1's "an intent never received is
 started, not lost" each fail the property test when removed. The epoch fence and writing the intent before the
 start do not fail it. With a deterministic attempt key that the executor deduplicates, and decisions made from a

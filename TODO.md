@@ -7857,7 +7857,9 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P5.1 follow-up: the iDempiere graph (1,702 assets) run on rivers 0.7.2: ~20 s per run; resume after SIGKILL re-ran 249–735 finished steps (completions queued in memory); embedded store single-process. F1 stands (lakehouse `spikes/flow/rivers`, devlog_78)
 - [ ] P5.1 follow-up: swale not run (consent covered rivers only)
 - [x] P5.4 crates `flow-core`, `flow-exec`, binary `ekos-flow` (`serve`, `run`, `status`); state store on SQLite and PostgreSQL with a run-request inbox; lease; incremental fold; batch decisions (iDempiere 1,702 steps scheduled in 0.07 s); property test 3,000 seeds incl. torn plans, kill test 40×40 (lakehouse 1d664ae, devlog_79)
-- [ ] P5.5 graph from the repository at a commit; graph diff; ledger lineage cross-check
+- [x] P5.5 graph from the repository at a commit; graph diff; ledger lineage cross-check — `flow-graph` + `lakehouse graph check`; dbt reader moved to `lake-project` (structure mode); 142 of 144 local pipeline repositories build a graph; iDempiere 861/861 and Dolibarr 447/447 edges agree with the compiled lineage (lakehouse 1357474, devlog_80)
+- [ ] RFC 0117 follow-up, found by P5.5's cross-check: the dbt analyzer does not read snapshots (54 edges missing on the Pentaho → Iceberg demo, 1 on the lakehouse-docs fixture)
+- [ ] RFC 0117 follow-up, found by P5.5's cross-check: the dbt analyzer compiles models with `enabled=false` and their edges (102 on the Pentaho → Iceberg demo); dbt builds none of them
 - [ ] P5.6 planner: closure, pauses from `.lakehouse/status.json`, pools, priorities, batch decisions
 - [ ] P5.7 cron with time zones, missed ticks once; manual runs and backfill
 - [ ] P5.8 freshness policies and sensors
