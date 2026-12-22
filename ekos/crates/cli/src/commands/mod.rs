@@ -34,6 +34,7 @@ pub mod export;
 pub mod export_rdf;
 pub mod extension_pages;
 pub mod freshness;
+pub mod govern;
 pub mod graph;
 pub mod home_backup;
 pub mod home_remote;

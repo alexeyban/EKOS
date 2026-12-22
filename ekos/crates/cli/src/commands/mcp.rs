@@ -214,6 +214,14 @@ pub const SCOPE_REFUSED_TOOLS: &[(&str, &str)] = &[
         "summarises the review of the whole project",
     ),
     (
+        "ekos_govern_search",
+        "the asset index is cached beside the ledger for the whole project",
+    ),
+    (
+        "ekos_govern_asset",
+        "the page carries review items and sign-off counts read from a file beside the ledger",
+    ),
+    (
         "ekos_architecture_drift",
         "compares the whole project against its history",
     ),
@@ -1251,6 +1259,7 @@ fn tool_definitions(config: &EkosConfig, ext: &Extensions) -> Vec<Value> {
     tools.push(testimony_tool_definition());
     tools.push(transformation_graph_tool_definition());
     tools.push(talend_explain_tool_definition());
+    tools.extend(govern_tool_definitions());
     if config.probe.mcp {
         tools.push(probe_tool_definition());
     }
@@ -1332,6 +1341,37 @@ fn transformation_graph_tool_definition() -> Value {
             "required": ["id"]
         }
     })
+}
+
+/// RFC 0315 — read-only: the governance catalog's assets and one asset's page.
+fn govern_tool_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "ekos_govern_search",
+            "description": "Find data assets in the governance catalog (RFC 0315): source and script tables, views, columns, routines, lakehouse tables by layer (bronze, silver, gold), marts, code that reads or writes data, systems. Matches the name or qualified name (exact name first). Each result has a stable asset id and a qualified name like `<system>/<schema>.<table>`, `script/<dialect>/<table>`, `lakehouse/silver/<model>` or `code/<language>/<Class>::<method>`. Read-only.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "q": { "type": "string", "description": "Text to find; empty lists everything" },
+                    "type": { "type": "string", "enum": ["system", "table", "view", "column", "routine", "mart", "code"] },
+                    "system": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["source", "script", "bronze", "silver", "gold", "application", "platform"] },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 500 }
+                }
+            }
+        }),
+        json!({
+            "name": "ekos_govern_asset",
+            "description": "One data asset's page in the governance catalog (RFC 0315): description with its source, facts (rows, dialect, key), columns with their review items (PII proposals), lineage (upstream, downstream, references, each with how it is known), the same table in its other layers (unconfirmed, by name), the review items and sign-offs that cover it (with who signed and whether the sign-off is still valid), and its evidence ids. Facets not built yet (owner, domain, terms, labels, quality, policies) are listed in `not_yet`, never shown as empty. Read-only.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "The asset id from ekos_govern_search" },
+                    "qualified_name": { "type": "string" }
+                }
+            }
+        }),
+    ]
 }
 
 /// RFC 0268 — read-only: a Talend job or component as recovered.
@@ -2414,6 +2454,15 @@ fn call_tool(
         }
         // RFC 0268: reads through `ledger`, the call's scoped store.
         "ekos_talend_explain" => super::talend::explain_json(config, workspace, ledger, args),
+        // RFC 0315: refused under a restricted scope (the review state is read from a file).
+        "ekos_govern_search" => {
+            let c = super::govern::catalog(config, workspace, ledger)?;
+            Ok(ekos_read::govern::search(&c, args)?)
+        }
+        "ekos_govern_asset" => {
+            let c = super::govern::catalog(config, workspace, ledger)?;
+            Ok(ekos_read::govern::asset(&c, ledger, args)?)
+        }
         "ekos_clickhouse_query" => tool_clickhouse_query(config, workspace, args),
         other => ext
             .call_mcp_tool(other, args, ledger)
@@ -3657,7 +3706,10 @@ mod tests {
                 // RFC 0257 — read-only.
                 "ekos_transformation_graph",
                 // RFC 0268 — read-only.
-                "ekos_talend_explain"
+                "ekos_talend_explain",
+                // RFC 0315 — read-only.
+                "ekos_govern_search",
+                "ekos_govern_asset"
             ]
         );
         for tool in tools {

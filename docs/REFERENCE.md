@@ -2829,6 +2829,39 @@ verified against a placeholder key (routing, boot check, rate limiting, static s
 correct), but live-question answer quality is unverified pending a real API key and a rehearsed run
 — see `devlog_45.md` and `TODO.md`.
 
+### Governance catalog (RFC 0315–0318, in progress)
+
+ekos-govern turns what EKOS compiles into a governance catalog: every data asset gets one page that says what it
+is, where it comes from and who approved it, with the evidence. It is a set of views over the ledger.
+
+```bash
+ekos govern search llx_societe                       # assets by name; --type, --system, --layer, --json
+ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qualified name or id
+```
+
+- **Assets** (RFC 0315 §3), each with its qualified name and an id derived from it (UUID v5):
+  - systems;
+  - tables and views: `<database>/<schema>.<table>` from a live catalog, `script/<dialect>/<table>` from DDL
+    scripts, `lakehouse/{bronze,silver,gold}/…`;
+  - columns, routines (a trigger is named with its table) and marts;
+  - code that reads or writes data: `code/<language>/<Class>::<method>`.
+- **Only the latest compile counts:** a table removed from the scripts leaves the catalog, though the ledger keeps
+  its object. Objects that claim one qualified name are kept together on one asset (`also`).
+- **A page** holds:
+  - the description and its source;
+  - facts: rows, dialect, key;
+  - columns with their review items;
+  - lineage (upstream, downstream, references, each with how it is known);
+  - the same table in its other layers (unconfirmed, matched by name);
+  - the review items and sign-offs that cover it;
+  - its evidence ids.
+
+  Facets not built yet (owner, domain, terms, labels, quality, policies) are listed in `not_yet`.
+- **The index is cached** in `<state>/govern/assets.json` under the ledger's counts and the compiled model's size and
+  time. Dolibarr: 11 s to build, 0.9 s from the cache.
+- **MCP:** `ekos_govern_search` and `ekos_govern_asset`, read-only. Both are refused to a restricted reader for now:
+  the page carries the review state, read from a file beside the ledger.
+
 ### From Python (RFC 0269, provisional)
 
 `pip install ekos` — the `ekos` Python package opens a compiled ledger read-only inside a Python

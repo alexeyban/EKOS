@@ -7,6 +7,7 @@
 
 pub mod args;
 pub mod conflicts;
+pub mod govern;
 pub mod kinds;
 pub mod rdf;
 pub mod tools;

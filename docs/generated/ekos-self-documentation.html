@@ -99,6 +99,7 @@
     <a href="#worldengine">World Engine simulation</a>
     <a href="#clickhouse">ClickHouse connector</a>
     <a href="#migrate">EKOS Migrate</a>
+    <a href="#govern">Governance catalog</a>
     <a href="#python">From Python</a>
     <a href="#evidence">Live evidence from this repo</a>
   </nav>
@@ -503,9 +504,21 @@ ekos migrate reconstruct --source close_period</pre>
     </div>
   </section>
 
+<!-- ═══════════════════════════════════════════════ GOVERN ═══ -->
+  <section class="cap" id="govern">
+    <div class="cap-num">18</div>
+    <h2>Governance catalog <span style="font-size:0.6em; color:var(--ink-soft); font-weight:500;">(ekos-govern, Phase 6, in progress)</span></h2>
+    <p class="lede" style="max-width:56rem;">A catalog generated from evidence: every data asset EKOS compiles gets one page that says what it is, where it comes from and who approved it, each statement with its evidence. A set of views over the ledger, never a second store; people confirm what was generated rather than write it.</p>
+    <div class="feat-grid">
+      <div class="feat"><h3>Assets with stable ids</h3><p>Source tables (from a live catalog), tables declared in scripts, bronze, silver and gold tables, views, columns, routines, marts, code that reads or writes data, and systems &mdash; each with a qualified name (<code class="mono">dolibarr_db/dolibarr.llx_societe</code>, <code class="mono">lakehouse/silver/&hellip;</code>, <code class="mono">code/php/Invoice::create</code>) and an id derived from it that survives recompiles. Only the latest compile counts: a deleted file&rsquo;s table leaves the catalog though the ledger keeps it. <code class="mono">ekos govern search</code>.<span class="rfc">RFC 0315</span></p></div>
+      <div class="feat"><h3>One page per asset</h3><p><code class="mono">ekos govern asset &lt;name|id&gt;</code>: description with its source, facts (rows, dialect, key), columns with their review items (PII proposals), lineage up, down and by reference with how each edge is known, the same table in its other layers (unconfirmed, by name), the review items and sign-offs that cover it, and its evidence. Facets not built yet are named, never shown empty. MCP <code class="mono">ekos_govern_search</code>, <code class="mono">ekos_govern_asset</code> (read-only).<span class="rfc">RFC 0315</span></p></div>
+      <div class="feat"><h3>Next</h3><p>Domains and owners, a business glossary with approval and impact, labels that follow lineage, quality rules and scores, data products, access policies enforced at the SQL endpoint, OpenLineage in and out, SKOS / DCAT / data-contract exports and a one-time Purview import (RFC 0316&ndash;0318).<span class="rfc">RFC 0316&ndash;0318</span></p></div>
+    </div>
+  </section>
+
 <!-- ═══════════════════════════════════════════════ PYTHON ═══ -->
   <section class="cap" id="python">
-    <div class="cap-num">18</div>
+    <div class="cap-num">19</div>
     <h2>From Python <span style="font-size:0.6em; color:var(--ink-soft); font-weight:500;">(<code class="mono">pip install ekos</code>, provisional API)</span></h2>
     <p class="lede" style="max-width:56rem;">The <code class="mono">ekos</code> Python package opens a compiled ledger read-only inside a Python process: <code class="mono">kb = ekos.open("~/work/shop")</code>, then <code class="mono">kb.search(..)</code>, <code class="mono">kb.get(id)</code>, <code class="mono">kb.impact(id)</code>, <code class="mono">kb.query(..)</code>. No server and no Rust toolchain; one abi3 wheel per platform, Python 3.10 or newer, no dependencies. Install it with <code class="mono">pip install ekos</code> (on PyPI since 1.6.1); runnable examples are in <code class="mono">python/examples</code>.<span class="rfc">RFC 0269</span></p>
     <div class="feat-grid">
@@ -522,7 +535,7 @@ ekos migrate reconstruct --source close_period</pre>
 
 <!-- ═══════════════════════════════════════════════ EVIDENCE ═══ -->
   <section class="cap" id="evidence">
-    <div class="cap-num">19</div>
+    <div class="cap-num">20</div>
     <h2>Live, generated evidence: this repo, compiled by itself</h2>
     <p class="lede">Everything below this line is rendered straight from <code class="mono">ekos docs generate --layout curated</code> and <code class="mono">--layout solution-architect</code>'s own output, run against EKOS's real, currently-committed ledger — the same commands and output shape any other project gets. Nothing here is hand-typed.</p>
 

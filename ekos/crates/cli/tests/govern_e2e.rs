@@ -1,0 +1,171 @@
+//! RFC 0315 P6.4 end to end, through the real `ekos` binary, on `tests/fixtures/ossie-tpcds`:
+//!
+//! - `ekos govern search` finds the fixture's tables, view and columns under their qualified names;
+//! - `ekos govern asset` gives a table's page: a column's own comment, foreign keys, the view that reads it,
+//!   and the facets not built yet named in `not_yet`;
+//! - a second read comes from `<state>/govern/assets.json` and gives the same answer, byte for byte;
+//! - a table removed from the scripts leaves the catalog after the next compile, though the append-only ledger
+//!   keeps its object.
+
+mod common;
+
+use common::ok;
+use serde_json::Value;
+use std::path::Path;
+
+fn json(ws: &Path, args: &[&str]) -> Value {
+    let out = ok(ws, args);
+    serde_json::from_str(&out).unwrap_or_else(|e| panic!("{args:?}: {e}\n{out}"))
+}
+
+#[test]
+fn the_catalog_lists_assets_with_pages_and_follows_the_current_compile() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    let ddl = ws.join("db").join("tpcds.sql");
+    let original = std::fs::read_to_string(&ddl).unwrap();
+    std::fs::write(
+        &ddl,
+        format!("{original}\n\nCREATE TABLE scratch_notes (id integer, note text);\n"),
+    )
+    .unwrap();
+    common::pipeline(&ws);
+
+    let tables = json(
+        &ws,
+        &[
+            "govern", "search", "--type", "table", "--limit", "50", "--json",
+        ],
+    );
+    let names: Vec<&str> = tables["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["qualified_name"].as_str().unwrap())
+        .collect();
+    for t in [
+        "customer",
+        "date_dim",
+        "item",
+        "store",
+        "store_sales",
+        "scratch_notes",
+    ] {
+        assert!(
+            names.contains(&format!("script/postgres/{t}").as_str()),
+            "{t} in {names:?}"
+        );
+    }
+    assert_eq!(tables["current_compile"], true);
+    let view = json(
+        &ws,
+        &[
+            "govern",
+            "search",
+            "preferred_customers",
+            "--type",
+            "view",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        view["items"][0]["qualified_name"],
+        "script/postgres/preferred_customers"
+    );
+    let col = json(
+        &ws,
+        &[
+            "govern",
+            "search",
+            "c_preferred_cust_flag",
+            "--type",
+            "column",
+            "--json",
+        ],
+    );
+    assert_eq!(
+        col["items"][0]["qualified_name"],
+        "script/postgres/customer.c_preferred_cust_flag"
+    );
+
+    let page = json(
+        &ws,
+        &["govern", "asset", "script/postgres/customer", "--json"],
+    );
+    assert_eq!(
+        page["asset"]["id"],
+        tables["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "customer")
+            .unwrap()["id"]
+    );
+    let flag = page["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "c_preferred_cust_flag")
+        .unwrap();
+    assert_eq!(
+        flag["description"],
+        "Y = preferred customer, N = not preferred"
+    );
+    let refs: Vec<&str> = page["lineage"]["references"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        refs.contains(&"script/postgres/store_sales"),
+        "store_sales references customer: {refs:?}"
+    );
+    let down: Vec<&str> = page["lineage"]["downstream"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        down.contains(&"script/postgres/preferred_customers"),
+        "the view reads customer: {down:?}"
+    );
+    assert!(
+        page["not_yet"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n.as_str().unwrap().starts_with("owner"))
+    );
+
+    // The column page, by id.
+    let col_id = col["items"][0]["id"].as_str().unwrap().to_string();
+    let col_page = json(&ws, &["govern", "asset", &col_id, "--json"]);
+    assert_eq!(
+        col_page["description"][0]["text"],
+        "Y = preferred customer, N = not preferred"
+    );
+
+    // A second read is served from the cache, with the same answer.
+    let cache = ws.join(".ekos").join("govern").join("assets.json");
+    assert!(cache.is_file(), "the index is cached");
+    assert_eq!(
+        ok(
+            &ws,
+            &["govern", "asset", "script/postgres/customer", "--json"]
+        ),
+        serde_json::to_string_pretty(&page).unwrap() + "\n"
+    );
+
+    // Removed from the scripts: gone from the catalog after the next compile; the ledger keeps the object.
+    std::fs::write(&ddl, &original).unwrap();
+    common::pipeline(&ws);
+    let after = json(&ws, &["govern", "search", "scratch_notes", "--json"]);
+    assert_eq!(after["total"], 0, "{after}");
+    let history = ok(&ws, &["ekl", "FIND Object WHERE name = 'scratch_notes'"]);
+    assert!(
+        history.contains("scratch_notes"),
+        "the ledger still has it: {history}"
+    );
+}

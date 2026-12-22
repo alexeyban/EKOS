@@ -1,0 +1,305 @@
+//! ekos-govern's read tools (RFC 0315 §3.3): the asset index over the current compile, a search over it, and an
+//! asset's page. Objects and relationships come through the store the caller hands in; the compiled model is
+//! read for its object ids only, to leave out what the latest compile no longer holds (a deleted file's table).
+//! The review state is read from `<state>/review/state.json` (RFC 0213): for that reason the MCP tools are refused
+//! to a restricted reader until a scope-aware version exists (`SCOPE_REFUSED_TOOLS`).
+
+use crate::args::bounded_arg;
+use crate::{ReadError, Result};
+use ekos_compiler_core::EkosConfig;
+use ekos_govern::assets::Layer;
+use ekos_govern::assets::{AssetType, build};
+use ekos_govern::facets::{Neighbour, page, same_name};
+use ekos_govern::{Asset, Index};
+use ekos_kir::{KirId, KirObject, KirRelationship};
+use ekos_ledger::KnowledgeReader;
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+/// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
+pub const INDEX_VERSION: u32 = 6;
+
+pub struct Catalog {
+    pub index: Index,
+    review: Option<Value>,
+    /// Whether the latest compile's ids were found; without them every object counts as current.
+    pub current_known: bool,
+}
+
+/// What `<state>/govern/assets.json` holds: the index and the key it was built under.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Cached {
+    pub key: String,
+    pub current_known: bool,
+    pub assets: Vec<Asset>,
+    pub duplicates: std::collections::BTreeMap<String, usize>,
+}
+
+#[derive(serde::Deserialize)]
+struct IdOnly {
+    id: KirId,
+}
+
+#[derive(serde::Deserialize)]
+struct CompiledIds {
+    objects: Vec<IdOnly>,
+}
+
+fn model_path(config: &EkosConfig, workspace: &Path) -> std::path::PathBuf {
+    config.ekos_dir(workspace).join("ckm").join("model.json")
+}
+
+/// Where the index is cached. Writing it is the caller's (the CLI's, the MCP server's): this crate writes nothing.
+pub fn cache_path(config: &EkosConfig, workspace: &Path) -> std::path::PathBuf {
+    config
+        .ekos_dir(workspace)
+        .join("govern")
+        .join("assets.json")
+}
+
+/// The ids of the latest compile's objects (`ckm/model.json`, read for ids only).
+pub fn compiled_ids(config: &EkosConfig, workspace: &Path) -> Option<HashSet<KirId>> {
+    let model = model_path(config, workspace);
+    ekos_common::compress::resolve_auto(&model)?;
+    let m: CompiledIds = ekos_common::compress::read_json_auto(&model).ok()?;
+    Some(m.objects.into_iter().map(|o| o.id).collect())
+}
+
+/// Everything the index is computed from: the ledger's counts (append-only, so any write moves them) and the
+/// compiled model's size and time.
+pub fn cache_key(
+    config: &EkosConfig,
+    workspace: &Path,
+    ledger: &dyn KnowledgeReader,
+) -> Result<String> {
+    let model = ekos_common::compress::resolve_auto(&model_path(config, workspace))
+        .and_then(|p| p.metadata().ok());
+    let model = model.map(|m| {
+        (
+            m.len(),
+            m.modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos()),
+        )
+    });
+    let k = json!([
+        INDEX_VERSION,
+        ledger.entry_count()?,
+        ledger.object_count()?,
+        ledger.relationship_count()?,
+        model
+    ]);
+    Ok(ekos_common::ContentHash::of_str(&k.to_string()).0)
+}
+
+/// The dialect `recover` read a script at `path` with: the first `[recover.sql] dialect-rules` glob that matches,
+/// else the default (as `ekos_recovery::sql_dialect_registry::resolve_dialect_name`).
+pub fn dialect_for(config: &EkosConfig, path: &str) -> String {
+    let sql = &config.recover.sql;
+    sql.dialect_rules
+        .iter()
+        .find(|r| glob::Pattern::new(&r.path_glob).is_ok_and(|p| p.matches(path)))
+        .map_or_else(|| sql.default_dialect.clone(), |r| r.dialect.clone())
+}
+
+/// Builds the index from the whole ledger: every object and relationship, the newest version of each, filtered
+/// to the latest compile.
+pub fn build_index(
+    config: &EkosConfig,
+    workspace: &Path,
+    ledger: &dyn KnowledgeReader,
+    key: String,
+) -> Result<Cached> {
+    let mut objects: HashMap<KirId, KirObject> = HashMap::new();
+    for o in ledger.all_objects()? {
+        if objects
+            .get(&o.id)
+            .is_none_or(|old| o.created_at >= old.created_at)
+        {
+            objects.insert(o.id, o);
+        }
+    }
+    let relationships = ledger.all_relationships()?;
+    let current = compiled_ids(config, workspace);
+    let list: Vec<KirObject> = objects.into_values().collect();
+    let index = build(&list, &relationships, current.as_ref(), &|path| {
+        Some(dialect_for(config, path))
+    });
+    Ok(Cached {
+        key,
+        current_known: current.is_some(),
+        duplicates: index.duplicates,
+        assets: index.assets,
+    })
+}
+
+/// A catalog over a built or cached index, with the review state.
+pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog {
+    let review =
+        std::fs::read_to_string(config.ekos_dir(workspace).join("review").join("state.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok());
+    Catalog {
+        current_known: cached.current_known,
+        index: Index::from_parts(cached.assets, cached.duplicates),
+        review,
+    }
+}
+
+/// The catalog without a cache: builds the index (reads the whole ledger).
+pub fn load(
+    config: &EkosConfig,
+    workspace: &Path,
+    ledger: &dyn KnowledgeReader,
+) -> Result<Catalog> {
+    let key = cache_key(config, workspace, ledger)?;
+    Ok(catalog(
+        config,
+        workspace,
+        build_index(config, workspace, ledger, key)?,
+    ))
+}
+
+fn summary(a: &Asset) -> Value {
+    json!({ "id": a.id, "type": a.asset_type, "qualified_name": a.qualified_name, "name": a.name, "system": a.system, "layer": a.layer })
+}
+/// `govern_search`: assets whose name or qualified name contains `q` (case ignored), best match first: the exact
+/// name, then a name that starts with it, then one that contains it, then the qualified name. Filters `type`,
+/// `system`, `layer`. Ranking over descriptions, terms and products is P6.10.
+pub fn search(c: &Catalog, args: &Value) -> Result<Value> {
+    let q = args
+        .get("q")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_lowercase();
+    let limit = bounded_arg(args, "limit", 20, 1, 500)? as usize;
+    let want_type = match args.get("type").and_then(Value::as_str) {
+        Some(t) => Some(AssetType::parse(t).ok_or_else(|| {
+            ReadError::Argument(format!(
+                "type {t}: one of system, table, view, column, routine, mart, code"
+            ))
+        })?),
+        None => None,
+    };
+    let system = args.get("system").and_then(Value::as_str);
+    let layer = args.get("layer").and_then(Value::as_str);
+    let mut hits: Vec<(u8, &Asset)> = c
+        .index
+        .assets
+        .iter()
+        .filter(|a| want_type.is_none_or(|t| a.asset_type == t))
+        .filter(|a| system.is_none_or(|s| a.system == s))
+        .filter(|a| {
+            layer.is_none_or(|l| {
+                serde_json::to_value(&a.layer)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .as_deref()
+                    == Some(l)
+            })
+        })
+        .filter_map(|a| {
+            let (name, qn) = (a.name.to_lowercase(), a.qualified_name.to_lowercase());
+            let rank = if q.is_empty() || name == q {
+                0
+            } else if name.starts_with(&q) {
+                1
+            } else if name.contains(&q) {
+                2
+            } else if qn.contains(&q) {
+                3
+            } else {
+                return None;
+            };
+            Some((rank, a))
+        })
+        .collect();
+    hits.sort_by(|x, y| {
+        (x.0, x.1.asset_type, &x.1.qualified_name).cmp(&(y.0, y.1.asset_type, &y.1.qualified_name))
+    });
+    let total = hits.len();
+    let items: Vec<Value> = hits
+        .into_iter()
+        .take(limit)
+        .map(|(_, a)| summary(a))
+        .collect();
+    Ok(
+        json!({ "total": total, "items": items, "current_compile": c.current_known, "shared_names": c.index.duplicates }),
+    )
+}
+
+/// `govern_asset`: one asset's page, by `id` (the asset's UUID) or `qualified_name`. Reads only the asset's
+/// objects and their relationships, by id.
+pub fn asset(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Result<Value> {
+    let a = if let Some(id) = args.get("id").and_then(Value::as_str) {
+        let id: uuid::Uuid = id
+            .parse()
+            .map_err(|_| ReadError::Argument(format!("id {id}: not an asset id")))?;
+        c.index
+            .get(&id)
+            .ok_or_else(|| ReadError::NotFound(format!("no asset {id}")))?
+    } else if let Some(qn) = args.get("qualified_name").and_then(Value::as_str) {
+        c.index
+            .by_qualified_name(qn)
+            .ok_or_else(|| ReadError::NotFound(format!("no asset {qn}")))?
+    } else {
+        return Err(ReadError::Argument("give `id` or `qualified_name`".into()));
+    };
+    let object = ledger.get_object(&a.object)?;
+    let mut rels: HashMap<KirId, KirRelationship> = HashMap::new();
+    for id in std::iter::once(&a.object).chain(a.also.iter()) {
+        for r in ledger.relationships_for(id)? {
+            rels.insert(r.id, r);
+        }
+    }
+    let rels: Vec<KirRelationship> = rels.into_values().collect();
+    let name_of = |id: &KirId| {
+        ledger
+            .get_object(id)
+            .ok()
+            .flatten()
+            .map(|o| (o.name.clone(), o.kind.to_string()))
+    };
+    // The same table elsewhere, and the silver models built on its bronze copy.
+    let mut elsewhere = same_name(&c.index, a);
+    let bronze: Vec<&Asset> = std::iter::once(a)
+        .chain(
+            elsewhere
+                .iter()
+                .filter_map(|n| n.asset.and_then(|id| c.index.get(&id))),
+        )
+        .filter(|b| b.layer == Layer::Bronze)
+        .collect();
+    for b in bronze {
+        for r in ledger.relationships_for(&b.object)? {
+            if r.to == b.object
+                && ekos_govern::assets::is(&r.kind, "DependsOn")
+                && let Some(s) = c
+                    .index
+                    .main_of(&r.from)
+                    .filter(|s| s.layer == Layer::Silver)
+            {
+                elsewhere.push(Neighbour {
+                    name: s.qualified_name.clone(),
+                    asset: Some(s.id),
+                    kind: s.asset_type.name().into(),
+                    via: "built_from",
+                });
+            }
+        }
+    }
+    elsewhere.sort();
+    elsewhere.dedup();
+    let p = page(
+        &c.index,
+        a,
+        object.as_ref(),
+        &rels,
+        &name_of,
+        c.review.as_ref(),
+        elsewhere,
+    );
+    Ok(serde_json::to_value(p)?)
+}

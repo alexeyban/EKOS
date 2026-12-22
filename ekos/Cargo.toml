@@ -20,6 +20,7 @@ members = [
     "crates/ekl",
     "crates/python",
     "crates/read",
+    "crates/govern",
     "crates/semantic",
     "crates/marketing",
     "crates/docs-gen",
@@ -124,6 +125,7 @@ ekos-distributed                   = { path = "crates/distributed", version = "1
 ekos-docs-gen                      = { path = "crates/docs-gen", version = "1.4.3" }
 ekos-ekl                           = { path = "crates/ekl", version = "1.4.3" }
 ekos-read                          = { path = "crates/read", version = "1.4.3" }
+ekos-govern                        = { path = "crates/govern", version = "1.4.3" }
 ekos-evals                         = { path = "crates/evals", version = "1.4.3" }
 ekos-identity                      = { path = "crates/identity", version = "1.4.3" }
 ekos-kir                           = { path = "crates/kir", version = "1.4.3" }

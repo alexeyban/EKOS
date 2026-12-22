@@ -473,6 +473,42 @@ prefixes constantly",
         structurally_keyed: true,
         note: "(source name) — RFC 0255 §3.5; one per [[databases]] entry or Lakehouse source, its latest version the current state (`source_capabilities::id_of`)",
     },
+    // RFC 0315–0318 — ekos-govern: the governance catalog's own objects, each keyed by what it governs.
+    CustomKind {
+        name: "GovernDomain",
+        structurally_keyed: true,
+        note: "(domain name) — RFC 0315 §4; owners, stewards, membership rules",
+    },
+    CustomKind {
+        name: "GovernTerm",
+        structurally_keyed: true,
+        note: "(domain, term name) — RFC 0316 §2; one id per term, its versions the history",
+    },
+    CustomKind {
+        name: "GovernLabel",
+        structurally_keyed: true,
+        note: "(asset id, label) — RFC 0316 §4; one per label on one asset",
+    },
+    CustomKind {
+        name: "GovernRule",
+        structurally_keyed: true,
+        note: "(asset id, rule name) — RFC 0318 §2; a quality rule, its results separate facts",
+    },
+    CustomKind {
+        name: "GovernProduct",
+        structurally_keyed: true,
+        note: "(product name) — RFC 0318 §4",
+    },
+    CustomKind {
+        name: "GovernPolicy",
+        structurally_keyed: true,
+        note: "(policy name) — RFC 0318 §5",
+    },
+    CustomKind {
+        name: "GovernRequest",
+        structurally_keyed: true,
+        note: "(requester, target, raised at) — RFC 0318 §6; two requests for one product by one person are two",
+    },
     // RFC 0190 — EKOS Lakehouse, an extension in its own repository: as with `Binary*`
     // (RFC 0149), the rows live here so identity resolution never merges these objects.
     CustomKind {

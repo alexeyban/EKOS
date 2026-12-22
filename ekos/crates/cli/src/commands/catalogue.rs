@@ -95,6 +95,9 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("check refs", Class::Read, false),
     ("talend assess", Class::Read, false),
     ("talend explain", Class::Read, false),
+    // RFC 0315: the asset index and pages, through a read-only store.
+    ("govern search", Class::Read, false),
+    ("govern asset", Class::Read, false),
     ("sql check", Class::External, false),
     ("sql generate", Class::External, true),
     ("sql examples", Class::Read, false),

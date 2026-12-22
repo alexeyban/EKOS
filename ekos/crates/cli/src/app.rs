@@ -255,6 +255,11 @@ enum Commands {
         #[command(subcommand)]
         subcommand: SqlCommands,
     },
+    /// The governance catalog's assets (RFC 0315): search them, read one asset's page
+    Govern {
+        #[command(subcommand)]
+        subcommand: GovernCommands,
+    },
     /// Talend projects in the ledger (RFC 0262–0265)
     Talend {
         #[command(subcommand)]
@@ -2414,6 +2419,36 @@ enum TalendCommands {
 }
 
 #[derive(Subcommand)]
+enum GovernCommands {
+    /// Assets whose name or qualified name contains the text: tables, views, columns, routines, marts, code that
+    /// reads or writes data, systems. The same answer as the MCP tool `ekos_govern_search`. No model call
+    Search {
+        /// Text to find (empty: every asset)
+        q: Option<String>,
+        /// system, table, view, column, routine, mart, code
+        #[arg(long = "type")]
+        asset_type: Option<String>,
+        #[arg(long)]
+        system: Option<String>,
+        /// source, script, bronze, silver, gold, application, platform
+        #[arg(long)]
+        layer: Option<String>,
+        #[arg(long, default_value_t = 20)]
+        limit: u64,
+        #[arg(long)]
+        json: bool,
+    },
+    /// One asset's page: description, columns, lineage, review and sign-offs, evidence. By qualified name or id;
+    /// the same answer as the MCP tool `ekos_govern_asset`. No model call
+    Asset {
+        /// A qualified name (`<system>/<schema>.<table>`, `lakehouse/silver/<model>`, …) or an asset id
+        name: String,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum CheckCommands {
     /// Where recovered logic assumes something the data contradicts (RFC 0254 §3.4): CASE
     /// branches that miss values, dead branches, constants outside the data's range, lookups on a
@@ -3079,6 +3114,9 @@ fn emits_machine_output(command: &Commands) -> bool {
         Commands::Talend {
             subcommand: TalendCommands::Assess { json, .. } | TalendCommands::Explain { json, .. },
         } => *json,
+        Commands::Govern {
+            subcommand: GovernCommands::Search { json, .. } | GovernCommands::Asset { json, .. },
+        } => *json,
         Commands::Llm { subcommand } => match subcommand {
             LlmCommands::Routes { json }
             | LlmCommands::Usage { json, .. }
@@ -3371,6 +3409,25 @@ where
         Commands::Coverage { json, strict, all } => {
             crate::commands::coverage::run(&config, &cwd, json, strict, all)
         }
+        Commands::Govern {
+            subcommand:
+                GovernCommands::Search {
+                    q,
+                    asset_type,
+                    system,
+                    layer,
+                    limit,
+                    json,
+                },
+        } => crate::commands::govern::search(
+            &config,
+            &cwd,
+            serde_json::json!({ "q": q, "type": asset_type, "system": system, "layer": layer, "limit": limit }),
+            json,
+        ),
+        Commands::Govern {
+            subcommand: GovernCommands::Asset { name, json },
+        } => crate::commands::govern::asset(&config, &cwd, &name, json),
         Commands::Talend {
             subcommand: TalendCommands::Assess { project, json, out },
         } => crate::commands::talend::assess(&config, &cwd, project.as_deref(), json, out.as_ref()),

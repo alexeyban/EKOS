@@ -1738,6 +1738,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ekos-govern"
+version = "1.8.3"
+dependencies = [
+ "chrono",
+ "ekos-kir",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "ekos-identity"
 version = "1.8.3"
 dependencies = [
@@ -2588,16 +2599,21 @@ name = "ekos-read"
 version = "1.8.3"
 dependencies = [
  "chrono",
+ "ekos-common",
  "ekos-compiler-core",
  "ekos-ekl",
+ "ekos-govern",
  "ekos-kir",
  "ekos-ledger",
  "ekos-rdf-gen",
  "ekos-runtime",
  "ekos-semantic",
+ "glob",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
+ "uuid",
 ]
 
 [[package]]

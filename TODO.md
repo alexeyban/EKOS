@@ -7856,7 +7856,9 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] RFC 0315–0318 accepted by the owner (2026-12-22); G9: all open source
 - [ ] P6.2 follow-up: the owner has no Purview account (2026-12-22) — the import is tested on fixtures from Microsoft's documented schemas; confirm on a customer's export when one is offered
 - [ ] `[semantics]` switched on and compiled on both estates (the glossary's first input)
-- [ ] P6.4 asset view, ids, facets, `Govern*` registry rows, `ekos-read` tools
+- [x] P6.4 asset view, ids, facets, `Govern*` registry rows, `ekos-read` tools — crate `govern`, `ekos govern search|asset`, MCP `ekos_govern_search|asset` (scope-refused for now: review state is a file); iDempiere 13,836 assets, Dolibarr 22,036; cached index 1.7 s / 0.9 s (devlog_417)
+- [ ] P6.4 follow-up: a scope-aware page (review items filtered to the reader's scope), then move the two tools to `SCOPED_TOOLS`
+- [ ] P6.4 findings for EKOS analyzers: Dolibarr `install/pgsql/functions/*.sql` labelled `language: mysql`; a trigger's `DependsOn` resolves to the dbt source of its table's name
 - [ ] P6.5 domains, owners, membership proposals
 - [ ] P6.6 glossary: terms, versions, links, approval, impact
 - [ ] P6.7 labels: taxonomy, data and code evidence, conservative application, propagation with exceptions
