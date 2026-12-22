@@ -2441,6 +2441,11 @@ enum GovernCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Sensitivity labels (RFC 0316 §4): where each lives, own or propagated, and a person's confirm or downgrade
+    Label {
+        #[command(subcommand)]
+        subcommand: LabelCommands,
+    },
     /// The business glossary (RFC 0316 §2): list, show, propose from business meanings, add, approve, deprecate
     Term {
         #[command(subcommand)]
@@ -2458,6 +2463,48 @@ enum GovernCommands {
         name: String,
         #[arg(long)]
         json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum LabelCommands {
+    /// Every labelled column: state (applied, confirmed, downgraded), own or propagated with its path, and where
+    /// propagation stopped and why. No model call
+    List {
+        #[arg(long)]
+        label: Option<String>,
+        /// applied, confirmed, downgraded
+        #[arg(long)]
+        state: Option<String>,
+        /// own, propagated
+        #[arg(long)]
+        origin: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// The labels and their sensitivity levels
+    Taxonomy {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Confirm a label on a column (a person only)
+    Confirm {
+        /// The column: `<table's qualified name>.<column>`
+        column: String,
+        label: String,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// Take a label off a column, with the reason (a person only); propagation stops there
+    Downgrade {
+        column: String,
+        label: String,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long = "as")]
+        by: Option<String>,
     },
 }
 
@@ -3246,6 +3293,9 @@ fn emits_machine_output(command: &Commands) -> bool {
                 | GovernCommands::Domain {
                     subcommand: DomainCommands::List { json } | DomainCommands::Suggest { json },
                 }
+                | GovernCommands::Label {
+                    subcommand: LabelCommands::List { json, .. } | LabelCommands::Taxonomy { json },
+                }
                 | GovernCommands::Term {
                     subcommand:
                         TermCommands::List { json, .. }
@@ -3571,6 +3621,9 @@ where
         Commands::Govern {
             subcommand: GovernCommands::Term { subcommand },
         } => govern_term(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand: GovernCommands::Label { subcommand },
+        } => govern_label(&config, &cwd, subcommand),
         Commands::Talend {
             subcommand: TalendCommands::Assess { project, json, out },
         } => crate::commands::talend::assess(&config, &cwd, project.as_deref(), json, out.as_ref()),
@@ -5368,6 +5421,41 @@ async fn dispatch_bench(
             out,
             bench_dir,
         } => bench::export(cwd, bench_dir.as_deref(), &report, target.parse()?, out),
+    }
+}
+
+/// `ekos govern label …` (RFC 0316 §4), out of `main_with_args` to keep its complexity down.
+fn govern_label(
+    config: &ekos_compiler_core::EkosConfig,
+    cwd: &std::path::Path,
+    subcommand: LabelCommands,
+) -> anyhow::Result<()> {
+    use crate::commands::govern::{label_confirm, label_downgrade, label_list, label_taxonomy};
+    match subcommand {
+        LabelCommands::List {
+            label,
+            state,
+            origin,
+            json,
+        } => label_list(
+            config,
+            cwd,
+            serde_json::json!({ "label": label, "state": state, "origin": origin }),
+            json,
+        ),
+        LabelCommands::Taxonomy { json } => label_taxonomy(json),
+        LabelCommands::Confirm {
+            column,
+            label,
+            reason,
+            by,
+        } => label_confirm(config, cwd, &column, &label, reason, by),
+        LabelCommands::Downgrade {
+            column,
+            label,
+            reason,
+            by,
+        } => label_downgrade(config, cwd, &column, &label, reason, by),
     }
 }
 

@@ -87,21 +87,32 @@ const NAME_RULES: &[(&str, PiiClass)] = &[
     ("postal_code", PiiClass::PostalAddress),
     ("zip_code", PiiClass::PostalAddress),
     ("street", PiiClass::PostalAddress),
+    // Before `address`: an e-mail or IP *address* is not a postal one.
+    ("email", PiiClass::Email),
+    ("ip_addr", PiiClass::IpAddress),
     ("address", PiiClass::PostalAddress),
     ("password", PiiClass::Credential),
     ("passwd", PiiClass::Credential),
     ("secret", PiiClass::Credential),
     ("api_key", PiiClass::Credential),
     ("token", PiiClass::Credential),
-    ("email", PiiClass::Email),
     ("phone", PiiClass::Phone),
     ("mobile", PiiClass::Phone),
     ("telephone", PiiClass::Phone),
     ("ssn", PiiClass::NationalId),
     ("dob", PiiClass::DateOfBirth),
     ("birth", PiiClass::DateOfBirth),
-    ("ip_addr", PiiClass::IpAddress),
 ];
+
+/// Whether a rule's fragment names this column. A short fragment (`ssn`, `dob`) must be a whole word: inside a
+/// longer one it is a coincidence (`ss_net_profit` run together is `ssnetprofit`). A multi-word fragment also
+/// matches the name run together (`CREDITCARDNUMBER`); a single word matches anywhere (`CustomerEmail`).
+fn fragment_matches(frag: &str, lower: &str, joined: &str) -> bool {
+    if frag.len() <= 3 {
+        return lower.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == frag);
+    }
+    lower.contains(frag) || (frag.contains('_') && joined.contains(&frag.replace('_', "")))
+}
 
 /// Classify by column name alone.
 pub fn classify_name(column: &str) -> Option<Classification> {
@@ -111,7 +122,7 @@ pub fn classify_name(column: &str) -> Option<Classification> {
     let joined = lower.replace('_', "");
     NAME_RULES
         .iter()
-        .find(|(frag, _)| lower.contains(frag) || joined.contains(&frag.replace('_', "")))
+        .find(|(frag, _)| fragment_matches(frag, &lower, &joined))
         .map(|(_, class)| Classification {
             class: *class,
             method: Method::ColumnName,
@@ -248,6 +259,21 @@ mod tests {
         );
         assert!(classify_name("order_total").is_none());
         assert!(classify_name("id").is_none());
+    }
+
+    /// Found by ekos-govern's label view (RFC 0316 P6.7) on the TPC-DS fixture: `c_email_address` was a postal
+    /// address and `ss_net_profit` a national id.
+    #[test]
+    fn an_email_or_ip_address_is_not_postal_and_short_fragments_are_whole_words() {
+        assert_eq!(classify_name("c_email_address").map(|c| c.class), Some(PiiClass::Email));
+        assert_eq!(classify_name("EMAILADDRESS").map(|c| c.class), Some(PiiClass::Email));
+        assert_eq!(classify_name("client_ip_address").map(|c| c.class), Some(PiiClass::IpAddress));
+        assert_eq!(classify_name("billing_address").map(|c| c.class), Some(PiiClass::PostalAddress));
+        assert!(classify_name("ss_net_profit").is_none(), "`ssn` inside `ssnetprofit` is a coincidence");
+        assert_eq!(classify_name("customer_ssn").map(|c| c.class), Some(PiiClass::NationalId));
+        assert_eq!(classify_name("SSN").map(|c| c.class), Some(PiiClass::NationalId));
+        assert_eq!(classify_name("person_dob").map(|c| c.class), Some(PiiClass::DateOfBirth));
+        assert!(classify_name("adobe_asset_id").is_none());
     }
 
     #[test]

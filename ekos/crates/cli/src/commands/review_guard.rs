@@ -48,6 +48,18 @@ const HUMAN_ONLY: &[HumanOnly] = &[
         why: "RFC 0316 §2.3: deprecating a term is a person's decision",
     },
     HumanOnly {
+        path: &["govern", "label_confirm"],
+        defined_in: include_str!("govern.rs"),
+        definition: "pub fn label_confirm(",
+        why: "RFC 0316 §4.2: a label is confirmed by a person",
+    },
+    HumanOnly {
+        path: &["govern", "label_downgrade"],
+        defined_in: include_str!("govern.rs"),
+        definition: "pub fn label_downgrade(",
+        why: "RFC 0316 §4.2: only a person takes a label off (the RFC 0157 rule)",
+    },
+    HumanOnly {
         path: &["testimony", "add"],
         defined_in: include_str!("testimony.rs"),
         definition: "pub fn add(",

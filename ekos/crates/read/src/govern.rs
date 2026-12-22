@@ -20,13 +20,17 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 9;
+pub const INDEX_VERSION: u32 = 10;
 
 pub struct Catalog {
     pub index: Index,
     pub domains: Vec<Domain>,
     /// The glossary's terms, newest version of each (RFC 0316 §2).
     pub terms: Vec<Term>,
+    /// Sensitivity labels placed and propagated (RFC 0316 §4), from the review's PII items and people's decisions.
+    pub labels: ekos_govern::labels::View,
+    /// Whether the review state was there to take evidence from.
+    pub review_known: bool,
     /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
     pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
@@ -46,6 +50,11 @@ pub struct Cached {
     pub domains: Vec<Domain>,
     #[serde(default)]
     pub terms: Vec<Term>,
+    /// Column-to-column edges for label propagation: bronze copies and dbt `column_lineage`.
+    #[serde(default)]
+    pub column_edges: ekos_govern::labels::Edges,
+    #[serde(default)]
+    pub label_decisions: Vec<ekos_govern::labels::Decision>,
 }
 
 #[derive(serde::Deserialize)]
@@ -139,6 +148,14 @@ pub fn build_index(
     let index = build(&list, &relationships, current.as_ref(), &|path| {
         Some(dialect_for(config, path))
     });
+    let refs: Vec<&KirObject> = list
+        .iter()
+        .filter(|o| o.properties.contains_key("column_lineage"))
+        .collect();
+    let mut edges = ekos_govern::labels::bronze_edges(&index);
+    for (k, v) in ekos_govern::labels::lineage_edges(&index, &refs) {
+        edges.entry(k).or_default().extend(v);
+    }
     Ok(Cached {
         key,
         current_known: current.is_some(),
@@ -146,6 +163,8 @@ pub fn build_index(
         assets: index.assets,
         domains: ekos_govern::domains::latest(&list),
         terms: ekos_govern::glossary::latest(&list),
+        column_edges: edges,
+        label_decisions: ekos_govern::labels::latest(&list),
     })
 }
 
@@ -157,14 +176,47 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
             .and_then(|t| serde_json::from_str(&t).ok());
     let index = Index::from_parts(cached.assets, cached.duplicates);
     let places = assign(&index, &cached.domains);
+    let evidence = pii_evidence(review.as_ref());
+    let labels = ekos_govern::labels::compute(
+        &index,
+        &evidence,
+        &cached.column_edges,
+        &cached.label_decisions,
+    );
+    let review_known = review.is_some();
     Catalog {
         current_known: cached.current_known,
         index,
         domains: cached.domains,
         terms: cached.terms,
+        labels,
+        review_known,
         places,
         review,
     }
+}
+
+/// The review's PII items (RFC 0213) as label evidence: table, column, class, basis and the person's decision.
+fn pii_evidence(review: Option<&Value>) -> Vec<ekos_govern::labels::Evidence> {
+    let items = review
+        .and_then(|r| r.get("items"))
+        .and_then(|i| i.get("pii"))
+        .and_then(Value::as_array);
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(|i| {
+            let f = i.get("facts")?;
+            let text = |k: &str| f.get(k).and_then(Value::as_str).map(str::to_string);
+            Some(ekos_govern::labels::Evidence {
+                table: text("table")?,
+                column: text("column")?,
+                label: text("class")?,
+                basis: text("basis").unwrap_or_default(),
+                decision: i.get("decision").filter(|d| !d.is_null()).cloned(),
+            })
+        })
+        .collect()
 }
 
 /// The catalog without a cache: builds the index (reads the whole ledger).
@@ -333,6 +385,10 @@ pub fn asset(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Result<
             elsewhere,
             domain,
             terms: ekos_govern::glossary::facets(&c.terms, &c.index, &a.qualified_name),
+            labels: ekos_govern::labels::of_asset(&c.labels, &c.index, &a.qualified_name)
+                .into_iter()
+                .cloned()
+                .collect(),
         },
     );
     Ok(serde_json::to_value(p)?)
@@ -468,4 +524,45 @@ pub fn term_proposals(
     let objects = ledger.all_objects()?;
     let p = ekos_govern::glossary::proposals(&objects, &c.index, &c.terms, current.as_ref());
     Ok(json!({ "semantics": current.is_some(), "proposals": p }))
+}
+
+/// `govern_labels`: every labelled column with its state, origin and path, the exceptions where propagation
+/// stopped, and per label how many columns carry it; filters `label`, `state`, `origin`.
+pub fn labels(c: &Catalog, args: &Value) -> Result<Value> {
+    let label = args.get("label").and_then(Value::as_str);
+    let state = args.get("state").and_then(Value::as_str);
+    let origin = args.get("origin").and_then(Value::as_str);
+    let word = |v: &ekos_govern::labels::State| {
+        serde_json::to_value(v)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default()
+    };
+    let rows: Vec<&ekos_govern::labels::Placed> = c
+        .labels
+        .labels
+        .iter()
+        .filter(|p| label.is_none_or(|l| p.label == l))
+        .filter(|p| state.is_none_or(|s| word(&p.state) == s))
+        .filter(|p| origin.is_none_or(|o| p.origin == o))
+        .collect();
+    let mut per_label: std::collections::BTreeMap<String, (usize, usize)> =
+        std::collections::BTreeMap::new();
+    for p in &c.labels.labels {
+        let e = per_label.entry(p.label.clone()).or_default();
+        if p.origin == "own" {
+            e.0 += 1
+        } else {
+            e.1 += 1
+        }
+    }
+    Ok(json!({
+        "review_state": c.review_known,
+        "per_label": per_label.into_iter().map(|(k, (own, propagated))| json!({ "label": k, "own": own, "propagated": propagated })).collect::<Vec<_>>(),
+        "total": rows.len(),
+        "labels": rows,
+        "exceptions": c.labels.exceptions,
+        "unknown_classes": c.labels.unknown_classes,
+        "taxonomy": ekos_govern::labels::TAXONOMY,
+    }))
 }

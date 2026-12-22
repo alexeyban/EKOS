@@ -1743,6 +1743,7 @@ name = "ekos-govern"
 version = "1.8.3"
 dependencies = [
  "chrono",
+ "ekos-common",
  "ekos-kir",
  "serde",
  "serde_json",

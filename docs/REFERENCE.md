@@ -2891,6 +2891,21 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
   - **Impact:** what is downstream of its links through lineage.
   - **Human-only:** approving and deprecating.
   - **On pages:** an asset's page lists its terms (a column also carries its table's).
+- **Labels** (RFC 0316 §4):
+
+  ```bash
+  ekos govern label list --label email           # every column, own or propagated, with its path
+  ekos govern label downgrade lakehouse/silver/app__customer.email email --reason "hashed here" --as ann
+  ekos govern label taxonomy
+  ```
+
+  - **Where labels come from:** each PII review item is applied to its source column at once, before anyone
+    confirms.
+  - **Propagation:** to the bronze copy and on through dbt's column lineage to silver and gold. Aggregated measures
+    do not inherit.
+  - **Where propagation stops:** only with a recorded reason, either a mask chosen in the review or a person's
+    downgrade.
+  - **Human-only:** confirming and downgrading.
 - **MCP:** `ekos_govern_search` and `ekos_govern_asset`, read-only. Both are refused to a restricted reader for now:
   the page carries the review state, read from a file beside the ledger.
 

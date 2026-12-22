@@ -111,6 +111,11 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("govern term add", Class::Write, false),
     ("govern term approve", Class::Review, false),
     ("govern term deprecate", Class::Review, false),
+    // RFC 0316 §4: only a person confirms or takes a label off.
+    ("govern label list", Class::Read, false),
+    ("govern label taxonomy", Class::Read, false),
+    ("govern label confirm", Class::Review, false),
+    ("govern label downgrade", Class::Review, false),
     ("sql check", Class::External, false),
     ("sql generate", Class::External, true),
     ("sql examples", Class::Read, false),

@@ -7863,7 +7863,8 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] P6.5 follow-up: import `[[owners]]` from `lakehouse-docs.toml` into domains; lakehouse-docs RACI pages read domains (G11)
 - [x] P6.6 glossary slice 1: terms, versions, links, approval bound to a digest (human-only, owner or domain owner), impact through lineage, drafts from business meanings, page facet (devlog_419)
 - [ ] P6.6 slice 2: drafts from requirement terms and application labels (`AD_Element`); the review `glossary` subject on terms with sign-off per domain; cache `term propose` (85 s Dolibarr, 195 s iDempiere, debug)
-- [ ] P6.7 labels: taxonomy, data and code evidence, conservative application, propagation with exceptions
+- [x] P6.7 labels slice 1: taxonomy (= the PII classes, tested), evidence from the PII review, conservative application, propagation source → bronze → silver → gold with exceptions (review mask, a person's downgrade), human-only confirm/downgrade, random-graph property test; PII name rules fixed (`email_address`, `ss_net_profit`) (devlog_420)
+- [ ] P6.7 slice 2: data-pattern and code evidence (profiles never run on the estates), project taxonomy file, review subject `pii` → `labels`, downstream masking for undecided labels
 - [ ] P6.8 rules, results as facts, scores, roll-up, thresholds, critical data elements
 - [ ] P6.9 data products
 - [ ] P6.10 catalog search

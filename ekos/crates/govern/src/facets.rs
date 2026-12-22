@@ -92,6 +92,8 @@ pub struct Page {
     pub domain: Option<crate::domains::DomainFacet>,
     /// Glossary terms linked to it, or to its table for a column (RFC 0316 §2.2).
     pub terms: Vec<TermFacet>,
+    /// Sensitivity labels: a column's own, or every labelled column of a table (RFC 0316 §4).
+    pub labels: Vec<crate::labels::Placed>,
     /// The same table in its other layers (source, script, bronze, silver), matched by name: unconfirmed, as
     /// identity hypotheses are (RFC 0029). Lineage, code reads and writes, and review often sit on another layer's
     /// asset: code links to the table its scripts declare, not to the live copy.
@@ -119,7 +121,7 @@ const ABOUT: &[&str] = &[
     "family",
 ];
 
-const NOT_YET: &[&str] = &["labels (P6.7)", "quality score (P6.8)", "policies (P6.17)"];
+const NOT_YET: &[&str] = &["quality score (P6.8)", "policies (P6.17)"];
 
 fn described(o: &KirObject) -> Vec<Described> {
     let mut out = Vec::new();
@@ -386,6 +388,7 @@ pub struct PageInput<'a> {
     pub elsewhere: Vec<Neighbour>,
     pub domain: Option<crate::domains::DomainFacet>,
     pub terms: Vec<TermFacet>,
+    pub labels: Vec<crate::labels::Placed>,
 }
 
 pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
@@ -397,6 +400,7 @@ pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
         elsewhere,
         domain,
         terms,
+        labels,
     } = input;
     let o = object;
     // A column's review items are its table's, narrowed to it.
@@ -454,6 +458,7 @@ pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
             lineage: Lineage::default(),
             domain,
             terms,
+            labels,
             elsewhere,
             review: col_review.get(&a.name).cloned().unwrap_or_default(),
             approvals,
@@ -476,6 +481,7 @@ pub fn page(idx: &Index, a: &Asset, input: PageInput<'_>) -> Page {
         },
         domain,
         terms,
+        labels,
         elsewhere,
         review: own_review,
         approvals,

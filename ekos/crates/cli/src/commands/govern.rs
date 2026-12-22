@@ -24,6 +24,9 @@ pub fn catalog(
     ledger: &dyn ekos_ledger::KnowledgeReader,
 ) -> Result<ekos_read::govern::Catalog> {
     use ekos_read::govern::{Cached, build_index, cache_key, cache_path};
+    // Labels take their evidence from the review's PII items: bring the review state up to date first (it is
+    // recomputed only when its own key changed).
+    let _ = super::review::review_state(config, cwd, ledger);
     let key = cache_key(config, cwd, ledger)?;
     let path = cache_path(config, cwd);
     let hit = std::fs::read(&path)
@@ -778,4 +781,143 @@ pub fn term_deprecate(
     write_term(config, cwd, &t)?;
     println!("term {}: deprecated", t.key());
     Ok(())
+}
+
+// ── Labels (RFC 0316 §4) ──
+
+pub fn label_list(config: &EkosConfig, cwd: &Path, args: Value, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::labels(&c, &args)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    if v["review_state"] == false {
+        println!(
+            "note: no review state; run `ekos review status` (labels take their evidence from the PII review)"
+        );
+    }
+    for l in v["per_label"].as_array().into_iter().flatten() {
+        println!(
+            "{:<16} {:>5} own  {:>5} propagated",
+            l["label"].as_str().unwrap_or_default(),
+            l["own"],
+            l["propagated"]
+        );
+    }
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    for p in v["labels"].as_array().into_iter().flatten().take(200) {
+        println!(
+            "  {:<10} {:<14} {:<10} {}",
+            s(&p["state"]),
+            s(&p["label"]),
+            s(&p["origin"]),
+            s(&p["node"])
+        );
+    }
+    if v["total"].as_u64().unwrap_or(0) > 200 {
+        println!("  … {} in all (--json for every one)", v["total"]);
+    }
+    for e in v["exceptions"].as_array().into_iter().flatten() {
+        println!(
+            "exception {} {}: {}",
+            s(&e["label"]),
+            s(&e["node"]),
+            s(&e["reason"])
+        );
+    }
+    Ok(())
+}
+
+pub fn label_taxonomy(json_out: bool) -> Result<()> {
+    if json_out {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&ekos_govern::labels::TAXONOMY)?
+        );
+        return Ok(());
+    }
+    for d in ekos_govern::labels::TAXONOMY {
+        println!("{:<16} {:<12} {}", d.name, d.family, d.level);
+    }
+    Ok(())
+}
+
+fn label_decision(
+    config: &EkosConfig,
+    cwd: &Path,
+    node: &str,
+    label: &str,
+    state: &str,
+    reason: String,
+    by: Option<String>,
+) -> Result<()> {
+    let by = person(by)?;
+    anyhow::ensure!(
+        ekos_govern::labels::def(label).is_some(),
+        "`{label}` is no label of the taxonomy (`ekos govern label taxonomy`)"
+    );
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    anyhow::ensure!(
+        c.labels
+            .labels
+            .iter()
+            .any(|p| p.node == node && p.label == label),
+        "{node} does not carry {label}; `ekos govern label list --label {label}` lists where it is"
+    );
+    let d = ekos_govern::labels::Decision {
+        node: node.into(),
+        label: label.into(),
+        state: state.into(),
+        reason,
+        by,
+        at: chrono::Utc::now().to_rfc3339(),
+    };
+    let w = super::store::open_store(config, cwd)?;
+    w.set_write_context(Some(ekos_ledger::provenance::WriteContext {
+        run_id: ekos_ledger::provenance::new_run_id(),
+        stage: "govern".into(),
+        source_artifact_id: None,
+    }));
+    w.append_object(&d.to_object())?;
+    println!("{label} on {node}: {state}");
+    Ok(())
+}
+
+/// `ekos govern label confirm <column> <label> --as <person>` — **human-only** (`review_guard::HUMAN_ONLY`).
+pub fn label_confirm(
+    config: &EkosConfig,
+    cwd: &Path,
+    node: &str,
+    label: &str,
+    reason: Option<String>,
+    by: Option<String>,
+) -> Result<()> {
+    label_decision(
+        config,
+        cwd,
+        node,
+        label,
+        "confirmed",
+        reason.unwrap_or_default(),
+        by,
+    )
+}
+
+/// `ekos govern label downgrade <column> <label> --reason <why> --as <person>` — **human-only**: only a person takes a
+/// label off (the RFC 0157 rule), always with the reason; propagation stops there and the reason is shown.
+pub fn label_downgrade(
+    config: &EkosConfig,
+    cwd: &Path,
+    node: &str,
+    label: &str,
+    reason: Option<String>,
+    by: Option<String>,
+) -> Result<()> {
+    let reason = reason.filter(|r| !r.trim().is_empty()).ok_or_else(|| {
+        anyhow::anyhow!("a downgrade needs --reason: what removes the reason for the label here")
+    })?;
+    label_decision(config, cwd, node, label, "downgraded", reason, by)
 }
