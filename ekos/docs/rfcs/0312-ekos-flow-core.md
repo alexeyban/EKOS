@@ -243,6 +243,28 @@ Each line of the plan's parity table is a requirement of this RFC; none is dropp
 | `git` for `sync` commits | unchanged: the runner image carries `git` |
 | Dashboard marts not orchestrated yet (RFC 0248) | in scope: dashboard marts are assets like any mart |
 
+## 11a. As built
+
+**P5.4 (2026-12-22, ekos-lakehouse `crates/flow-core`, `crates/flow-exec`, `crates/ekos-flow`; devlog_79).**
+- `Store` has two calls more than §9 names: `release`, which gives the lease up on a clean stop, and a run-request
+  inbox (`submit`, `requests_after`). A client asks for a run without the lease, and the holder turns the request into
+  `RunCreated`, deduplicated by run id.
+- Positions in the log are explicit (`after + i`) on both SQL stores; PostgreSQL locks the lease row in every append.
+- The planner's batch is built as §6 says: one fenced append per tick, then the starts.
+- Measured with steps that finish at once:
+
+  | Graph | Scheduling time | Slowest tick | Peak memory |
+  | --- | --- | --- | --- |
+  | iDempiere, 1,702 steps | 0.07 s (28 ticks) | 5.5 ms | 7 MB |
+  | 5,000 steps | 0.47 s | | |
+  | 20,002 steps | 6.9 s | 83 ms | |
+
+**What the mutation tests showed about §4.1.** Rule 3's length fence and rule 1's "an intent never received is
+started, not lost" each fail the property test when removed. The epoch fence and writing the intent before the
+start do not fail it. With a deterministic attempt key that the executor deduplicates, and decisions made from a
+prefix of the log, the length fence alone keeps the log consistent. Both stay: the epoch stops a deposed scheduler
+working, and the intent keeps an unrecorded attempt from running once runs can be cancelled.
+
 ## 12. Not in this RFC, or not yet
 
 Time partitions (F3); active-active schedulers (F4); merging the console's two run models (F5); executors beyond
