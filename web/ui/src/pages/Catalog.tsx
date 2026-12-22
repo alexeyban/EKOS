@@ -192,7 +192,7 @@ function Overview({ workspace, home }: { workspace: string; home: ReturnType<typ
         <Tile label="columns" value={h.assets.by_type.column ?? 0} />
         <Tile label="quality rules" value={h.quality.rules} />
         <Tile label="products" value={h.products.length} to={search({ type: "product" })} />
-        <Tile label="glossary terms" value={h.terms.total} to={search({ type: "term" })} />
+        <Tile label="glossary terms" value={h.terms.total} to={`/w/${workspace}/catalog/glossary`} />
       </section>
       {!h.current_compile && (
         <p className="muted">No compiled model was found: objects from earlier compiles may be listed.</p>

@@ -3502,8 +3502,18 @@ a Vite + React app (`web/ui/`).
     search lives in the address bar, so it can be linked to.
   - **Asset pages:** description with its source; quality with each rule's last result and the trend; owner, terms
     and labels (with their propagation path); lineage; review and sign-off; columns; evidence.
-  - **Reads only:** every view reads one `ekos govern home|search|asset --json` (`GET
+  - **Reads:** every view reads one `ekos govern home|search|asset --json` (`GET
     /api/workspaces/<id>/catalog[/search|/asset]`).
+  - **Glossary** (RFC 0316 §2, `…/catalog/glossary`): every term with its status, filtered by domain, status and
+    text; a new draft; drafts proposed from business meanings, loaded on request (they read the whole ledger:
+    48.7 s on iDempiere), each added as a draft with its meaning. A **term page** shows the definition and where
+    it came from, what changed since the approval (field by field, against the approved version), who may decide
+    (the term's owner and its domain's owners), what a change reaches through lineage, the linked assets and every
+    version. Editing writes a new version (`ekos govern term add`, `operate`); **Approve** and **Deprecate** run the
+    human-only `ekos govern term approve|deprecate` (`review`; an API token never has it) with `--as` set to the
+    signed-in person. Without a signed-in identity (token or local mode) a decision is recorded as
+    `token:<name>`/`local:<name>`, and the CLI accepts it only when the owner is named that way. Routes
+    `GET /api/workspaces/<id>/glossary[/term|/proposals|/domains]`, `POST …/glossary/term[/approve|/deprecate]`.
 
 - **Phase 1** (RFC 0129): a persisted workspace registry, a supervisor that spawns and restarts
   one `ekos mcp serve --tcp` per workspace on its own, and a statistics dashboard

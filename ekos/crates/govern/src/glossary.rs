@@ -151,6 +151,80 @@ pub fn history(objects: &[KirObject], id: &KirId) -> Vec<(String, Term)> {
         .collect()
 }
 
+/// One field of a term that differs from the version its approval was given to (RFC 0316 §2.3).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FieldChange {
+    /// `definition`, `synonyms`, `parent` or `links`: what an approval is bound to.
+    pub field: &'static str,
+    pub approved: serde_json::Value,
+    pub now: serde_json::Value,
+}
+
+/// What changed since the term was approved: the approved version is the newest one in `history` (oldest first)
+/// whose digest the approval names. `None` when the term was never approved, still is as approved, or the
+/// approved version is not in the history; then nothing can be compared.
+pub fn since_approval(history: &[Term], current: &Term) -> Option<Vec<FieldChange>> {
+    let approval = current.approval.as_ref()?;
+    if approval.digest == current.digest() {
+        return None;
+    }
+    let approved = history
+        .iter()
+        .rev()
+        .find(|t| t.digest() == approval.digest)?;
+    let sorted = |v: &[String]| {
+        let mut v = v.to_vec();
+        v.sort();
+        v.dedup();
+        v
+    };
+    let links = |t: &Term| sorted(&t.links.iter().map(|l| l.asset.clone()).collect::<Vec<_>>());
+    let pairs = [
+        (
+            "definition",
+            serde_json::json!(approved.definition.trim()),
+            serde_json::json!(current.definition.trim()),
+        ),
+        (
+            "synonyms",
+            serde_json::json!(sorted(&approved.synonyms)),
+            serde_json::json!(sorted(&current.synonyms)),
+        ),
+        (
+            "parent",
+            serde_json::json!(approved.parent),
+            serde_json::json!(current.parent),
+        ),
+        (
+            "links",
+            serde_json::json!(links(approved)),
+            serde_json::json!(links(current)),
+        ),
+    ];
+    Some(
+        pairs
+            .into_iter()
+            .filter(|(_, a, n)| a != n)
+            .map(|(field, approved, now)| FieldChange {
+                field,
+                approved,
+                now,
+            })
+            .collect(),
+    )
+}
+
+/// Who may approve or deprecate a term: its owner and the owners of its domain, in that order, once each.
+pub fn deciders(term: &Term, domain_owners: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = term.owner.iter().cloned().collect();
+    for o in domain_owners {
+        if !out.contains(o) {
+            out.push(o.clone());
+        }
+    }
+    out
+}
+
 /// The terms an asset carries: linked to it, or to its table when it is a column.
 pub fn terms_of<'a>(terms: &'a [Term], idx: &Index, qualified_name: &str) -> Vec<&'a Term> {
     let table = idx
@@ -177,7 +251,7 @@ pub struct Proposal {
     pub source: String,
     /// The proposal's own status where it came from (a business meaning's review status).
     pub status: String,
-    /// A term already in the glossary under that name, if any.
+    /// The term drafted from this meaning, under whatever name, or else one already named like it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub existing: Option<String>,
 }
@@ -246,15 +320,18 @@ pub fn proposals(
                 }
             }
         }
+        let source = format!("concept:{}", o.id.0);
         out.push(Proposal {
+            // Drafted from this meaning (under any name), else a term of the same name.
             existing: terms
                 .iter()
-                .find(|t| t.name.eq_ignore_ascii_case(&o.name))
+                .find(|t| t.source == source)
+                .or_else(|| terms.iter().find(|t| t.name.eq_ignore_ascii_case(&o.name)))
                 .map(Term::key),
             name: o.name.clone(),
             definition,
             links: links.into_iter().collect(),
-            source: format!("concept:{}", o.id.0),
+            source,
             status: text("status"),
         });
     }

@@ -641,3 +641,17 @@
 .cat-trend span.warn {
   background: var(--warn, #c93);
 }
+
+/* RFC 0316 §2 (console P6.12): the glossary. */
+.gl-form {
+  display: grid;
+  gap: var(--sp-2, 0.5rem);
+  max-width: 44rem;
+}
+.gl-changes th,
+.gl-changes td {
+  padding: 0.25rem 1rem 0.25rem 0;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}

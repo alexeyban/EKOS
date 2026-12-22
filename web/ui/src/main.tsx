@@ -118,6 +118,14 @@ const router = createBrowserRouter([
             lazy: () => import("./pages/CatalogAsset").then((m) => ({ Component: m.CatalogAsset })),
           },
           {
+            path: "catalog/glossary",
+            lazy: () => import("./pages/Glossary").then((m) => ({ Component: m.Glossary })),
+          },
+          {
+            path: "catalog/term",
+            lazy: () => import("./pages/GlossaryTerm").then((m) => ({ Component: m.GlossaryTerm })),
+          },
+          {
             path: "transformations",
             lazy: () =>
               import("./pages/Transformations").then((m) => ({ Component: m.Transformations })),

@@ -398,6 +398,15 @@ fn a_glossary_term_is_drafted_from_a_business_meaning_and_approved_by_its_owner(
     );
     assert_eq!(page["terms"][0]["term"], "Marketing/Preferred customer");
     assert_eq!(page["terms"][0]["status"], "draft");
+    // The meaning is no longer offered as new: its draft is named differently, but came from it.
+    let again = json(&ws, &["govern", "term", "propose", "--json"]);
+    let p = again["proposals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "PreferredCustomers")
+        .unwrap();
+    assert_eq!(p["existing"], "Marketing/Preferred customer");
     assert_eq!(page["terms"][0]["how"], "concept");
     let table_page = json(
         &ws,
@@ -497,6 +506,20 @@ fn a_glossary_term_is_drafted_from_a_business_meaning_and_approved_by_its_owner(
         history,
         ["draft", "approved", "changed"],
         "every version is kept"
+    );
+    // What changed since the approval, read against the approved version; who may approve it again.
+    assert_eq!(shown["since_approval"][0]["field"], "definition");
+    assert_eq!(
+        shown["since_approval"][0]["approved"],
+        "customer.c_preferred_cust_flag IN ('Y')"
+    );
+    assert_eq!(shown["since_approval"].as_array().unwrap().len(), 1);
+    assert!(
+        shown["deciders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d == "ann")
     );
 
     ok(

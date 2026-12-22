@@ -725,16 +725,32 @@ pub fn term(c: &Catalog, ledger: &dyn KnowledgeReader, key: &str) -> Result<Valu
         ReadError::NotFound(format!("no term {key}; terms are named <domain>/<name>"))
     })?;
     let id = Term::id(&t.domain, &t.name);
-    let versions: Vec<Value> = ledger
-        .object_history(&id)?
+    let mut past = ledger.object_history(&id)?;
+    past.sort_by_key(|o| o.created_at);
+    let versions: Vec<(String, Term)> = past
         .iter()
-        .filter_map(|o| Term::from_object(o).map(|v| json!({ "at": o.created_at.to_rfc3339(), "status": v.status(), "definition": v.definition, "changed_by": v.changed_by })))
+        .filter_map(|o| Term::from_object(o).map(|v| (o.created_at.to_rfc3339(), v)))
         .collect();
+    let history: Vec<Value> = versions
+        .iter()
+        .map(|(at, v)| json!({ "at": at, "status": v.status(), "definition": v.definition, "changed_by": v.changed_by }))
+        .collect();
+    let terms: Vec<Term> = versions.into_iter().map(|(_, v)| v).collect();
+    let since = ekos_govern::glossary::since_approval(&terms, t);
+    let domain_owners: Vec<String> = c
+        .domains
+        .iter()
+        .find(|d| d.name == t.domain)
+        .map(|d| d.owners.clone())
+        .unwrap_or_default();
     let rels_of = |id: &KirId| ledger.relationships_for(id).unwrap_or_default();
     let impact = ekos_govern::glossary::impact(&c.index, t, &rels_of, 4);
     let mut v = term_summary(t);
-    v["history"] = json!(versions);
+    v["history"] = json!(history);
     v["impact"] = json!(impact);
+    v["since_approval"] = json!(since);
+    v["deciders"] = json!(ekos_govern::glossary::deciders(t, &domain_owners));
+    v["domain_known"] = json!(c.domains.iter().any(|d| d.name == t.domain));
     Ok(v)
 }
 

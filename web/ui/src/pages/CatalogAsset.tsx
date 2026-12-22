@@ -19,6 +19,7 @@ import {
   scoreWords,
   trendShares,
 } from "./catalog-shared";
+import { statusChip, termHref } from "./glossary-shared";
 import { ObjectPanel } from "./ObjectPanel";
 
 export function CatalogAsset() {
@@ -73,7 +74,7 @@ export function CatalogAsset() {
         <div className="cat-page">
           <About p={p} />
           {p.quality && <Quality p={p} />}
-          <Governance p={p} />
+          <Governance workspace={id} p={p} />
           <Lineage workspace={id} p={p} />
           <Review p={p} />
           {p.columns && p.columns.length > 0 && <Columns p={p} />}
@@ -292,7 +293,7 @@ function Lineage({ workspace, p }: { workspace: string; p: AssetPage }) {
   );
 }
 
-function Governance({ p }: { p: AssetPage }) {
+function Governance({ workspace, p }: { workspace: string; p: AssetPage }) {
   return (
     <section className="card" aria-label="governance">
       <h2 className="card-label">Owner, terms and labels</h2>
@@ -312,7 +313,10 @@ function Governance({ p }: { p: AssetPage }) {
         <ul className="sem-items">
           {p.terms.map((t) => (
             <li key={t.term} className="sem-item">
-              <strong>{t.term}</strong> <span className="chip small">{t.status}</span> {t.definition}
+              <Link to={termHref(workspace, t.term)}>
+                <strong>{t.term}</strong>
+              </Link>{" "}
+              <span className={statusChip(t.status)}>{t.status}</span> {t.definition}
             </li>
           ))}
         </ul>

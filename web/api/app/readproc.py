@@ -140,12 +140,28 @@ _GOVERN_VALUE = re.compile(r"^[A-Za-z0-9_.@:/ -]{1,120}$")
 _GOVERN_TEXT = re.compile(r"^[^\x00-\x1f\x7f]{1,400}$")
 
 
+_GOVERN_FIXED = (
+    ["home", "--json"],
+    ["term", "propose", "--json"],
+    ["domain", "list", "--json"],
+)
+_TERM_LIST_FLAGS = frozenset({"--domain", "--status"})
+
+
 def _check_govern(extra: list[str]) -> None:
-    """`home --json`, `search --json [<flag> <value>]… [-- <text>]`, `asset --json -- <name>`."""
-    if extra == ["home", "--json"]:
+    """`home --json`, `search --json [<flag> <value>]… [-- <text>]`, `asset --json -- <name>`, and
+    the glossary's reads: `term list --json [--domain|--status <value>]…`,
+    `term show --json -- <term>`, `term propose --json`, `domain list --json`."""
+    if extra in _GOVERN_FIXED:
         return
     if extra[:2] == ["asset", "--json"]:
         _check_after_dashes(extra[2:], required=True)
+        return
+    if extra[:3] == ["term", "show", "--json"]:
+        _check_after_dashes(extra[3:], required=True)
+        return
+    if extra[:3] == ["term", "list", "--json"]:
+        _check_govern_flags(extra[3:], _TERM_LIST_FLAGS)
         return
     if extra[:2] != ["search", "--json"]:
         raise ReadProcError(f"argv not on the read-only allowlist: govern {extra[:2]}")
@@ -155,12 +171,12 @@ def _check_govern(extra: list[str]) -> None:
     _check_after_dashes(rest[cut:], required=False)
 
 
-def _check_govern_flags(pairs: list[str]) -> None:
-    """`<flag> <value>` pairs: each flag a search filter, each value a plain name."""
+def _check_govern_flags(pairs: list[str], flags: frozenset[str] = _GOVERN_FLAGS) -> None:
+    """`<flag> <value>` pairs: each flag one of `flags`, each value a plain name."""
     if len(pairs) % 2:
         raise ReadProcError("a flag without its value")
     for flag, value in zip(pairs[::2], pairs[1::2], strict=True):
-        if flag not in _GOVERN_FLAGS or not _GOVERN_VALUE.match(value):
+        if flag not in flags or not _GOVERN_VALUE.match(value):
             raise ReadProcError(f"disallowed argument {flag!r}")
 
 

@@ -109,7 +109,9 @@ const NAME_RULES: &[(&str, PiiClass)] = &[
 /// matches the name run together (`CREDITCARDNUMBER`); a single word matches anywhere (`CustomerEmail`).
 fn fragment_matches(frag: &str, lower: &str, joined: &str) -> bool {
     if frag.len() <= 3 {
-        return lower.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| w == frag);
+        return lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| w == frag);
     }
     lower.contains(frag) || (frag.contains('_') && joined.contains(&frag.replace('_', "")))
 }
@@ -265,14 +267,38 @@ mod tests {
     /// address and `ss_net_profit` a national id.
     #[test]
     fn an_email_or_ip_address_is_not_postal_and_short_fragments_are_whole_words() {
-        assert_eq!(classify_name("c_email_address").map(|c| c.class), Some(PiiClass::Email));
-        assert_eq!(classify_name("EMAILADDRESS").map(|c| c.class), Some(PiiClass::Email));
-        assert_eq!(classify_name("client_ip_address").map(|c| c.class), Some(PiiClass::IpAddress));
-        assert_eq!(classify_name("billing_address").map(|c| c.class), Some(PiiClass::PostalAddress));
-        assert!(classify_name("ss_net_profit").is_none(), "`ssn` inside `ssnetprofit` is a coincidence");
-        assert_eq!(classify_name("customer_ssn").map(|c| c.class), Some(PiiClass::NationalId));
-        assert_eq!(classify_name("SSN").map(|c| c.class), Some(PiiClass::NationalId));
-        assert_eq!(classify_name("person_dob").map(|c| c.class), Some(PiiClass::DateOfBirth));
+        assert_eq!(
+            classify_name("c_email_address").map(|c| c.class),
+            Some(PiiClass::Email)
+        );
+        assert_eq!(
+            classify_name("EMAILADDRESS").map(|c| c.class),
+            Some(PiiClass::Email)
+        );
+        assert_eq!(
+            classify_name("client_ip_address").map(|c| c.class),
+            Some(PiiClass::IpAddress)
+        );
+        assert_eq!(
+            classify_name("billing_address").map(|c| c.class),
+            Some(PiiClass::PostalAddress)
+        );
+        assert!(
+            classify_name("ss_net_profit").is_none(),
+            "`ssn` inside `ssnetprofit` is a coincidence"
+        );
+        assert_eq!(
+            classify_name("customer_ssn").map(|c| c.class),
+            Some(PiiClass::NationalId)
+        );
+        assert_eq!(
+            classify_name("SSN").map(|c| c.class),
+            Some(PiiClass::NationalId)
+        );
+        assert_eq!(
+            classify_name("person_dob").map(|c| c.class),
+            Some(PiiClass::DateOfBirth)
+        );
         assert!(classify_name("adobe_asset_id").is_none());
     }
 

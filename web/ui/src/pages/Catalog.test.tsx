@@ -140,9 +140,12 @@ describe("catalog helpers", () => {
     expect(qualityChip(undefined)).toBe("chip");
   });
 
-  it("links a qualified name as a query parameter, and terms and products nowhere yet", () => {
+  it("links a qualified name as a query parameter, a term to its page and a product nowhere yet", () => {
     expect(assetHref("w", "a/b.c d")).toBe("/w/w/catalog/asset?name=a%2Fb.c%20d");
-    expect(resultHref("w", { type: "term", key: "sales/customer", name: "customer" })).toBeNull();
+    expect(resultHref("w", { type: "term", key: "sales/customer", name: "customer" })).toBe(
+      "/w/w/catalog/term?key=sales%2Fcustomer",
+    );
+    expect(resultHref("w", { type: "product", key: "orders", name: "orders" })).toBeNull();
     expect(resultHref("w", { type: "table", qualified_name: "db/s.t", name: "t" })).toBe(assetHref("w", "db/s.t"));
   });
 

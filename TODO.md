@@ -7873,7 +7873,9 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [ ] P6.10 slice 2: a vector signal (entries need embeddings); the MCP server and console hold the catalog and its BM25 index (a CLI call is 2.3 s, mostly opening the ledger)
 - [x] P6.11 slice 1: console Catalog — home (`ekos govern home`, one ledger read), search with filters in the address bar, asset page with every built facet; P6.8 fix: a re-declared dbt source never becomes the model asset's object (devlog_424)
 - [ ] P6.11 slice 2: recently changed assets and the reader's own queue on the home; hold the catalog open between requests
-- [ ] P6.12–P6.15 console: glossary pages, lineage page, quality/product pages and estate health, policies and requests
+- [x] P6.12 slice 1: console Glossary — list with filters, proposals on request (added as drafts with their meaning), term page with changes since approval, deciders, impact, versions; edit (`operate`), approve/deprecate (`review`, human-only); a proposal drafted under another name is matched by source (devlog_425)
+- [ ] P6.12 slice 2: a glossary review subject (accept, rename, reject) so terms are part of step 3's sign-off; cache `term propose` (48.7 s on iDempiere); parent as a link to the parent term; term hierarchy view
+- [ ] P6.13–P6.15 console: lineage page, quality/product pages and estate health, policies and requests
 - [ ] P6.16 OpenLineage out (ekos-flow, ekos-cdc) and in
 - [ ] P6.17 policy compiler; row filters and column masks at the SQL endpoint; audit (second release step)
 - [ ] P6.18 Superset synchronisation (second release step)

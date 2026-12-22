@@ -2,7 +2,8 @@
 
 use ekos_govern::assets::build;
 use ekos_govern::glossary::{
-    Approval, Link, Status, Term, history, impact, latest, proposals, terms_of,
+    Approval, Link, Status, Term, deciders, history, impact, latest, proposals, since_approval,
+    terms_of,
 };
 use ekos_kir::{KirObject, KirRelationship, ObjectKind, RelationshipKind};
 use serde_json::json;
@@ -159,4 +160,49 @@ fn a_column_carries_its_tables_terms_and_impact_follows_lineage() {
             .is_some_and(|v| v.iter().any(|q| q.contains("gold"))),
         "depth limits the walk"
     );
+}
+
+#[test]
+fn what_changed_since_approval_is_read_against_the_approved_version() {
+    let mut t = term();
+    let draft = t.clone();
+    assert_eq!(
+        since_approval(std::slice::from_ref(&draft), &t),
+        None,
+        "never approved"
+    );
+    t.approval = Some(Approval {
+        by: "ann".into(),
+        at: "2026-12-22T10:00:00Z".into(),
+        digest: t.digest(),
+    });
+    let approved = t.clone();
+    assert_eq!(
+        since_approval(&[draft.clone(), approved.clone()], &t),
+        None,
+        "still as approved"
+    );
+    // An owner change is not bound by the approval; a definition and a link are.
+    t.owner = Some("bob".into());
+    t.definition = "A customer with the flag Y".into();
+    t.links.push(Link {
+        asset: "script/postgres/customer.c_vip".into(),
+        how: "person".into(),
+    });
+    let changes = since_approval(&[draft, approved, t.clone()], &t).expect("approved once");
+    let fields: Vec<&str> = changes.iter().map(|c| c.field).collect();
+    assert_eq!(fields, ["definition", "links"]);
+    assert_eq!(changes[0].approved, json!("A customer flagged Y"));
+    assert_eq!(changes[1].now.as_array().map(Vec::len), Some(2));
+    // The approved version is not in the history: nothing to compare with, never a guess.
+    assert_eq!(since_approval(&[t.clone()], &t), None);
+}
+
+#[test]
+fn a_term_is_decided_by_its_owner_and_its_domains_owners() {
+    let t = term();
+    assert_eq!(deciders(&t, &["lee".into(), "ann".into()]), ["ann", "lee"]);
+    let mut nobody = term();
+    nobody.owner = None;
+    assert!(deciders(&nobody, &[]).is_empty());
 }

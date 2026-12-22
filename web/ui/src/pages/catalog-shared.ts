@@ -197,9 +197,11 @@ export function assetHref(workspace: string, nameOrId: string): string {
   return `/w/${workspace}/catalog/asset?name=${encodeURIComponent(nameOrId)}`;
 }
 
-/** Where a search result goes: an asset's page; a term or product has no page yet, so none. */
+/** Where a search result goes: an asset's or a term's page; a product has no page yet, so none. */
 export function resultHref(workspace: string, item: SearchItem): string | null {
-  return item.qualified_name ? assetHref(workspace, item.qualified_name) : null;
+  if (item.qualified_name) return assetHref(workspace, item.qualified_name);
+  if (item.type === "term" && item.key) return `/w/${workspace}/catalog/term?key=${encodeURIComponent(item.key)}`;
+  return null;
 }
 
 /** A table's labels by column (the part of the node after the table's qualified name). */
