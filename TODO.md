@@ -7848,6 +7848,17 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.24 migration guide (`docs/migrating-to-native.md`), Dolibarr demo re-recorded on the native stack (lakehouse devlog_76; kit unpublished)
 - [ ] DBeaver itself against the endpoint (its queries and JDBC driver were tried)
 
+## Phase 7, EKOS Studio (plan `~/Pictures/EKOS Studio Phase 7 plan.md`, 2026-12-23; RFCs to be 0319 and 0320)
+
+Spike notes: `docs/plans/ekos-studio-spikes.md`.
+
+- [x] P7.1 fork audit: one upstream file changed (`superset/initialization/__init__.py`, seven lines registering the API and view), removable through `FLASK_APP_MUTATOR`; 2,474 lines of EKOS package; every Superset internal it imports exists in 6.1.0
+- [ ] P7.2 extension spike: read. 6.1.0 and 7.0.0rc3 offer backend routes and MCP tools but view slots in SQL Lab only; the dashboard, explore and list-view slots are on upstream `master` (#46176, 2026-12-01), not released. Not yet run: a built extension
+- [x] P7.3 upgrade spike: a copy of the Dolibarr BI metadata, 4.1.1 → 6.1.0 with the official image: 18 revisions, every EKOS object unchanged and rendering; EKOS's package registered from configuration only; fork tests 182 passed, 1 skipped on both 4.1.1 and 6.1.0
+- [ ] P7.4 framing spike: measured `X-Frame-Options: SAMEORIGIN`, `SameSite=Lax`, a cross-origin frame refused; 6.1.0 serves under `SUPERSET_APP_ROOT`, so the console can proxy it at `/bi/`. Not yet run: the proxy, the Windows and macOS webviews
+- [ ] P7.5 RFC 0319 (Superset integration, fork policy) and RFC 0320 (shell, identity, install, upgrade)
+- [ ] P7.6–P7.24 (lanes A, B, C, proof)
+
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
 Documentation (ekos.dev, site repository e36fec9, 02969e3, 2d71d1f; **deployed 2026-12-23** at the owner's word):
