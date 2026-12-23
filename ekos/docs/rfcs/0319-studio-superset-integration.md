@@ -1,6 +1,6 @@
 # RFC 0319: EKOS Studio — Superset integration and fork policy
 
-**Status:** proposed (2026-12-23). It waits for the owner's decisions S1, S2, S7 and S8 (§3).
+**Status:** accepted (2026-12-23, by the owner), with decisions S1, S2, S7 and S8 as proposed in §3.
 **Program:** RFC 0299 (Data Platform), Phase 7. The Phase 7 plan of 2026-12-23 calls this "RFC 0290". That number
 was taken (the Talend generated-data sandbox), and RFC 0299 had reserved 0319 for it. Plan subtasks P7.6–P7.12.
 **With:** RFC 0320 (shell, identity, install, upgrade).
@@ -43,7 +43,7 @@ So the integration has **two stages**. The order of work does not depend on upst
 
 ## 3. Decisions for the owner
 
-| # | Decision | Proposed, with the reason |
+| # | Decision | Taken (as proposed), with the reason |
 |---|---|---|
 | S1 | Target Superset version | **6.1.0 now** (the latest stable; the upgrade is measured lossless). Then **the first release that carries `master`'s dashboard and explore slots**: stage 2, one deliberate upgrade. No release candidate and no `master` build in a published Studio set |
 | S2 | Extension or fork | **No fork.** On 6.1.0 the EKOS code is a Python package installed into the upstream image and registered by configuration (bin 2 of §4.1). In stage 2 the dashboard and chart parts become a Superset extension (bin 1). The patch bin starts and stays empty |
@@ -205,3 +205,39 @@ for a product, because any caller could name anyone. In Studio:
 
 The shell, the proxy, identity, the install and the upgrade commands are RFC 0320. Policy compilation itself
 (RFC 0318's model into rules) is ekos-govern's P6.17–P6.18; this RFC only consumes its output in Superset.
+
+## 9. Implementation log
+
+### 9.1 P7.6, 2026-12-23 (`alexeyban/ekos-superset`, branch `studio`, commits `52a88e4`, `4f943df`)
+
+- **No fork.** The branch holds 39 files: the package `src/ekos_superset/` (renamed from `superset.ekos_ai`; the API
+  path `/api/v1/ekos_ai`, permissions, the `ekos_ai_usage` table and every `EKOS_AI_*` setting keep their names),
+  its tests, `Dockerfile` (`FROM apache/superset:6.1.0`, the package and the three drivers installed with `uv`),
+  `PATCHES.md` (empty), MIT. The fork's last state is the tag `ekos-4.1.1-fork`.
+- **Registration:** `ekos_superset.register.register` is `FLASK_APP_MUTATOR`. On the upgraded Dolibarr metadata it
+  registered the same four routes as the patch: `/sources` 401 without sign-in, `/sql` and `/dashboard` 405 to a
+  GET, `/ekos-ai/` 302 to the login.
+- **Zero patches, measured:** `scripts/check-no-patches.sh` hashes every file of the `superset` package in the
+  built and the upstream image. 2,425 were identical; an image with one line appended to
+  `superset/initialization/__init__.py` fails it. CI runs it on every build.
+- **Tests:** 190 passed in the built image, with nothing skipped (the DuckDB test now runs, the image having
+  DuckDB). Two of them are new: the registration, and the Ask page's messages.
+- **Upgrade:** a copy of the Dolibarr BI metadata (4.1.1) was migrated by the new image (18 revisions, exit 0).
+  Datasets, columns, metrics, charts, dashboard links and users were unchanged. In a browser the certified
+  dashboard rendered its health header and three charts, and the Ask page and its menu entry were there.
+- **Found:**
+  - **Opening a dashboard in 6.1 rewrites its label colours.** It converts `json_metadata.shared_label_colors` to
+    6.x's form and adds `map_label_colors`. The migration alone leaves the field unchanged (checked on a copy never
+    opened), and P7.3's note was corrected. RFC 0258's drift check compares layouts and charts, so it is not
+    affected.
+  - **The login page leaves a stale message.** Superset 6.1's login page posts an event to `/superset/log/` before
+    sign-in, which leaves "Access is Denied" queued in the session. 4.1.1 does not. Superset's own React pages
+    never show queued messages, so the Ask page was the first page to show it. Now the Ask page takes queued
+    messages and shows none (`{% block messages %}`).
+- **CI:** build, the patch check, the tests and the push pass; the image is
+  `ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.25`. `latest` stays on the 4.1.1 image until deployments move.
+- **Left (the owner's acts):**
+  - making `studio` the repository's default branch;
+  - the Azure demo's PostgreSQL metadata, upgraded on a copy;
+  - moving the live Dolibarr BI stack, whose volume is the demo's, after a backup.
+

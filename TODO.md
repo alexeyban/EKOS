@@ -7859,7 +7859,10 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [x] P7.4 framing spike (Chromium): a cross-origin frame is refused (`X-Frame-Options: SAMEORIGIN`, `SameSite=Lax`); behind a same-origin proxy with `SUPERSET_APP_ROOT=/bi` one sign-in frames the dashboard with its charts and the extension's banner
 - [ ] P7.4 follow-up: the Windows (WebView2) and macOS (WKWebView) desktop webviews, and WebKitGTK in the desktop app (need those systems)
 - [x] P7.5 RFC 0319 (Superset integration, fork policy) and RFC 0320 (shell, identity, install, upgrade) written, **proposed** 2026-12-23; waiting for the owner's acceptance and decisions S1–S9 (proposals in each RFC's §3: 6.1.0 now and the first release with the dashboard slots later, no fork, Superset trusting the console's `/bi/` proxy instead of a second sign-in, Superset on a laptop by container)
-- [ ] P7.6–P7.24 (lanes A, B, C, proof)
+- [x] P7.6 (mostly): `alexeyban/ekos-superset` branch `studio` is no fork — package `ekos_superset` on unmodified `apache/superset:6.1.0`, registered by `FLASK_APP_MUTATOR`; `scripts/check-no-patches.sh` (2,425 files identical, planted change caught); 190 tests in the image; CI image `ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.25`; Dolibarr metadata copy upgraded, dashboard + Ask page checked in a browser (devlog_431)
+- [ ] P7.6 left (owner's acts): the repository's default branch `ekos-4.1.1` → `studio`; the Azure demo's PostgreSQL metadata upgraded on a copy; the live Dolibarr BI stack (volume `ekos-doli-bi_superset-home`) moved to the 6.1.0 image after a backup
+- [ ] Upstream issue (owner's): Superset 6.1's login page posts to `/superset/log/` before sign-in and leaves "Access is Denied" queued for the next server-rendered page
+- [ ] P7.7–P7.24 (lanes A, B, C, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 

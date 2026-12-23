@@ -1,6 +1,6 @@
 # RFC 0320: EKOS Studio — one shell, one sign-in, one install
 
-**Status:** proposed (2026-12-23). It waits for the owner's decisions S3, S4, S5, S6 and S9 (§3).
+**Status:** accepted (2026-12-23, by the owner), with decisions S3, S4, S5, S6 and S9 as proposed in §3.
 **Program:** RFC 0299 (Data Platform), Phase 7. The Phase 7 plan of 2026-12-23 calls this "RFC 0291". That number
 was taken (Pentaho repositories), and RFC 0299 had reserved 0320 for it. Plan subtasks P7.13–P7.24.
 **With:** RFC 0319 (Superset integration and fork policy).
@@ -36,7 +36,7 @@ from a source database to an answered question without knowing which component d
 
 ## 3. Decisions for the owner
 
-| # | Decision | Proposed, with the reason |
+| # | Decision | Taken (as proposed), with the reason |
 |---|---|---|
 | S3 | The name | "EKOS Studio" names the installed set; the desktop app keeps its name, EKOS.DEV. Decide before any public mention |
 | S4 | Identity for team installs | **Bring your own OIDC provider for the console**, as today (Entra ID, Keycloak, Dex, Google); none bundled. **Superset does not sign in on its own:** it trusts the console's proxy (§4.3). This replaces the plan's "the console as issuer for single-user installs". One mechanism then serves every install, and no second token format is needed |

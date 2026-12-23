@@ -123,7 +123,7 @@ The secret key is the demo's, passed from its container's environment through a 
 |---|---|
 | `superset db upgrade` with the official `apache/superset:6.1.0` | exit 0; 18 revisions, `48cbb571fa3a` → `4b2a8c9d3e1f` |
 | Rows | datasets 3 → 3, columns 6 → 6, metrics 3 → 3, charts 3 → 3, dashboards 2 → 2, chart links 3 → 3, users 1 → 1 |
-| Content | dataset SQL, metric expressions, chart parameters, dashboard layouts, `certified_by` and `json_metadata` byte for byte unchanged |
+| Content | dataset SQL, metric expressions, chart parameters, dashboard layouts, `certified_by` and `json_metadata` byte for byte unchanged **by the migration**. Corrected in P7.6: opening a dashboard in 6.1 then rewrites its `json_metadata` label colours (`shared_label_colors` to a list, `map_label_colors` added); this comparison had been made before the dashboard was opened |
 | The UI (6.1.0, with the image's DuckDB pins over the marts, read-only) | the certified dashboard renders: the health header ("Data pipeline: trusted · data as of 2026-12-18 12:52 UTC"), the certification badge and three charts with data. The other dashboard is empty, as it already was in 4.1.1 |
 | EKOS's package registered by `FLASK_APP_MUTATOR` only, no patched file | 4 routes. `/api/v1/ekos_ai/sources` 401 without sign-in, the POST routes 405 to a GET, `/ekos-ai/` 302 to the login |
 | The fork's committed unit tests (`git archive ekos-4.1.1`) in the official image | 6.1.0: 182 passed, 1 skipped. 4.1.1: 182 passed, 1 skipped. The skip needs DuckDB, which neither official image has |
