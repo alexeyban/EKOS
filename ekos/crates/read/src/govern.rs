@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 17;
+pub const INDEX_VERSION: u32 = 18;
 
 pub struct Catalog {
     pub index: Index,
@@ -46,6 +46,8 @@ pub struct Catalog {
     pub column_edges: ekos_govern::labels::Edges,
     pub policies: Vec<ekos_govern::policies::Policy>,
     pub requests: Vec<ekos_govern::policies::Request>,
+    pub ol_runs: Vec<ekos_govern::openlineage::Run>,
+    pub imported: ekos_govern::openlineage::Imported,
     /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
     pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
@@ -88,6 +90,11 @@ pub struct Cached {
     pub policies: Vec<ekos_govern::policies::Policy>,
     #[serde(default)]
     pub requests: Vec<ekos_govern::policies::Request>,
+    /// OpenLineage runs other tools posted, and what they add: external assets (in `assets`) and imported edges.
+    #[serde(default)]
+    pub ol_runs: Vec<ekos_govern::openlineage::Run>,
+    #[serde(default)]
+    pub imported: ekos_govern::openlineage::Imported,
 }
 
 #[derive(serde::Deserialize)]
@@ -195,11 +202,15 @@ pub fn build_index(
     let product_drafts = ekos_govern::products::proposals(&index, &all);
     let descriptions = descriptions(&index, &list);
     let (policies, requests) = ekos_govern::policies::latest(&list);
+    let ol_runs = ekos_govern::openlineage::latest(&list);
+    let imported = ekos_govern::openlineage::import(&index, &ol_runs);
+    let mut assets = index.assets;
+    assets.extend(imported.externals.iter().cloned());
     Ok(Cached {
         key,
         current_known: current.is_some(),
         duplicates: index.duplicates,
-        assets: index.assets,
+        assets,
         domains: ekos_govern::domains::latest(&list),
         terms: ekos_govern::glossary::latest(&list),
         column_edges: edges,
@@ -212,6 +223,8 @@ pub fn build_index(
         descriptions,
         policies,
         requests,
+        ol_runs,
+        imported,
     })
 }
 
@@ -247,6 +260,8 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         descriptions: cached.descriptions,
         policies: cached.policies,
         requests: cached.requests,
+        ol_runs: cached.ol_runs,
+        imported: cached.imported,
         column_edges: cached.column_edges,
         places,
         review,
@@ -1208,11 +1223,25 @@ pub fn lineage(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Resul
     let g = match level {
         Level::Table => {
             let rels_of = |id: &KirId| ledger.relationships_for(id).unwrap_or_default();
-            ekos_govern::lineage::tables(&c.index, a, direction, depth, &rels_of, &overlays)
+            ekos_govern::lineage::tables(
+                &c.index,
+                a,
+                direction,
+                depth,
+                &rels_of,
+                &overlays,
+                &c.imported,
+            )
         }
-        Level::Column => {
-            ekos_govern::lineage::columns(&c.index, a, direction, depth, &c.column_edges, &overlays)
-        }
+        Level::Column => ekos_govern::lineage::columns(
+            &c.index,
+            a,
+            direction,
+            depth,
+            &c.column_edges,
+            &overlays,
+            &c.imported,
+        ),
     };
     // What the steps outside the catalog reached, by kind: a reader sees what is not drawn.
     let mut outside: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
@@ -1437,4 +1466,40 @@ pub fn audit(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Result<
         "total": total, "events": events,
         "not_yet": ["access decisions at the SQL endpoint (who read what, under which policy): recorded once P6.17 enforces policies"],
     }))
+}
+
+// ── OpenLineage in (RFC 0317 §5) ──
+
+/// `govern_openlineage`: every run other tools posted — job, run, state, events, each dataset with the asset it
+/// matched (or its external asset), what was dropped — and how many imported edges the runs add.
+pub fn openlineage_runs(c: &Catalog) -> Value {
+    let side = |ds: &[ekos_govern::openlineage::Dataset]| -> Vec<Value> {
+        ds.iter()
+            .map(|d| {
+                let asset = c.imported.matched.get(&d.key());
+                json!({
+                    "namespace": d.namespace, "name": d.name, "asset": asset,
+                    "external": asset.is_some_and(|a| a.starts_with("openlineage/")),
+                    "fields": d.fields.len(), "column_lineage": d.column_lineage.len(), "counts": d.counts,
+                })
+            })
+            .collect()
+    };
+    let runs: Vec<Value> = c
+        .ol_runs
+        .iter()
+        .map(|r| {
+            json!({
+                "job": format!("{}.{}", r.job_namespace, r.job_name), "run_id": r.run_id, "state": r.state(),
+                "events": r.events, "inputs": side(&r.inputs), "outputs": side(&r.outputs), "dropped": r.dropped,
+            })
+        })
+        .collect();
+    json!({
+        "total": runs.len(),
+        "runs": runs,
+        "imported_edges": { "tables": c.imported.tables.len(), "columns": c.imported.columns.len() },
+        "external_assets": c.imported.externals.len(),
+        "note": "imported edges are proposals: they never replace or remove a compiled edge; an imported edge against a compiled one is listed as a contradiction on the lineage page",
+    })
 }

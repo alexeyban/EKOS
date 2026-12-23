@@ -7,6 +7,7 @@
 
 use crate::assets::{Asset, AssetType, Index, Layer, is};
 use crate::labels::Edges;
+use crate::openlineage::Imported;
 use ekos_kir::{KirId, KirRelationship};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -78,8 +79,8 @@ pub struct Edge {
     /// How it is known: `depends_on`, `feeds_into`, `reads`, `writes`, `same_table` (the source table loaded as
     /// bronze), `column_lineage` (dbt), `copied` (a bronze column from its source column).
     pub via: &'static str,
-    /// `compiled` (static, from code), or `name` (the same table matched by name across layers, unconfirmed).
-    /// `observed` and `imported` come with OpenLineage (P6.16).
+    /// `compiled` (static, from code), `name` (the same table matched by name across layers, unconfirmed), or
+    /// `imported` (another tool's OpenLineage run event, a proposal: RFC 0317 §5).
     pub origin: &'static str,
     /// The relationship's evidence ids, when it has any.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -101,6 +102,9 @@ pub struct Graph {
     /// Those objects, for the caller to name by kind (`outside_kinds`); never drawn.
     #[serde(skip)]
     pub outside_ids: Vec<KirId>,
+    /// Imported edges that run against a compiled one (the reverse of a compiled edge): a conflict to look at,
+    /// never an overwrite.
+    pub contradictions: Vec<Edge>,
     pub not_yet: Vec<&'static str>,
 }
 
@@ -108,7 +112,7 @@ pub struct Graph {
 pub const NOT_YET: &[&str] = &[
     "measures and charts: the Superset end lives in ekos-lakehouse (`lakehouse trace`)",
     "unresolved references as open ends (RFC 0233)",
-    "observed and imported edges (OpenLineage, P6.16)",
+    "edges observed in EKOS's own runs (OpenLineage out from ekos-flow and ekos-cdc, P6.16 slice 2)",
 ];
 
 /// The overlays a node shows, both by node name: a column's quality is its own rules' band, never its table's.
@@ -142,6 +146,7 @@ struct Walk<'a> {
     outside: usize,
     outside_ids: HashSet<KirId>,
     overlays: &'a Overlays<'a>,
+    imported: &'a Imported,
 }
 
 impl<'a> Walk<'a> {
@@ -237,7 +242,7 @@ fn same_table<'b>(idx: &'b Index, a: &Asset, up: bool) -> Vec<&'b Asset> {
         .collect()
 }
 
-fn walk<'a>(idx: &'a Index, overlays: &'a Overlays<'a>) -> Walk<'a> {
+fn walk<'a>(idx: &'a Index, overlays: &'a Overlays<'a>, imported: &'a Imported) -> Walk<'a> {
     Walk {
         idx,
         nodes: BTreeMap::new(),
@@ -246,7 +251,13 @@ fn walk<'a>(idx: &'a Index, overlays: &'a Overlays<'a>) -> Walk<'a> {
         outside: 0,
         outside_ids: HashSet::new(),
         overlays,
+        imported,
     }
+}
+
+/// The runs that reported an imported edge, as its evidence (at most three).
+fn runs_of(runs: &BTreeSet<String>) -> Vec<String> {
+    runs.iter().take(3).cloned().collect()
 }
 
 /// The directions a walk takes: upstream (`true`), downstream (`false`), or both.
@@ -335,6 +346,20 @@ fn table_step<'b>(
     for b in same_table(w.idx, a, up) {
         next.push((b, oriented(up, a, b, "same_table", "name", vec![])));
     }
+    let idx = w.idx;
+    for ((from, to), runs) in &w.imported.tables {
+        let other = match (up, from == &a.qualified_name, to == &a.qualified_name) {
+            (true, false, true) => from,
+            (false, true, false) => to,
+            _ => continue,
+        };
+        if let Some(b) = idx.by_qualified_name(other) {
+            next.push((
+                b,
+                oriented(up, a, b, "openlineage", "imported", runs_of(runs)),
+            ));
+        }
+    }
     next.sort_by(|x, y| x.1.cmp(&y.1));
     next
 }
@@ -372,6 +397,7 @@ pub fn tables(
     depth: usize,
     rels_of: &dyn Fn(&KirId) -> Vec<KirRelationship>,
     overlays: &Overlays<'_>,
+    imported: &Imported,
 ) -> Graph {
     let depth = depth.clamp(1, MAX_DEPTH);
     let start = if root.asset_type == AssetType::Column {
@@ -379,7 +405,7 @@ pub fn tables(
     } else {
         root
     };
-    let mut w = walk(idx, overlays);
+    let mut w = walk(idx, overlays, imported);
     w.node(&start.qualified_name, start, 0);
     for &up in sides(direction) {
         walk_tables(&mut w, start, up, depth, rels_of);
@@ -414,8 +440,25 @@ fn table_of(idx: &Index, node: &str) -> Option<Asset> {
     idx.by_qualified_name(t).cloned()
 }
 
-/// A column edge, oriented as data moves: a source or script column into bronze is a copy matched by name.
-fn column_edge(idx: &Index, from: String, to: String) -> Edge {
+/// A column edge, oriented as data moves: a source or script column into bronze is a copy matched by name; a pair
+/// only an OpenLineage run reported is imported.
+fn column_edge(
+    idx: &Index,
+    from: String,
+    to: String,
+    imported: &Imported,
+    compiled: &Edges,
+) -> Edge {
+    let only_imported = !compiled.get(&from).is_some_and(|t| t.contains(&to));
+    if only_imported && let Some(runs) = imported.columns.get(&(from.clone(), to.clone())) {
+        return Edge {
+            from,
+            to,
+            via: "openlineage",
+            origin: "imported",
+            evidence: runs_of(runs),
+        };
+    }
     let layer = |x: &str| table_of(idx, x).map(|t| t.layer);
     let copied = matches!(
         (layer(&from), layer(&to)),
@@ -434,6 +477,7 @@ fn walk_columns(
     w: &mut Walk<'_>,
     starts: &[String],
     map: &HashMap<&str, Vec<&str>>,
+    compiled: &Edges,
     up: bool,
     depth: usize,
 ) {
@@ -458,7 +502,8 @@ fn walk_columns(
             } else {
                 (n.clone(), m.to_string())
             };
-            w.edges.insert(column_edge(w.idx, from, to));
+            w.edges
+                .insert(column_edge(w.idx, from, to, w.imported, compiled));
             if seen.insert(m.to_string()) {
                 queue.push_back((m.to_string(), d + 1));
             }
@@ -474,18 +519,33 @@ pub fn columns(
     depth: usize,
     edges: &Edges,
     overlays: &Overlays<'_>,
+    imported: &Imported,
 ) -> Graph {
     let depth = depth.clamp(1, MAX_DEPTH);
     let mut down: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut up: HashMap<&str, Vec<&str>> = HashMap::new();
-    for (from, tos) in edges {
-        for to in tos {
-            down.entry(from.as_str()).or_default().push(to.as_str());
-            up.entry(to.as_str()).or_default().push(from.as_str());
+    let pairs = edges
+        .iter()
+        .flat_map(|(f, ts)| ts.iter().map(move |t| (f.as_str(), t.as_str())))
+        .chain(
+            imported
+                .columns
+                .keys()
+                .map(|(f, t)| (f.as_str(), t.as_str())),
+        );
+    for (from, to) in pairs {
+        let d = down.entry(from).or_default();
+        if !d.contains(&to) {
+            d.push(to);
+            up.entry(to).or_default().push(from);
         }
     }
-    let starts = column_starts(idx, root, edges);
-    let mut w = walk(idx, overlays);
+    let mut all = edges.clone();
+    for (f, t) in imported.columns.keys() {
+        all.entry(f.clone()).or_default().insert(t.clone());
+    }
+    let starts = column_starts(idx, root, &all);
+    let mut w = walk(idx, overlays, imported);
     for s in &starts {
         if let Some(t) = table_of(idx, s) {
             w.node(s, &t, 0);
@@ -496,6 +556,7 @@ pub fn columns(
             &mut w,
             &starts,
             if upward { &up } else { &down },
+            edges,
             upward,
             depth,
         );
@@ -504,6 +565,17 @@ pub fn columns(
 }
 
 fn finish(w: Walk<'_>, root: &str, level: Level, direction: Direction, depth: usize) -> Graph {
+    let contradictions: Vec<Edge> = w
+        .edges
+        .iter()
+        .filter(|e| e.origin == "imported")
+        .filter(|e| {
+            w.edges
+                .iter()
+                .any(|c| c.origin != "imported" && c.from == e.to && c.to == e.from)
+        })
+        .cloned()
+        .collect();
     let mut nodes: Vec<Node> = w.nodes.into_values().collect();
     nodes.sort_by(|a, b| (a.step, &a.name).cmp(&(b.step, &b.name)));
     Graph {
@@ -520,6 +592,7 @@ fn finish(w: Walk<'_>, root: &str, level: Level, direction: Direction, depth: us
             v.sort_by_key(|k| k.0);
             v
         },
+        contradictions,
         not_yet: NOT_YET.to_vec(),
     }
 }

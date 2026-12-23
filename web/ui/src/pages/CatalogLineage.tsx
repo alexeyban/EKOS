@@ -17,8 +17,7 @@ import {
   nodeAsset,
   qualityClass,
   shortName,
-  viaWords,
-} from "./lineage-shared";
+  viaWords, edgeClass, originWords } from "./lineage-shared";
 
 export function CatalogLineage() {
   const { id = "" } = useParams();
@@ -119,10 +118,10 @@ function Drawing({ workspace, g }: { workspace: string; g: LineageGraph }) {
               <path
                 key={`${e.from}>${e.to}:${e.via}`}
                 d={edgePath(a, b)}
-                className={e.origin === "name" ? "ln-edge ln-edge-name" : "ln-edge"}
+                className={edgeClass(e)}
                 markerEnd="url(#ln-arrow)"
               >
-                <title>{`${e.from} ${viaWords(e.via)} ${e.to}${e.origin === "name" ? " (matched by name, unconfirmed)" : ""}`}</title>
+                <title>{`${e.from} ${viaWords(e.via)} ${e.to}${originWords(e) ? ` (${originWords(e)})` : ""}`}</title>
               </path>
             );
           })}
@@ -166,10 +165,27 @@ function Drawing({ workspace, g }: { workspace: string; g: LineageGraph }) {
                 {e.to}
               </Link>
               {e.origin === "name" && <span className="chip small warn">by name, unconfirmed</span>}
+              {e.origin === "imported" && <span className="chip small warn">{originWords(e)}</span>}
             </li>
           ))}
         </ul>
       </details>
+      {(g.contradictions ?? []).length > 0 && (
+        <section className="card" aria-label="contradictions">
+          <h2 className="card-label">Imported edges against compiled ones ({(g.contradictions ?? []).length})</h2>
+          <p className="muted">
+            Another tool reported these the other way round from what EKOS compiled. The compiled edge stays; look at
+            both before trusting either.
+          </p>
+          <ul className="sem-items">
+            {(g.contradictions ?? []).map((e) => (
+              <li key={`${e.from}>${e.to}`} className="sem-item">
+                {e.from} → {e.to} <span className="muted">({originWords(e)})</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <NotYet g={g} />
     </>
   );

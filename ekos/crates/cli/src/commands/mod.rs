@@ -50,6 +50,7 @@ pub mod marketing;
 pub mod mcp;
 pub mod migrate;
 pub mod migrate_logic;
+pub mod openlineage;
 pub mod probe;
 pub mod profile;
 pub mod project;

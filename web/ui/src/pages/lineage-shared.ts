@@ -30,6 +30,8 @@ export interface LineageGraph {
   edges: LineageEdge[];
   truncated: boolean;
   outside: number;
+  /** Imported edges running against a compiled one: shown, never applied. */
+  contradictions?: LineageEdge[];
   not_yet: string[];
   current_compile?: boolean;
 }
@@ -123,6 +125,8 @@ export function viaWords(via: string): string {
       return "copied to";
     case "column_lineage":
       return "column lineage";
+    case "openlineage":
+      return "reported (OpenLineage) to feed";
     default:
       return via.replaceAll("_", " ");
   }
@@ -147,4 +151,21 @@ export function nodeAsset(n: Pick<LineageNode, "name" | "type">): string {
   if (n.type !== "column") return n.name;
   const cut = n.name.lastIndexOf(".");
   return cut > 0 ? n.name.slice(0, cut) : n.name;
+}
+
+/** How an edge is drawn: by-name and imported edges are proposals, each with its own dash. */
+export function edgeClass(e: Pick<LineageEdge, "origin">): string {
+  if (e.origin === "name") return "ln-edge ln-edge-name";
+  if (e.origin === "imported") return "ln-edge ln-edge-imported";
+  return "ln-edge";
+}
+
+/** What an edge's origin means to a reader; empty for a compiled edge. */
+export function originWords(e: Pick<LineageEdge, "origin" | "evidence">): string {
+  if (e.origin === "name") return "matched by name, unconfirmed";
+  if (e.origin === "imported") {
+    const runs = e.evidence ?? [];
+    return `imported from another tool's run${runs.length ? ` (${runs.join("; ")})` : ""}, a proposal`;
+  }
+  return "";
 }

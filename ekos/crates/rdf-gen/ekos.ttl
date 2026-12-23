@@ -233,6 +233,9 @@ ekos:ObservationWindow a rdfs:Class ;
 ekos:ObservedAccess a rdfs:Class ;
 	rdfs:label "ObservedAccess" ;
 	rdfs:comment "database + role + table + operation — RFC 0256 §3.2, aggregated statement statistics, no statement text" .
+ekos:OpenLineageRun a rdfs:Class ;
+	rdfs:label "OpenLineageRun" ;
+	rdfs:comment "(job namespace, job name, run id) — RFC 0317 §5; every event of one run merges onto one record" .
 ekos:OpenQuestion a rdfs:Class ;
 	rdfs:label "OpenQuestion" ;
 	rdfs:comment "origin kind + origin id + question type — RFC 0254 §3.1, derived at commit" .

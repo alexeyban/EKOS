@@ -1440,3 +1440,118 @@ fn a_policy_is_written_by_the_owner_approved_by_another_and_a_request_is_decided
         );
     }
 }
+
+#[test]
+fn openlineage_events_become_runs_and_imported_lineage_without_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+    let event = |kind: &str, time: &str| {
+        serde_json::json!({
+            "eventType": kind, "eventTime": time,
+            "producer": "https://github.com/OpenLineage/OpenLineage/tree/1.20.0/integration/airflow",
+            "schemaURL": "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",
+            "run": { "runId": "0193f1c2-aaaa-7bbb-8ccc-000000000002" },
+            "job": { "namespace": "airflow", "name": "summaries", "facets": { "sql": { "query": "SELECT 'SECRET-ROW-42'" } } },
+            "inputs": [{ "namespace": "postgres://db:5432", "name": "tpcds.public.customer",
+                "inputFacets": { "dataQualityMetrics": { "rowCount": 100, "columnMetrics": { "c_email_address": { "nullCount": 2, "max": "SECRET-ROW-42" } } } } }],
+            "outputs": [{ "namespace": "s3://AKIAIOSFODNN7EXAMPLE-bucket", "name": "marts.customer_summary",
+                "facets": { "columnLineage": { "fields": { "email": { "inputFields": [
+                    { "namespace": "postgres://db:5432", "name": "tpcds.public.customer", "field": "c_email_address" } ] } } } } }]
+        })
+    };
+    let file = dir.path().join("events.jsonl");
+    std::fs::write(
+        &file,
+        format!(
+            "{}\n{}\n",
+            event("START", "2026-12-23T09:00:00Z"),
+            event("COMPLETE", "2026-12-23T09:05:00Z")
+        ),
+    )
+    .unwrap();
+    let path = file.to_str().unwrap();
+
+    let dry = json(&ws, &["import", "openlineage", path, "--dry-run", "--json"]);
+    assert_eq!(dry["runs_written"], 0);
+    assert_eq!(
+        json(&ws, &["govern", "openlineage", "--json"])["total"],
+        0,
+        "a dry run writes nothing"
+    );
+    let first = json(&ws, &["import", "openlineage", path, "--json"]);
+    assert_eq!(
+        (first["events"].as_u64(), first["runs_written"].as_u64()),
+        (Some(2), Some(1))
+    );
+    assert!(
+        first["dropped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d == "job.sql")
+    );
+    let again = json(&ws, &["import", "openlineage", path, "--json"]);
+    assert_eq!(
+        (again["runs_written"].as_u64(), again["unchanged"].as_u64()),
+        (Some(0), Some(1))
+    );
+
+    let runs = json(&ws, &["govern", "openlineage", "--json"]);
+    let text = runs.to_string();
+    assert!(
+        !text.contains("SECRET-ROW-42"),
+        "a value reached the ledger: {text}"
+    );
+    assert!(
+        !text.contains("AKIAIOSFODNN7EXAMPLE"),
+        "a secret was not redacted: {text}"
+    );
+    let run = &runs["runs"][0];
+    assert_eq!(run["state"], "COMPLETE");
+    assert_eq!(run["inputs"][0]["asset"], "script/postgres/customer");
+    assert_eq!(run["outputs"][0]["external"], true);
+    assert_eq!(runs["imported_edges"]["tables"], 1);
+
+    let g = json(
+        &ws,
+        &[
+            "govern",
+            "lineage",
+            "script/postgres/customer",
+            "--direction",
+            "down",
+            "--depth",
+            "1",
+            "--json",
+        ],
+    );
+    let imported: Vec<&Value> = g["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["origin"] == "imported")
+        .collect();
+    assert_eq!(imported.len(), 1, "{g}");
+    assert!(
+        imported[0]["to"]
+            .as_str()
+            .unwrap()
+            .starts_with("openlineage/")
+    );
+    assert_eq!(imported[0]["via"], "openlineage");
+    // Another tool's dataset is in the catalog as an external asset, but no estate list counts it.
+    let health = json(
+        &ws,
+        &[
+            "govern", "health", "--list", "unowned", "--limit", "10000", "--json",
+        ],
+    );
+    assert!(
+        !health["list"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["subject"].as_str().unwrap().starts_with("openlineage/"))
+    );
+}

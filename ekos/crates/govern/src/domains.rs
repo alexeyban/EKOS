@@ -320,6 +320,7 @@ pub fn coverage(idx: &Index, places: &HashMap<Uuid, Place>) -> Coverage {
         .assets
         .iter()
         .filter(|a| !matches!(a.asset_type, AssetType::Column | AssetType::System))
+        .filter(|a| a.layer != crate::assets::Layer::External)
     {
         match places.get(&a.id) {
             Some(p) => {

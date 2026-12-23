@@ -192,6 +192,9 @@ fn assets(acc: &mut Acc) {
     let inp = acc.inp;
     for a in &inp.index.assets {
         let domain = acc.domain_of(&a.id);
+        if a.layer == Layer::External {
+            continue; // another tool's dataset (OpenLineage): not this estate's to own or describe
+        }
         match a.asset_type {
             AssetType::System => {}
             AssetType::Column => {

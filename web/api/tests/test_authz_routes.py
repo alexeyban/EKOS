@@ -36,6 +36,9 @@ PUBLIC = {
 # run). They take `authenticated` and call `authz.require` in the handler; each is listed here
 # so that adding one is a reviewed decision, not a default.
 DYNAMIC = {
+    # RFC 0317 §5: another tool posts lineage to a project named by tenant and project; the handler
+    # resolves the workspace and checks `operate` there.
+    ("POST", "/api/openlineage/{tenant_id}/{project}"),
     ("GET", "/api/commands"),  # a static catalogue
     ("POST", "/api/workspaces/{workspace_id}/commands/{name}"),
     # RFC 0186: the action follows the class of the command chosen.

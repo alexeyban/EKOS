@@ -680,6 +680,11 @@
 .ln-edge-name {
   stroke-dasharray: 5 4;
 }
+/* Another tool's OpenLineage run reported it: a proposal, dotted and in the warning colour. */
+.ln-edge-imported {
+  stroke-dasharray: 2 3;
+  stroke: #b7791f;
+}
 .ln-arrowhead {
   fill: var(--muted, #999);
 }

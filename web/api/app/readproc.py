@@ -146,6 +146,7 @@ _GOVERN_FIXED = (
     ["domain", "list", "--json"],
     ["product", "list", "--json"],
     ["policy", "list", "--json"],
+    ["openlineage", "--json"],
 )
 _TERM_LIST_FLAGS = frozenset({"--domain", "--status"})
 _LINEAGE_FLAGS = frozenset({"--direction", "--depth", "--level"})

@@ -203,7 +203,8 @@ function Overview({ workspace, home }: { workspace: string; home: ReturnType<typ
         unchecked or undecided, per domain, with what clears each item. Access:{" "}
         <Link to={`/w/${workspace}/catalog/policies`}>policies</Link>,{" "}
         <Link to={`/w/${workspace}/catalog/requests`}>requests</Link> and the{" "}
-        <Link to={`/w/${workspace}/catalog/audit`}>audit trail</Link>.
+        <Link to={`/w/${workspace}/catalog/audit`}>audit trail</Link>. Lineage other tools reported:{" "}
+        <Link to={`/w/${workspace}/catalog/openlineage`}>OpenLineage runs</Link>.
       </p>
       <div className="cat-grid">
         <Domains workspace={workspace} h={h} />

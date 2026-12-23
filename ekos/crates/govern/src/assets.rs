@@ -81,6 +81,8 @@ pub enum Layer {
     Application,
     /// A source system or platform.
     Platform,
+    /// A dataset another tool reported over OpenLineage that no catalog asset stands for (RFC 0317 §5).
+    External,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

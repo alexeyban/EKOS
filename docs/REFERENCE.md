@@ -3004,6 +3004,33 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
   P6.15: Access policies (list, page, write and edit under `operate`, approve and withdraw under `review`),
   Access requests (ask under `operate`; approve and refuse under `review`) and the audit trail, each page saying
   that nothing is enforced yet.
+- **OpenLineage in** (RFC 0317 §5): run events from other tools (an Airflow DAG, a Spark job, another dbt).
+
+  ```bash
+  ekos import openlineage events.jsonl [--dry-run]   # one event, a JSON array, or one per line
+  ekos govern openlineage                             # runs, each dataset's match, what was dropped
+  curl -X POST -H "Authorization: Bearer $TOKEN" --data @event.json \
+    https://<console>/api/openlineage/<tenant>/<project>   # an API token that may operate; ≤ 1 MiB, rate-limited
+  ```
+
+  - **Only names and counts arrive.** Every event is redacted first (RFC 0043). A dataset keeps its schema's
+    field names and types, its column lineage, and the counts of its quality and output facets (rows, bytes,
+    null and distinct counts). Everything else is dropped and named in the run: a job's SQL, run facets, a
+    quality facet's minimum, maximum or quantiles, sample rows, column-lineage transformation text.
+  - **One record per run.** Every event of a run (`START`, `COMPLETE`, …) merges onto one `OpenLineageRun`;
+    the newest event by time is its state, and posting the same event twice changes nothing.
+  - **Matching never guesses.** A dataset is the asset it names when exactly one does:
+    - a lakehouse namespace (`iceberg`, `trino`, `spark`, `s3`, …) with `[catalog.]schema.table` →
+      `lakehouse/bronze/<schema>.<table>` or the silver or gold model `<table>`;
+    - a database namespace (`postgres`, `mysql`, `oracle`, `sqlserver`, …) with `[db.]schema.table` → the live
+      table `…/<schema>.<table>`, or with no live table the script table in that engine's dialect.
+
+    Anything else becomes an external asset `openlineage/<namespace>/<name>` (layer `external`, searchable, not
+    counted by estate health).
+  - **Imported edges are proposals.** On the lineage page they are dotted (`via: openlineage`,
+    `origin: imported`) with the runs as evidence, at table and column level. They never replace or remove a
+    compiled edge. One that runs against a compiled edge is listed under `contradictions`.
+  - **Console:** Catalog → OpenLineage runs.
 - **Lineage** (RFC 0317 §2): `ekos govern lineage <asset> [--direction up|down|both] [--depth 1-8]
   [--level table|column] [--json]`.
   - **Table level** follows the compiled relationships, oriented the way data moves: `writes` (code into a table),

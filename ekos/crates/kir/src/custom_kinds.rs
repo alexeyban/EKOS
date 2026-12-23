@@ -509,6 +509,11 @@ prefixes constantly",
         structurally_keyed: true,
         note: "(requester, target, raised at) — RFC 0318 §6; two requests for one product by one person are two",
     },
+    CustomKind {
+        name: "OpenLineageRun",
+        structurally_keyed: true,
+        note: "(job namespace, job name, run id) — RFC 0317 §5; every event of one run merges onto one record",
+    },
     // RFC 0190 — EKOS Lakehouse, an extension in its own repository: as with `Binary*`
     // (RFC 0149), the rows live here so identity resolution never merges these objects.
     CustomKind {

@@ -2529,6 +2529,12 @@ enum GovernCommands {
         #[command(subcommand)]
         subcommand: RequestCommands,
     },
+    /// OpenLineage runs other tools posted (RFC 0317 §5): each dataset with the asset it matched or its external
+    /// asset, what was dropped, and how many imported edges they add. No model call
+    Openlineage {
+        #[arg(long)]
+        json: bool,
+    },
     /// Who wrote, approved, withdrew, raised and decided which policy or request, newest first. No model call
     Audit {
         /// `policy <name>` or `request <id>`
@@ -3170,6 +3176,17 @@ enum ImportCommands {
         #[arg(long = "as")]
         by: Option<String>,
     },
+    /// Read OpenLineage run events another tool emitted (RFC 0317 §5): a JSON event, an array, or one per line.
+    /// Runs are recorded; their datasets become imported lineage, proposals that never replace compiled edges.
+    /// Only names and counts are kept: facets with values are dropped and named
+    Openlineage {
+        file: std::path::PathBuf,
+        /// Show what would be recorded without writing it
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -3534,6 +3551,7 @@ fn emits_machine_output(command: &Commands) -> bool {
                 | GovernCommands::Quality { json, .. }
                 | GovernCommands::Health { json, .. }
                 | GovernCommands::Audit { json, .. }
+                | GovernCommands::Openlineage { json }
                 | GovernCommands::Policy {
                     subcommand: PolicyCommands::List { json } | PolicyCommands::Show { json, .. },
                 }
@@ -3907,6 +3925,9 @@ where
         Commands::Govern {
             subcommand: GovernCommands::Request { subcommand },
         } => govern_request(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand: GovernCommands::Openlineage { json },
+        } => crate::commands::openlineage::runs(&config, &cwd, json),
         Commands::Govern {
             subcommand:
                 GovernCommands::Audit {
@@ -4937,6 +4958,11 @@ fn dispatch_import(
                 by,
             },
         ),
+        ImportCommands::Openlineage {
+            file,
+            dry_run,
+            json,
+        } => crate::commands::openlineage::import(config, cwd, &file, dry_run, json),
         ImportCommands::Ossie {
             file,
             dry_run,

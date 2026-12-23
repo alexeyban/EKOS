@@ -4,6 +4,7 @@
 use ekos_govern::assets::build;
 use ekos_govern::labels::{Edges, bronze_edges, lineage_edges};
 use ekos_govern::lineage::{Direction, MAX_NODES, Overlays, columns, tables};
+use ekos_govern::openlineage::Imported;
 use ekos_kir::{KirId, KirObject, KirRelationship, ObjectKind, RelationshipKind};
 use serde_json::json;
 
@@ -107,7 +108,15 @@ fn table_lineage_runs_from_the_writer_through_every_layer_to_the_mart() {
     let silver = idx
         .by_qualified_name("lakehouse/silver/app__customer")
         .expect("silver asset");
-    let g = tables(&idx, silver, Direction::Both, 5, &rels_of, &ov);
+    let g = tables(
+        &idx,
+        silver,
+        Direction::Both,
+        5,
+        &rels_of,
+        &ov,
+        &Imported::default(),
+    );
     let n = names(&g);
     let step = |name: &str| n.iter().find(|(x, _)| x == name).map(|(_, s)| *s);
     assert_eq!(step("lakehouse/silver/app__customer"), Some(0));
@@ -176,7 +185,15 @@ fn table_lineage_runs_from_the_writer_through_every_layer_to_the_mart() {
 
     // From the live table: the code that writes its script twin is upstream, the trigger on it is nowhere.
     let live = idx.by_qualified_name("crm_db/app.customer").unwrap();
-    let from_live = tables(&idx, live, Direction::Both, 2, &rels_of, &ov);
+    let from_live = tables(
+        &idx,
+        live,
+        Direction::Both,
+        2,
+        &rels_of,
+        &ov,
+        &Imported::default(),
+    );
     let n = names(&from_live);
     assert!(
         n.contains(&("code/php/Customer::save".to_string(), -1)),
@@ -192,7 +209,15 @@ fn table_lineage_runs_from_the_writer_through_every_layer_to_the_mart() {
     );
 
     // One direction, one step.
-    let up = tables(&idx, silver, Direction::Up, 1, &rels_of, &ov);
+    let up = tables(
+        &idx,
+        silver,
+        Direction::Up,
+        1,
+        &rels_of,
+        &ov,
+        &Imported::default(),
+    );
     assert_eq!(
         names(&up),
         [
@@ -225,7 +250,15 @@ fn column_lineage_follows_bronze_copies_and_dbt_column_lineage() {
     let email = idx
         .by_qualified_name("crm_db/app.customer.email")
         .expect("column asset");
-    let g = columns(&idx, email, Direction::Down, 5, &edges, &ov);
+    let g = columns(
+        &idx,
+        email,
+        Direction::Down,
+        5,
+        &edges,
+        &ov,
+        &Imported::default(),
+    );
     assert_eq!(
         names(&g),
         [
@@ -257,7 +290,15 @@ fn column_lineage_follows_bronze_copies_and_dbt_column_lineage() {
     let gold = idx
         .by_qualified_name("lakehouse/gold/gold__contacts")
         .unwrap();
-    let back = columns(&idx, gold, Direction::Up, 5, &edges, &ov);
+    let back = columns(
+        &idx,
+        gold,
+        Direction::Up,
+        5,
+        &edges,
+        &ov,
+        &Imported::default(),
+    );
     assert!(
         back.nodes
             .iter()
@@ -304,6 +345,7 @@ fn a_wide_estate_stops_at_the_cap_and_says_so() {
         2,
         &rels_of,
         &ov,
+        &Imported::default(),
     );
     assert!(g.truncated);
     assert_eq!(g.nodes.len(), MAX_NODES);
@@ -356,6 +398,7 @@ fn a_routines_statement_counts_as_its_routine() {
         2,
         &rels_of,
         &ov,
+        &Imported::default(),
     );
     assert_eq!(
         names(&g),

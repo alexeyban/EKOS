@@ -134,6 +134,10 @@ const router = createBrowserRouter([
             lazy: () => import("./pages/CatalogProduct").then((m) => ({ Component: m.CatalogProduct })),
           },
           {
+            path: "catalog/openlineage",
+            lazy: () => import("./pages/CatalogOpenLineage").then((m) => ({ Component: m.CatalogOpenLineage })),
+          },
+          {
             path: "catalog/policies",
             lazy: () => import("./pages/CatalogAccess").then((m) => ({ Component: m.CatalogPolicies })),
           },
