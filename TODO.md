@@ -7850,7 +7850,7 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
-Documentation (ekos.dev, site repository; committed locally as e36fec9 + 02969e3, **not deployed**: the owner's consent):
+Documentation (ekos.dev, site repository e36fec9, 02969e3, ecd follow-up; **deployed 2026-12-23** at the owner's word):
 
 - [x] `/docs/lakehouse/compatibility`: every construct, type, package kind and source the native engine refuses, from `lake-sql`'s whitelist; the two upstream faults (iceberg-datafusion 0.11, DataFusion 54.2) with "not reported yet"; 8,077 of 11,772 stated as rewrite coverage, not correctness (devlog_430)
 - [x] `/docs/reference/support-matrix`: source × EKOS / EKOS Lakehouse / ekos-cdc, each cell checked against the release tags (EKOS v1.8.3, Lakehouse 0.2.0, ekos-cdc none)
@@ -7858,14 +7858,15 @@ Documentation (ekos.dev, site repository; committed locally as e36fec9 + 02969e3
 - [x] Guides: PHP applications, MySQL and MariaDB, data-project documentation, web console, desktop app
 - [x] "On `main`" corrected for EKOS Lakehouse features released in 0.2.0 (guides, Databases page); `ns/` vocabulary synced (OpenLineageRun)
 - [ ] Governance catalog page: with the EKOS release that carries it
-- [ ] Deploy the site (`./deploy.sh`), after the owner's consent
+- [x] Deploy the site (`./deploy.sh`), at the owner's word (2026-12-23)
 
 Development:
 
 - [ ] 1. PII name rule: split camelCase, match `SSN`/`DOB` at the end of all-caps names (`common/src/pii.rs`): `CustomerSSN`, `EMPLOYEESSN`, `PATIENTDOB`, `ssn1` classified, `ss_net_profit` not
 - [ ] 2. Equivalence in CI on Pagila; every estate before a release (ekos-lakehouse `tools/equivalence`)
 - [ ] 3. Differential query test, Trino against native: casts and `NOT (… AND …)` filters over real tables (the two lost-row cases)
-- [ ] 4. Report the two upstream faults; put the issue links on the compatibility page (an outward act: the owner's)
+- [x] 4. Upstream faults: all three already reported and fixed upstream — DataFusion #23095 (released in 56.0.0), apache/datafusion-iceberg #36 (casts) and #44 (`NOT (… AND …)`) on `main`, unreleased (0.12.0: #85). Nothing filed (duplicates); links on the compatibility page and in `session.rs` / `casts.rs` (lakehouse 4173baf)
+- [ ] 4a. Move ekos-lake to DataFusion 56 + datafusion-iceberg 0.12 when 0.12 is released (the crate moved from apache/iceberg-rust to apache/datafusion-iceberg after 0.11.0), then drop both workarounds
 - [ ] 5. A command listing unsupported constructs per package before `lakehouse switch native`
 - [ ] 6. `parse_datetime`, arrays and `UNNEST` in `lake-sql`, then re-measure the corpus figure
 - [ ] 7. Release EKOS (changelog), tag ekos-cdc 0.1.0, publish the `ekos-lake` image (the owner's)
