@@ -2498,6 +2498,21 @@ enum GovernCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Estate health (RFC 0318 §7): per domain, coverage and how many assets are unowned, columns undescribed,
+    /// tables without rules, failing or unverified, terms in draft and labels unconfirmed; open conflicts and stale
+    /// sign-offs for the estate. With --list, that list's items, each with the action that clears it. No model call
+    Health {
+        /// unowned, undescribed, no_rules, failing, unverified, draft_terms, unconfirmed_labels
+        #[arg(long)]
+        list: Option<String>,
+        /// A domain's name, or `unassigned` (with --list)
+        #[arg(long)]
+        domain: Option<String>,
+        #[arg(long, default_value_t = 200)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
     /// Data products (RFC 0318 §4): drafted from approved mart specifications, published by their owner
     Product {
         #[command(subcommand)]
@@ -3396,6 +3411,7 @@ fn emits_machine_output(command: &Commands) -> bool {
                     subcommand: DomainCommands::List { json } | DomainCommands::Suggest { json },
                 }
                 | GovernCommands::Quality { json, .. }
+                | GovernCommands::Health { json, .. }
                 | GovernCommands::Home { json }
                 | GovernCommands::Lineage { json, .. }
                 | GovernCommands::Product {
@@ -3773,6 +3789,20 @@ where
             &config,
             &cwd,
             serde_json::json!({ "domain": domain, "state": state, "band": band, "layer": layer, "limit": limit }),
+            json,
+        ),
+        Commands::Govern {
+            subcommand:
+                GovernCommands::Health {
+                    list,
+                    domain,
+                    limit,
+                    json,
+                },
+        } => crate::commands::govern::health(
+            &config,
+            &cwd,
+            serde_json::json!({ "list": list, "domain": domain, "limit": limit }),
             json,
         ),
         Commands::Talend {

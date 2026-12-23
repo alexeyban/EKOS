@@ -144,26 +144,37 @@ _GOVERN_FIXED = (
     ["home", "--json"],
     ["term", "propose", "--json"],
     ["domain", "list", "--json"],
+    ["product", "list", "--json"],
 )
 _TERM_LIST_FLAGS = frozenset({"--domain", "--status"})
 _LINEAGE_FLAGS = frozenset({"--direction", "--depth", "--level"})
+_QUALITY_FLAGS = frozenset({"--domain", "--state", "--band", "--layer", "--limit"})
+_HEALTH_FLAGS = frozenset({"--list", "--domain", "--limit"})
 
 
 def _check_govern(extra: list[str]) -> None:
     """`home --json`, `search --json [<flag> <value>]… [-- <text>]`, `asset --json -- <name>`, and
     the glossary's reads: `term list --json [--domain|--status <value>]…`,
     `term show --json -- <term>`, `term propose --json`, `domain list --json`; and
-    `lineage --json [--direction|--depth|--level <value>]… -- <name>`."""
+    `lineage --json [--direction|--depth|--level <value>]… -- <name>`; quality, health and
+    products: `quality --json [<flag> <value>]…`, `health --json [<flag> <value>]…`,
+    `product list --json`, `product show --json -- <name>`."""
     if extra in _GOVERN_FIXED:
         return
     if extra[:2] == ["asset", "--json"]:
         _check_after_dashes(extra[2:], required=True)
         return
-    if extra[:3] == ["term", "show", "--json"]:
+    if extra[:3] in (["term", "show", "--json"], ["product", "show", "--json"]):
         _check_after_dashes(extra[3:], required=True)
         return
     if extra[:3] == ["term", "list", "--json"]:
         _check_govern_flags(extra[3:], _TERM_LIST_FLAGS)
+        return
+    if extra[:2] == ["quality", "--json"]:
+        _check_govern_flags(extra[2:], _QUALITY_FLAGS)
+        return
+    if extra[:2] == ["health", "--json"]:
+        _check_govern_flags(extra[2:], _HEALTH_FLAGS)
         return
     if extra[:2] == ["lineage", "--json"]:
         rest = extra[2:]

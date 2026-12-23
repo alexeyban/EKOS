@@ -1057,6 +1057,80 @@ pub fn home(c: &Catalog) -> Result<Value> {
     }))
 }
 
+/// What estate health does not count yet (RFC 0318 §7), said on the page rather than left out in silence.
+pub const HEALTH_NOT_YET: &[&str] = &[
+    "open questions (RFC 0254) per domain: their status is computed on read by `ekos questions`, not here yet",
+    "open conflicts and stale sign-offs per domain: counted for the whole estate",
+    "rules a steward writes (`fix a rule`): steward rules are RFC 0318 §2.2 slice 2",
+];
+
+/// `govern_health` (RFC 0318 §7): per domain, coverage and the count of every list (unowned, undescribed,
+/// no_rules, failing, unverified, draft_terms, unconfirmed_labels); for the estate, open conflicts
+/// (`open_conflicts`, from the conflicts manifest the caller read) and stale sign-offs. With `list` (and
+/// optionally `domain`) the items of that list, each with its action, up to `limit` (default 200).
+pub fn health(c: &Catalog, args: &Value, open_conflicts: Option<u64>) -> Result<Value> {
+    use ekos_govern::health::{Inputs, List, compute};
+    let view = ekos_govern::quality::View::new(&c.rules, &c.results);
+    let scores: HashMap<String, ekos_govern::quality::Score> = c
+        .index
+        .assets
+        .iter()
+        .filter(|a| {
+            a.asset_type == AssetType::Table
+                && matches!(a.layer, Layer::Bronze | Layer::Silver | Layer::Gold)
+        })
+        .map(|a| {
+            (
+                a.qualified_name.clone(),
+                view.score_of(&a.qualified_name, ekos_govern::quality::DEFAULT_THRESHOLDS),
+            )
+        })
+        .collect();
+    let h = compute(&Inputs {
+        index: &c.index,
+        places: &c.places,
+        domains: &c.domains,
+        descriptions: &c.descriptions,
+        terms: &c.terms,
+        labels: &c.labels,
+        scores: &scores,
+    });
+    let signoffs: Vec<Value> = c
+        .review
+        .as_ref()
+        .and_then(|r| r.get("statuses"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|s| s["signoff"]["state"] == "stale")
+        .map(|s| json!({ "subject": s["subject"], "signed_by": s["signoff"]["signed_by"], "signed_at": s["signoff"]["signed_at"] }))
+        .collect();
+    let mut out = json!({
+        "current_compile": c.current_known,
+        "review_state": c.review_known,
+        "lists": List::ALL.map(List::word),
+        "domains": h.domains,
+        "estate": { "open_conflicts": open_conflicts, "stale_signoffs": signoffs },
+        "not_yet": HEALTH_NOT_YET,
+    });
+    if let Some(name) = args.get("list").and_then(Value::as_str) {
+        let list = List::parse(name).ok_or_else(|| {
+            ReadError::Argument(format!(
+                "list: one of {}",
+                List::ALL.map(List::word).join(", ")
+            ))
+        })?;
+        let domain = args.get("domain").and_then(Value::as_str);
+        let items = h.list(list, domain);
+        let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize;
+        out["list"] = json!({
+            "name": list.word(), "domain": domain, "total": items.len(),
+            "items": items.into_iter().take(limit).collect::<Vec<_>>(),
+        });
+    }
+    Ok(out)
+}
+
 /// `govern_lineage` (RFC 0317 §2): the lineage of one asset (`qualified_name` or `id`), `direction` up / down /
 /// both (default both), `depth` steps (default 3, at most 8), `level` table / column (default table). Each node
 /// carries its sensitivity labels and quality band.

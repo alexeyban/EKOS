@@ -12,7 +12,21 @@
   graph (`ekos govern lineage --json … -- <name>`, RFC 0317 §2), with labels and quality on its
   nodes.
 
-All four are reads. Every filter value is checked against a fixed list or a character pattern
+* `GET /workspaces/{id}/catalog/quality` — tables worst first with their scores, and per domain
+  (`ekos govern quality --json`, RFC 0318 §3);
+* `GET /workspaces/{id}/catalog/health` — estate health per domain, and with `list` that list's
+  items with their actions (`ekos govern health --json`, RFC 0318 §7);
+* `GET /workspaces/{id}/catalog/products` and `/catalog/product?name=` — data products
+  (`ekos govern product list|show --json`, RFC 0318 §4).
+
+Writes run the CLI under the signed-in person's identity (`catalog_write`):
+
+* `POST …/catalog/product` (`operate`) — a product's draft or a new version;
+* `POST …/catalog/product/publish` (`review`) — human-only, the product's owner only;
+* `POST …/catalog/label/confirm|downgrade` (`review`) — human-only label decisions;
+* `POST …/catalog/domain` (`admin`) — a domain's owners and membership rules.
+
+The reads are reads. Every filter value is checked against a fixed list or a character pattern
 here, and again by `readproc`; the search text and the asset name go after `--`, so they are never
 read as a flag. None is marked `scoped`: the catalog reads the review state from a file beside the
 ledger, which no read scope covers (the MCP tools are in `SCOPE_REFUSED_TOOLS` for the same reason).
@@ -23,12 +37,14 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
-from .. import models, readproc
+from .. import catalog_write, models, readproc, semantics_write
+from ..auth import Principal
 from ..authz import allow
 from ..deps import require_workspace
 from ..settings import Settings, get_settings
-from ._responses import BAD_GATEWAY, BAD_REQUEST
+from ._responses import BAD_GATEWAY, BAD_REQUEST, CONFLICT
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/catalog", tags=["catalog"])
 
@@ -152,3 +168,239 @@ async def catalog_lineage(
     argv += ["--depth", str(depth)]
     argv += _one_of("level", level, LEVELS)
     return await _read(settings, ws, [*argv, "--", name])
+
+
+SCORE_STATES = ("scored", "unverified", "no_rules")
+BANDS = ("good", "warning", "failing")
+QUALITY_LAYERS = ("bronze", "silver", "gold")
+HEALTH_LISTS = (
+    "unowned",
+    "undescribed",
+    "no_rules",
+    "failing",
+    "unverified",
+    "draft_terms",
+    "unconfirmed_labels",
+)
+
+
+@router.get(
+    "/quality",
+    dependencies=[Depends(allow("read"))],
+    responses={400: BAD_REQUEST, 502: BAD_GATEWAY},
+)
+async def catalog_quality(
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    domain: str | None = Query(default=None, max_length=120),
+    state: str | None = Query(default=None, max_length=20),
+    band: str | None = Query(default=None, max_length=20),
+    layer: str | None = Query(default=None, max_length=20),
+    limit: int = Query(default=200, ge=1, le=2000),
+) -> dict:
+    """`{rules, thresholds, tables_without_rules, domains, total, assets: [{asset, layer, domain,
+    score}]}`."""
+    argv = ["govern", "quality", "--json"]
+    argv += _named("domain", domain)
+    argv += _one_of("state", state, SCORE_STATES)
+    argv += _one_of("band", band, BANDS)
+    argv += _one_of("layer", layer, QUALITY_LAYERS)
+    return await _read(settings, ws, [*argv, "--limit", str(limit)])
+
+
+@router.get(
+    "/health",
+    dependencies=[Depends(allow("read"))],
+    responses={400: BAD_REQUEST, 502: BAD_GATEWAY},
+)
+async def catalog_health(
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    which: str | None = Query(default=None, alias="list", max_length=30),
+    domain: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=200, ge=1, le=2000),
+) -> dict:
+    """`{domains: [{domain, owners, assets, owned, columns, described, terms, approved_terms,
+    labels_own, labels_confirmed, counts}], estate, lists, not_yet, list?}`."""
+    argv = ["govern", "health", "--json"]
+    argv += _one_of("list", which, HEALTH_LISTS)
+    argv += _named("domain", domain)
+    return await _read(settings, ws, [*argv, "--limit", str(limit)])
+
+
+@router.get("/products", dependencies=[Depends(allow("read"))], responses={502: BAD_GATEWAY})
+async def catalog_products(
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    """`{total, products: [{name, status, owner, domain, purpose, tables, quality,
+    missing_for_publication}]}`."""
+    return await _read(settings, ws, ["govern", "product", "list", "--json"])
+
+
+@router.get(
+    "/product",
+    dependencies=[Depends(allow("read"))],
+    responses={400: BAD_REQUEST, 502: BAD_GATEWAY},
+)
+async def catalog_product(
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    name: str = Query(max_length=120),
+) -> dict:
+    """The product page: `{product, status, terms, quality, service_levels,
+    missing_for_publication, history}`."""
+    if not _TEXT.match(name):
+        raise HTTPException(status_code=400, detail="name: a product's name")
+    return await _read(settings, ws, ["govern", "product", "show", "--json", "--", name])
+
+
+_OPERATOR = allow("operate")
+_REVIEWER = allow("review")
+_ADMIN = allow("admin")
+
+
+class ProductIn(BaseModel):
+    name: str = Field(max_length=120)
+    purpose: str | None = Field(default=None, max_length=2000)
+    owner: str | None = Field(default=None, max_length=200)
+    domain: str | None = Field(default=None, max_length=120)
+    access: str | None = Field(default=None, max_length=2000)
+    terms: list[str] = Field(default_factory=list, max_length=50)
+    # Token or local mode only: who acts (recorded as `token:<name>` / `local:<name>`).
+    reviewer: str | None = Field(default=None, max_length=80)
+
+
+class PublishIn(BaseModel):
+    name: str = Field(max_length=120)
+    reviewer: str | None = Field(default=None, max_length=80)
+
+
+class LabelIn(BaseModel):
+    column: str = Field(max_length=400)
+    label: str = Field(max_length=40)
+    reason: str | None = Field(default=None, max_length=2000)
+    reviewer: str | None = Field(default=None, max_length=80)
+
+
+class DomainIn(BaseModel):
+    name: str = Field(max_length=120)
+    owners: list[str] = Field(default_factory=list, max_length=50)
+    rules: list[str] = Field(default_factory=list, max_length=50)
+    reviewer: str | None = Field(default=None, max_length=80)
+
+
+async def _write(settings: Settings, ws: models.Workspace, argv: list[str], who: str) -> dict:
+    try:
+        message = await semantics_write.review(settings.ekos_bin, ws.path, argv)
+    except semantics_write.LedgerBusy as exc:
+        raise HTTPException(
+            status_code=409, detail=f"the workspace is busy (a run holds the ledger): {exc}"
+        ) from exc
+    except semantics_write.CliFailed as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "by": who, "message": message}
+
+
+def _who(principal: Principal, settings: Settings, reviewer: str | None) -> str:
+    try:
+        return semantics_write.reviewer_for(principal, settings.signs_in, reviewer)
+    except semantics_write.ReviewError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _argv(build) -> list[str]:
+    try:
+        return build()
+    except semantics_write.ReviewError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+_WRITES = {400: BAD_REQUEST, 409: CONFLICT, 502: BAD_GATEWAY}
+
+
+@router.post("/product", responses=_WRITES)
+async def catalog_product_add(
+    body: ProductIn,
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    principal: Principal = Depends(_OPERATOR),
+) -> dict:
+    """A product's draft or a new version — `ekos govern product add … -- <name>`."""
+    who = _who(principal, settings, body.reviewer)
+    argv = _argv(
+        lambda: catalog_write.product_add_argv(
+            body.name,
+            who,
+            purpose=body.purpose,
+            owner=body.owner,
+            domain=body.domain,
+            access=body.access,
+            terms=body.terms,
+        )
+    )
+    return await _write(settings, ws, argv, who)
+
+
+@router.post("/product/publish", responses=_WRITES)
+async def catalog_product_publish(
+    body: PublishIn,
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    principal: Principal = Depends(_REVIEWER),
+) -> dict:
+    """Publish a product — human-only, its owner only."""
+    who = _who(principal, settings, body.reviewer)
+    argv = _argv(lambda: catalog_write.product_publish_argv(body.name, who))
+    return await _write(settings, ws, argv, who)
+
+
+async def _label(
+    action: catalog_write.LabelDecision,
+    body: LabelIn,
+    ws: models.Workspace,
+    settings: Settings,
+    principal: Principal,
+) -> dict:
+    who = _who(principal, settings, body.reviewer)
+    argv = _argv(
+        lambda: catalog_write.label_argv(action, body.column, body.label, who, body.reason)
+    )
+    return await _write(settings, ws, argv, who)
+
+
+@router.post("/label/confirm", responses=_WRITES)
+async def catalog_label_confirm(
+    body: LabelIn,
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    principal: Principal = Depends(_REVIEWER),
+) -> dict:
+    """Confirm a label on a column — human-only."""
+    return await _label("confirm", body, ws, settings, principal)
+
+
+@router.post("/label/downgrade", responses=_WRITES)
+async def catalog_label_downgrade(
+    body: LabelIn,
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    principal: Principal = Depends(_REVIEWER),
+) -> dict:
+    """Take a label off a column with the reason — human-only; propagation stops there."""
+    return await _label("downgrade", body, ws, settings, principal)
+
+
+@router.post("/domain", responses=_WRITES)
+async def catalog_domain_add(
+    body: DomainIn,
+    ws: models.Workspace = Depends(require_workspace),
+    settings: Settings = Depends(get_settings),
+    principal: Principal = Depends(_ADMIN),
+) -> dict:
+    """Create a domain, or add owners and membership rules to one — `ekos govern domain add`."""
+    who = _who(principal, settings, body.reviewer)
+    argv = _argv(
+        lambda: catalog_write.domain_add_argv(body.name, who, owners=body.owners, rules=body.rules)
+    )
+    return await _write(settings, ws, argv, who)

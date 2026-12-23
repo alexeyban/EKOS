@@ -122,6 +122,22 @@ const router = createBrowserRouter([
             lazy: () => import("./pages/CatalogLineage").then((m) => ({ Component: m.CatalogLineage })),
           },
           {
+            path: "catalog/quality",
+            lazy: () => import("./pages/CatalogQuality").then((m) => ({ Component: m.CatalogQuality })),
+          },
+          {
+            path: "catalog/products",
+            lazy: () => import("./pages/CatalogProduct").then((m) => ({ Component: m.CatalogProducts })),
+          },
+          {
+            path: "catalog/product",
+            lazy: () => import("./pages/CatalogProduct").then((m) => ({ Component: m.CatalogProduct })),
+          },
+          {
+            path: "catalog/health",
+            lazy: () => import("./pages/CatalogHealth").then((m) => ({ Component: m.CatalogHealth })),
+          },
+          {
             path: "catalog/glossary",
             lazy: () => import("./pages/Glossary").then((m) => ({ Component: m.Glossary })),
           },

@@ -1063,6 +1063,77 @@ pub fn quality(config: &EkosConfig, cwd: &Path, args: Value, json_out: bool) -> 
     Ok(())
 }
 
+// ── Estate health (RFC 0318 §7) ──
+
+/// The open count the latest commit wrote to the conflicts manifest (`<state>/conflicts/current.json`), if any.
+fn open_conflicts(config: &EkosConfig, cwd: &Path) -> Option<u64> {
+    let b = std::fs::read(ekos_read::conflicts::manifest_path(config, cwd)).ok()?;
+    serde_json::from_slice::<Value>(&b).ok()?["open"].as_u64()
+}
+
+/// `ekos govern health`: per domain coverage and list counts; with `--list`, the items and their actions.
+pub fn health(config: &EkosConfig, cwd: &Path, args: Value, json_out: bool) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let v = ekos_read::govern::health(&c, &args, open_conflicts(config, cwd))?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v)?);
+        return Ok(());
+    }
+    let s = |v: &Value| v.as_str().unwrap_or("-").to_string();
+    if let Some(l) = v.get("list") {
+        println!(
+            "{} {} of {}",
+            l["total"],
+            s(&l["name"]),
+            l["domain"].as_str().unwrap_or("every domain")
+        );
+        for i in l["items"].as_array().into_iter().flatten() {
+            println!(
+                "  {:<60} {} → {}",
+                s(&i["subject"]),
+                s(&i["detail"]),
+                s(&i["action"]["words"])
+            );
+        }
+        return Ok(());
+    }
+    for d in v["domains"].as_array().into_iter().flatten() {
+        let n = |k: &str| d[k].as_u64().unwrap_or(0);
+        println!(
+            "{}: {}/{} assets owned, {}/{} columns described, {}/{} terms approved, {}/{} labels confirmed",
+            s(&d["domain"]),
+            n("owned"),
+            n("assets"),
+            n("described"),
+            n("columns"),
+            n("approved_terms"),
+            n("terms"),
+            n("labels_confirmed"),
+            n("labels_own")
+        );
+        let counts: Vec<String> = d["counts"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, c)| c.as_u64().unwrap_or(0) > 0)
+            .map(|(k, c)| format!("{k} {c}"))
+            .collect();
+        if !counts.is_empty() {
+            println!("  {}", counts.join(", "));
+        }
+    }
+    let e = &v["estate"];
+    println!(
+        "estate: {} open conflicts, {} stale sign-offs",
+        e["open_conflicts"]
+            .as_u64()
+            .map_or_else(|| "unknown".to_string(), |n| format!("{n}")),
+        e["stale_signoffs"].as_array().map_or(0, Vec::len)
+    );
+    Ok(())
+}
+
 // ── Data products (RFC 0318 §4) ──
 
 fn write_product(

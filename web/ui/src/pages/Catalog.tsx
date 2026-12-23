@@ -21,6 +21,7 @@ import {
   scoreWords,
   searchQuery,
 } from "./catalog-shared";
+import { productHref } from "./govern-shared";
 
 const FILTERS = ["q", "type", "layer", "quality", "domain", "label", "owner"] as const;
 
@@ -190,17 +191,21 @@ function Overview({ workspace, home }: { workspace: string; home: ReturnType<typ
         <Tile label="assets" value={h.assets.total} />
         <Tile label="tables" value={h.assets.by_type.table ?? 0} to={search({ type: "table" })} />
         <Tile label="columns" value={h.assets.by_type.column ?? 0} />
-        <Tile label="quality rules" value={h.quality.rules} />
-        <Tile label="products" value={h.products.length} to={search({ type: "product" })} />
+        <Tile label="quality rules" value={h.quality.rules} to={`/w/${workspace}/catalog/quality`} />
+        <Tile label="products" value={h.products.length} to={`/w/${workspace}/catalog/products`} />
         <Tile label="glossary terms" value={h.terms.total} to={`/w/${workspace}/catalog/glossary`} />
       </section>
       {!h.current_compile && (
         <p className="muted">No compiled model was found: objects from earlier compiles may be listed.</p>
       )}
+      <p>
+        <Link to={`/w/${workspace}/catalog/health`}>Estate health</Link>: what is still unowned, undescribed,
+        unchecked or undecided, per domain, with what clears each item.
+      </p>
       <div className="cat-grid">
         <Domains workspace={workspace} h={h} />
         <Quality workspace={workspace} h={h} />
-        <Products h={h} />
+        <Products workspace={workspace} h={h} />
         <Labels workspace={workspace} h={h} />
       </div>
     </>
@@ -278,7 +283,7 @@ function Quality({ workspace, h }: { workspace: string; h: Home }) {
   );
 }
 
-function Products({ h }: { h: Home }) {
+function Products({ workspace, h }: { workspace: string; h: Home }) {
   return (
     <section className="card" aria-label="data products">
       <h2 className="card-label">Data products</h2>
@@ -290,7 +295,7 @@ function Products({ h }: { h: Home }) {
         <ul className="sem-items">
           {h.products.map((p) => (
             <li key={p.name} className="sem-item">
-              <strong>{p.name}</strong> <span className="chip small">{p.status}</span>{" "}
+              <Link to={productHref(workspace, p.name)}>{p.name}</Link> <span className="chip small">{p.status}</span>{" "}
               <span className={qualityChip(p.quality.state === "unverified" ? "unverified" : p.quality.band)}>
                 {scoreWords(p.quality)}
               </span>

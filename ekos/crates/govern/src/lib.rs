@@ -6,6 +6,7 @@ pub mod assets;
 pub mod domains;
 pub mod facets;
 pub mod glossary;
+pub mod health;
 pub mod labels;
 pub mod lineage;
 pub mod products;

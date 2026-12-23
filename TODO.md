@@ -7878,7 +7878,10 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P6.13 slice 1: reader's lineage — `ekos govern lineage` / MCP `ekos_govern_lineage` / console page; table level over compiled edges (data-flow oriented, source+script twins folded, statements as their routine, trigger attachments skipped, by-name matches marked), column level over bronze copies + dbt column lineage; labels and own quality band per node; `outside_kinds`; 400-node cap (devlog_426)
 - [ ] P6.13 slice 2: measures and charts from ekos-lakehouse (`lakehouse trace`) as the right-hand end; unresolved references (RFC 0233) as open ends; `TransformNode`s (98 reads of iDempiere `c_invoice`) as nodes; a column filter for wide tables; the RFC's `SCOPED_TOOLS` once the review state is scope-aware
 - [ ] Compile side (found by P6.13): a trigger is linked by name to every same-named table — Dolibarr `update_customer_modtime` DependsOn the bronze dbt source and an iceberg-qualified script name as well as `llx_societe` (procedure/trigger name resolution, RFC 0163/0233)
-- [ ] P6.14–P6.15 console: quality/product pages and estate health, policies and requests
+- [x] P6.14 slice 1: estate health (`ekos govern health`, crate `govern::health`: seven lists per domain, counts computed with their lists, coverage, estate-wide open conflicts and stale sign-offs, an action per item); console Quality, Data products (edit `operate`, publish `review`, owner only) and Estate health pages (label confirm/downgrade `review`, domain owner/rule `admin`); Dolibarr 4,467 unowned = domain list's unassigned, 289 labels to confirm = label list (devlog_427)
+- [ ] P6.14 slice 2: the rule editor (needs P6.8 slice 2's steward rules); questions and conflicts per domain; a description action for undescribed columns (annotations, RFC 0247); undescribed counted once per meaning, not per bronze/silver copy
+- [ ] P6.7 finding (P6.14): Dolibarr `account_number` columns of accounting tables labelled `bank_account` by column name — ledger codes, not bank accounts; a name rule to narrow
+- [ ] P6.15 console: policies and requests
 - [ ] P6.16 OpenLineage out (ekos-flow, ekos-cdc) and in
 - [ ] P6.17 policy compiler; row filters and column masks at the SQL endpoint; audit (second release step)
 - [ ] P6.18 Superset synchronisation (second release step)

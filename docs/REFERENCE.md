@@ -2949,6 +2949,28 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
   - **Publishing:** only the owner, a person, publishes a product. It is refused without an owner, a purpose, how to
     get access, or a model merged from the approved specification.
   - **After publishing:** an edit leaves the product `changed` until the owner publishes it again.
+- **Estate health** (RFC 0318 §7):
+
+  ```bash
+  ekos govern health                                  # per domain: coverage and the count of every list
+  ekos govern health --list unowned --domain unassigned   # one list, each item with what clears it
+  ```
+
+  - **Lists:** `unowned` (an asset in no domain, or in a domain without an owner), `undescribed` (a column with no
+    description), `no_rules`, `failing`, `unverified`, `draft_terms` and `unconfirmed_labels` (a label applied
+    from evidence on its own table that no person has confirmed).
+  - **Counts are lists:** each count is computed in the same pass as its list, so the two always agree. On
+    Dolibarr the 4,467 unowned assets equal `govern domain list`'s unassigned count, and the 289 labels to
+    confirm equal `govern label list --state applied --origin own`.
+  - **Coverage per domain:** assets owned, columns described, terms approved, labels confirmed.
+  - **The whole estate:** open conflicts (from the last commit's conflicts manifest) and stale sign-offs. Questions
+    per domain, conflicts per domain and steward rules are named as not counted yet.
+  - **Actions:** name a domain's owner or add the asset to a domain (admin), confirm or take off a label (a
+    person), or open the term or table page.
+- **Console** (P6.14): Catalog → Quality (tables worst first, per domain, filters in the address bar), Data
+  products (list and page, edit under `operate`, publish under `review` by the owner only) and Estate health (each
+  count links to its list; label decisions under `review`, domain owners and rules under `admin`). The rule
+  editor comes with steward rules (RFC 0318 §2.2, slice 2).
 - **Lineage** (RFC 0317 §2): `ekos govern lineage <asset> [--direction up|down|both] [--depth 1-8]
   [--level table|column] [--json]`.
   - **Table level** follows the compiled relationships, oriented the way data moves: `writes` (code into a table),

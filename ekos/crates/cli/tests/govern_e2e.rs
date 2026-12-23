@@ -1059,3 +1059,117 @@ fn lineage_reads_the_compiled_edges_the_way_data_moves() {
         .success()
     );
 }
+
+#[test]
+fn estate_health_counts_are_their_lists_and_a_decision_clears_its_item() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+
+    let domain = |v: &Value, name: &str| -> Value {
+        v["domains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["domain"] == name)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let count =
+        |v: &Value, name: &str, list: &str| domain(v, name)["counts"][list].as_u64().unwrap_or(0);
+    let v = json(&ws, &["govern", "health", "--json"]);
+    // Scenario 3: the unowned count is what `domain list` calls unassigned, the label count what `label list` holds.
+    let unassigned = json(&ws, &["govern", "domain", "list", "--json"])["unassigned"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(count(&v, "(unassigned)", "unowned"), unassigned);
+    let applied = json(
+        &ws,
+        &[
+            "govern", "label", "list", "--state", "applied", "--origin", "own", "--json",
+        ],
+    )["total"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(count(&v, "(unassigned)", "unconfirmed_labels"), applied);
+    assert_eq!(applied, 3);
+    for list in ["unowned", "undescribed", "unconfirmed_labels"] {
+        let l = json(
+            &ws,
+            &[
+                "govern", "health", "--list", list, "--limit", "100000", "--json",
+            ],
+        );
+        assert_eq!(
+            l["list"]["total"].as_u64().unwrap(),
+            count(&v, "(unassigned)", list),
+            "{list}"
+        );
+        assert!(
+            l["list"]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|i| i["action"]["kind"].is_string())
+        );
+    }
+    assert!(
+        !common::run(&ws, &["govern", "health", "--list", "secrets", "--json"])
+            .status
+            .success()
+    );
+
+    // A person's decisions take items off: a confirmed label, a domain with an owner, a term (drafts are counted).
+    ok(
+        &ws,
+        &[
+            "govern",
+            "label",
+            "confirm",
+            "script/postgres/customer.c_email_address",
+            "email",
+            "--as",
+            "ann",
+        ],
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "domain",
+            "add",
+            "Sales",
+            "--rule",
+            "name:customer",
+            "--owner",
+            "ann",
+            "--as",
+            "sam",
+        ],
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "term",
+            "add",
+            "Sales/Customer",
+            "--definition",
+            "a buyer",
+            "--as",
+            "sam",
+        ],
+    );
+    let after = json(&ws, &["govern", "health", "--json"]);
+    let labels_left: u64 = ["(unassigned)", "Sales"]
+        .iter()
+        .map(|d| count(&after, d, "unconfirmed_labels"))
+        .sum();
+    assert_eq!(labels_left, 2);
+    let sales = domain(&after, "Sales");
+    assert_eq!(sales["counts"]["unowned"], 0);
+    assert!(sales["owned"].as_u64().unwrap() > 0);
+    assert_eq!(sales["counts"]["draft_terms"], 1);
+    assert!(sales["labels_confirmed"].as_u64().unwrap() >= 1);
+    assert!(count(&after, "(unassigned)", "unowned") < unassigned);
+}

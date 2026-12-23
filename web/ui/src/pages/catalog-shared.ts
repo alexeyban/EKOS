@@ -197,10 +197,11 @@ export function assetHref(workspace: string, nameOrId: string): string {
   return `/w/${workspace}/catalog/asset?name=${encodeURIComponent(nameOrId)}`;
 }
 
-/** Where a search result goes: an asset's or a term's page; a product has no page yet, so none. */
+/** Where a search result goes: an asset's, a term's or a product's page. */
 export function resultHref(workspace: string, item: SearchItem): string | null {
   if (item.qualified_name) return assetHref(workspace, item.qualified_name);
   if (item.type === "term" && item.key) return `/w/${workspace}/catalog/term?key=${encodeURIComponent(item.key)}`;
+  if (item.type === "product") return `/w/${workspace}/catalog/product?${new URLSearchParams({ name: item.key ?? item.name })}`;
   return null;
 }
 
