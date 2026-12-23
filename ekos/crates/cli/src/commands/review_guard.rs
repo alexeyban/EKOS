@@ -66,6 +66,30 @@ const HUMAN_ONLY: &[HumanOnly] = &[
         why: "RFC 0318 §4: a product is published by its owner, a person",
     },
     HumanOnly {
+        path: &["govern_access", "policy_approve"],
+        defined_in: include_str!("govern_access.rs"),
+        definition: "pub fn policy_approve(",
+        why: "RFC 0318 §5: a policy is approved by a second person",
+    },
+    HumanOnly {
+        path: &["govern_access", "policy_withdraw"],
+        defined_in: include_str!("govern_access.rs"),
+        definition: "pub fn policy_withdraw(",
+        why: "RFC 0318 §5: ending a policy is its owner's decision",
+    },
+    HumanOnly {
+        path: &["govern_access", "request_approve"],
+        defined_in: include_str!("govern_access.rs"),
+        definition: "pub fn request_approve(",
+        why: "RFC 0318 §6: an access request is decided by the target's owner",
+    },
+    HumanOnly {
+        path: &["govern_access", "request_refuse"],
+        defined_in: include_str!("govern_access.rs"),
+        definition: "pub fn request_refuse(",
+        why: "RFC 0318 §6: an access request is decided by the target's owner",
+    },
+    HumanOnly {
         path: &["testimony", "add"],
         defined_in: include_str!("testimony.rs"),
         definition: "pub fn add(",

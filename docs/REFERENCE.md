@@ -2967,10 +2967,43 @@ ekos govern asset dolibarr_db/dolibarr.llx_societe    # one asset's page, by qua
     per domain, conflicts per domain and steward rules are named as not counted yet.
   - **Actions:** name a domain's owner or add the asset to a domain (admin), confirm or take off a label (a
     person), or open the term or table page.
+- **Access policies and requests** (RFC 0318 §5–6). **Not enforced yet**: P6.17 compiles approved policies
+  for the SQL endpoint; until then they record who may read what, and every read says so.
+
+  ```bash
+  ekos govern policy add --file finance.yaml --as ann     # the RFC's YAML: policy, on, grant, to, row_filter,
+                                                          #   mask, min_group_size, expires
+  ekos govern policy add finance-read --on product:sales --to group:finance --mask email=hash --as ann
+  ekos govern policy approve finance-read --as lee        # a second person
+  ekos govern policy withdraw finance-read --reason "replaced" --as ann
+  ekos govern request raise --on product:sales --purpose "quarterly report" --days 30 --as sam
+  ekos govern request approve <id> --as ann               # or: refuse <id> --reason …
+  ekos govern audit                                       # every step, newest first
+  ```
+
+  - **Targets and grantees:** a product, an asset, a label or a domain; a group, a console role (viewer,
+    operator, reviewer, admin) or a person. A policy grants `read` and nothing else.
+  - **Checked when written:** the target exists; masks are `null`, `hash`, `partial` or `none` on a label of
+    the taxonomy or a column of the table; a row filter is one SQL expression over the table's own columns
+    (no subquery) and only on an asset; `min_group_size` is 2 or more; `expires` is a date not yet past.
+  - **Who:** an owner of the target writes a policy (a product's owner; an asset's or a domain's domain
+    owners; any domain owner for a label). A second person approves it: nobody who wrote a version since the
+    last approval. The approval is bound to a digest of what decides access, so an edit leaves it `changed`. An
+    owner withdraws it, with the reason. Statuses: draft, approved, changed, expired, withdrawn.
+  - **Requests:** raised with a purpose and 1 to 365 days (an API token may raise one). Only the target's
+    owner decides, never the requester; a refusal needs its reason. An approval writes a grant policy for the
+    requester (`request-<id>`), authored by the requester and approved by the owner, ending after the days
+    asked for. It has no masks, so labelled columns stay masked (deny by default).
+  - **Human-only:** approving and withdrawing policies, approving and refusing requests.
+  - **Audit:** every write, edit, approval, withdrawal, request and decision, from the ledger's versions.
+    Access decisions at the SQL endpoint come with P6.17.
 - **Console** (P6.14): Catalog → Quality (tables worst first, per domain, filters in the address bar), Data
   products (list and page, edit under `operate`, publish under `review` by the owner only) and Estate health (each
   count links to its list; label decisions under `review`, domain owners and rules under `admin`). The rule
   editor comes with steward rules (RFC 0318 §2.2, slice 2).
+  P6.15: Access policies (list, page, write and edit under `operate`, approve and withdraw under `review`),
+  Access requests (ask under `operate`; approve and refuse under `review`) and the audit trail, each page saying
+  that nothing is enforced yet.
 - **Lineage** (RFC 0317 §2): `ekos govern lineage <asset> [--direction up|down|both] [--depth 1-8]
   [--level table|column] [--json]`.
   - **Table level** follows the compiled relationships, oriented the way data moves: `writes` (code into a table),

@@ -9,6 +9,7 @@ pub mod glossary;
 pub mod health;
 pub mod labels;
 pub mod lineage;
+pub mod policies;
 pub mod products;
 pub mod quality;
 pub mod search;

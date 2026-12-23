@@ -2518,6 +2518,27 @@ enum GovernCommands {
         #[command(subcommand)]
         subcommand: ProductCommands,
     },
+    /// Access policies (RFC 0318 §5): written by the target's owner, approved by a second person; not enforced
+    /// until P6.17 compiles them for the SQL endpoint
+    Policy {
+        #[command(subcommand)]
+        subcommand: PolicyCommands,
+    },
+    /// Access requests (RFC 0318 §6): raised with a purpose and a duration, decided by the target's owner
+    Request {
+        #[command(subcommand)]
+        subcommand: RequestCommands,
+    },
+    /// Who wrote, approved, withdrew, raised and decided which policy or request, newest first. No model call
+    Audit {
+        /// `policy <name>` or `request <id>`
+        #[arg(long)]
+        subject: Option<String>,
+        #[arg(long, default_value_t = 500)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
     /// Sensitivity labels (RFC 0316 §4): where each lives, own or propagated, and a person's confirm or downgrade
     Label {
         #[command(subcommand)]
@@ -2578,6 +2599,106 @@ enum ProductCommands {
     /// Publish (the product's owner only, a person only)
     Publish {
         name: String,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum PolicyCommands {
+    /// Every policy with its status (draft, approved, changed, expired, withdrawn). No model call
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// One policy: as written, status, owners, who may approve it, problems, versions, audit trail
+    Show {
+        name: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write a draft or a new version (an owner of the target): from a YAML file as RFC 0318 §5 writes it, or flags
+    Add {
+        name: Option<String>,
+        #[arg(long)]
+        file: Option<std::path::PathBuf>,
+        /// `product:<name>`, `asset:<qualified name>`, `label:<name>`, `domain:<name>`
+        #[arg(long)]
+        on: Option<String>,
+        /// `group:<name>`, `role:<viewer|operator|reviewer|admin>`, `person:<identity>`
+        #[arg(long)]
+        to: Option<String>,
+        /// One SQL expression over the target table's columns
+        #[arg(long)]
+        row_filter: Option<String>,
+        /// `<label or column>=<null|hash|partial|none>`; repeatable
+        #[arg(long = "mask")]
+        masks: Vec<String>,
+        #[arg(long)]
+        min_group_size: Option<u32>,
+        /// `YYYY-MM-DD`
+        #[arg(long)]
+        expires: Option<String>,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// Approve the policy as it is now (a person who wrote no version since the last approval)
+    Approve {
+        name: String,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// End a policy, with the reason (an owner of its target, a person)
+    Withdraw {
+        name: String,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum RequestCommands {
+    /// Ask for read access to a product, an asset or a domain, with the purpose and for how many days
+    Raise {
+        /// `product:<name>`, `asset:<qualified name>`, `domain:<name>`
+        #[arg(long)]
+        on: String,
+        #[arg(long)]
+        purpose: String,
+        #[arg(long, default_value_t = 30)]
+        days: u32,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// Requests, newest first. No model call
+    List {
+        /// requested, approved, refused, expired
+        #[arg(long)]
+        state: Option<String>,
+        #[arg(long)]
+        requester: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// One request with who may decide it and its audit trail
+    Show {
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Approve (the target's owner, a person): writes a time-bound grant policy for the requester
+    Approve {
+        id: String,
+        #[arg(long = "as")]
+        by: Option<String>,
+    },
+    /// Refuse, with the reason (the target's owner, a person)
+    Refuse {
+        id: String,
+        #[arg(long)]
+        reason: Option<String>,
         #[arg(long = "as")]
         by: Option<String>,
     },
@@ -3412,6 +3533,14 @@ fn emits_machine_output(command: &Commands) -> bool {
                 }
                 | GovernCommands::Quality { json, .. }
                 | GovernCommands::Health { json, .. }
+                | GovernCommands::Audit { json, .. }
+                | GovernCommands::Policy {
+                    subcommand: PolicyCommands::List { json } | PolicyCommands::Show { json, .. },
+                }
+                | GovernCommands::Request {
+                    subcommand:
+                        RequestCommands::List { json, .. } | RequestCommands::Show { json, .. },
+                }
                 | GovernCommands::Home { json }
                 | GovernCommands::Lineage { json, .. }
                 | GovernCommands::Product {
@@ -3772,6 +3901,25 @@ where
         Commands::Govern {
             subcommand: GovernCommands::Product { subcommand },
         } => govern_product(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand: GovernCommands::Policy { subcommand },
+        } => govern_policy(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand: GovernCommands::Request { subcommand },
+        } => govern_request(&config, &cwd, subcommand),
+        Commands::Govern {
+            subcommand:
+                GovernCommands::Audit {
+                    subject,
+                    limit,
+                    json,
+                },
+        } => crate::commands::govern_access::audit(
+            &config,
+            &cwd,
+            serde_json::json!({ "subject": subject, "limit": limit }),
+            json,
+        ),
         Commands::Govern {
             subcommand: GovernCommands::Home { json },
         } => crate::commands::govern::home(&config, &cwd, json),
@@ -5639,6 +5787,82 @@ fn govern_product(
             by,
         ),
         ProductCommands::Publish { name, by } => product_publish(config, cwd, &name, by),
+    }
+}
+
+/// `ekos govern policy …` (RFC 0318 §5), out of `main_with_args` to keep its complexity down.
+fn govern_policy(
+    config: &ekos_compiler_core::EkosConfig,
+    cwd: &std::path::Path,
+    subcommand: PolicyCommands,
+) -> anyhow::Result<()> {
+    use crate::commands::govern_access::{
+        PolicyChange, policy_add, policy_approve, policy_list, policy_show, policy_withdraw,
+    };
+    match subcommand {
+        PolicyCommands::List { json } => policy_list(config, cwd, json),
+        PolicyCommands::Show { name, json } => policy_show(config, cwd, &name, json),
+        PolicyCommands::Add {
+            name,
+            file,
+            on,
+            to,
+            row_filter,
+            masks,
+            min_group_size,
+            expires,
+            by,
+        } => policy_add(
+            config,
+            cwd,
+            name,
+            PolicyChange {
+                file,
+                on,
+                to,
+                row_filter,
+                masks,
+                min_group_size,
+                expires,
+            },
+            by,
+        ),
+        PolicyCommands::Approve { name, by } => policy_approve(config, cwd, &name, by),
+        PolicyCommands::Withdraw { name, reason, by } => {
+            policy_withdraw(config, cwd, &name, reason, by)
+        }
+    }
+}
+
+/// `ekos govern request …` (RFC 0318 §6).
+fn govern_request(
+    config: &ekos_compiler_core::EkosConfig,
+    cwd: &std::path::Path,
+    subcommand: RequestCommands,
+) -> anyhow::Result<()> {
+    use crate::commands::govern_access::{
+        request_approve, request_list, request_raise, request_refuse, request_show,
+    };
+    match subcommand {
+        RequestCommands::Raise {
+            on,
+            purpose,
+            days,
+            by,
+        } => request_raise(config, cwd, &on, &purpose, days, by),
+        RequestCommands::List {
+            state,
+            requester,
+            json,
+        } => request_list(
+            config,
+            cwd,
+            serde_json::json!({ "state": state, "requester": requester }),
+            json,
+        ),
+        RequestCommands::Show { id, json } => request_show(config, cwd, &id, json),
+        RequestCommands::Approve { id, by } => request_approve(config, cwd, &id, by),
+        RequestCommands::Refuse { id, reason, by } => request_refuse(config, cwd, &id, reason, by),
     }
 }
 

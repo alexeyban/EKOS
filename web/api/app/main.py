@@ -21,8 +21,8 @@ from starlette.responses import JSONResponse
 
 from . import cloud, home_projects, lifecycle, models, moderation
 from .channels import service as channel_service
-from .routes import annotations as annotation_routes
 from .routes import (
+    access,
     auth,
     catalog,
     channels,
@@ -56,6 +56,7 @@ from .routes import (
     transformations,
     workspaces,
 )
+from .routes import annotations as annotation_routes
 from .runner import JobRunner
 from .scheduler import ConsoleScheduler
 from .settings import get_settings
@@ -68,6 +69,7 @@ ROUTERS = (
     auth,
     channels,
     catalog,
+    access,
     glossary,
     commands,
     runs,

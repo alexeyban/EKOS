@@ -1173,3 +1173,270 @@ fn estate_health_counts_are_their_lists_and_a_decision_clears_its_item() {
     assert!(sales["labels_confirmed"].as_u64().unwrap() >= 1);
     assert!(count(&after, "(unassigned)", "unowned") < unassigned);
 }
+
+#[test]
+fn a_policy_is_written_by_the_owner_approved_by_another_and_a_request_is_decided_by_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = common::tpcds_workspace(dir.path());
+    common::pipeline(&ws);
+    let refused = |args: &[&str], why: &str| {
+        let out = common::run(&ws, args);
+        let err = String::from_utf8_lossy(&out.stderr).to_string();
+        assert!(
+            !out.status.success() && err.contains(why),
+            "{args:?}: expected `{why}`, got {err}"
+        );
+    };
+    ok(
+        &ws,
+        &[
+            "govern",
+            "domain",
+            "add",
+            "Sales",
+            "--rule",
+            "name:customer",
+            "--owner",
+            "ann",
+            "--as",
+            "admin",
+        ],
+    );
+    let table = "script/postgres/customer";
+    let yaml = dir.path().join("policy.yaml");
+    let write = |filter: &str| {
+        std::fs::write(
+            &yaml,
+            format!(
+                "policy: analysts-read-customers\non: {{ asset: {table} }}\ngrant: [read]\nto: {{ group: analysts }}\nrow_filter: \"{filter}\"\nmask:\n  email: hash\nmin_group_size: 10\nexpires: 2099-06-30\n"
+            ),
+        )
+        .unwrap();
+    };
+    let file = yaml.to_str().unwrap().to_string();
+
+    // Only the target's owner writes it; a filter reads the table's own columns, one expression, no subquery.
+    write("c_customer_sk > 0");
+    refused(
+        &["govern", "policy", "add", "--file", &file, "--as", "sam"],
+        "written by an owner",
+    );
+    write("nowhere = 1");
+    refused(
+        &["govern", "policy", "add", "--file", &file, "--as", "ann"],
+        "nowhere is no column",
+    );
+    write("c_customer_sk IN (SELECT 1)");
+    refused(
+        &["govern", "policy", "add", "--file", &file, "--as", "ann"],
+        "no subquery",
+    );
+    write("c_customer_sk > 0");
+    ok(
+        &ws,
+        &["govern", "policy", "add", "--file", &file, "--as", "ann"],
+    );
+    let show = |name: &str| json(&ws, &["govern", "policy", "show", name, "--json"]);
+    let p = show("analysts-read-customers");
+    assert_eq!(p["status"], "draft");
+    assert_eq!(p["enforced"], false);
+    assert_eq!(p["policy"]["mask"]["email"], "hash");
+
+    // A second person approves; an edit leaves it changed, and its writer may not approve it.
+    refused(
+        &[
+            "govern",
+            "policy",
+            "approve",
+            "analysts-read-customers",
+            "--as",
+            "ann",
+        ],
+        "second person",
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "policy",
+            "approve",
+            "analysts-read-customers",
+            "--as",
+            "lee",
+        ],
+    );
+    assert_eq!(show("analysts-read-customers")["status"], "approved");
+    ok(
+        &ws,
+        &[
+            "govern",
+            "policy",
+            "add",
+            "analysts-read-customers",
+            "--min-group-size",
+            "20",
+            "--as",
+            "ann",
+        ],
+    );
+    assert_eq!(show("analysts-read-customers")["status"], "changed");
+    refused(
+        &[
+            "govern",
+            "policy",
+            "approve",
+            "analysts-read-customers",
+            "--as",
+            "ann",
+        ],
+        "second person",
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "policy",
+            "approve",
+            "analysts-read-customers",
+            "--as",
+            "lee",
+        ],
+    );
+
+    // A request: decided by the owner, never by who raised it; approval writes a grant with two people on it.
+    let on = format!("asset:{table}");
+    ok(
+        &ws,
+        &[
+            "govern",
+            "request",
+            "raise",
+            "--on",
+            &on,
+            "--purpose",
+            "churn study",
+            "--days",
+            "14",
+            "--as",
+            "sam",
+        ],
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "request",
+            "raise",
+            "--on",
+            &on,
+            "--purpose",
+            "just curious",
+            "--days",
+            "7",
+            "--as",
+            "kim",
+        ],
+    );
+    let list = json(&ws, &["govern", "request", "list", "--json"]);
+    let id_of = |who: &str| {
+        list["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["requester"] == who)
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let (sam, kim) = (id_of("sam"), id_of("kim"));
+    refused(
+        &["govern", "request", "approve", &sam, "--as", "sam"],
+        "never by who raised it",
+    );
+    refused(
+        &["govern", "request", "approve", &sam, "--as", "lee"],
+        "only ann may decide",
+    );
+    ok(&ws, &["govern", "request", "approve", &sam, "--as", "ann"]);
+    refused(
+        &["govern", "request", "refuse", &kim, "--as", "ann"],
+        "needs --reason",
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "request",
+            "refuse",
+            &kim,
+            "--reason",
+            "no purpose",
+            "--as",
+            "ann",
+        ],
+    );
+    let r = json(&ws, &["govern", "request", "show", &sam, "--json"]);
+    assert_eq!(r["state"], "approved");
+    let grant = r["policy"].as_str().unwrap().to_string();
+    let g = show(&grant);
+    assert_eq!(g["status"], "approved");
+    assert_eq!(g["policy"]["author"], "sam");
+    assert_eq!(g["policy"]["approval"]["by"], "ann");
+    assert_eq!(g["policy"]["to"]["kind"], "person");
+
+    // The owner withdraws a policy with the reason; the audit holds every step.
+    refused(
+        &[
+            "govern",
+            "policy",
+            "withdraw",
+            "analysts-read-customers",
+            "--as",
+            "ann",
+        ],
+        "needs --reason",
+    );
+    ok(
+        &ws,
+        &[
+            "govern",
+            "policy",
+            "withdraw",
+            "analysts-read-customers",
+            "--reason",
+            "replaced",
+            "--as",
+            "ann",
+        ],
+    );
+    assert_eq!(show("analysts-read-customers")["status"], "withdrawn");
+    let audit = json(&ws, &["govern", "audit", "--json"]);
+    let steps: Vec<String> = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            format!(
+                "{} {} {}",
+                e["subject"].as_str().unwrap().split(' ').next().unwrap(),
+                e["what"].as_str().unwrap(),
+                e["by"].as_str().unwrap()
+            )
+        })
+        .collect();
+    for expected in [
+        "policy written ann",
+        "policy approved lee",
+        "policy edited ann",
+        "policy withdrawn ann",
+        "request raised sam",
+        "request approved ann",
+        "request refused ann",
+    ] {
+        assert!(
+            steps.iter().any(|s| s == expected),
+            "{expected} in {steps:?}"
+        );
+    }
+}

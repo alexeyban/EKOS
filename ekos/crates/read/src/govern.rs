@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 16;
+pub const INDEX_VERSION: u32 = 17;
 
 pub struct Catalog {
     pub index: Index,
@@ -44,6 +44,8 @@ pub struct Catalog {
     pub descriptions: std::collections::BTreeMap<String, String>,
     /// Column-to-column edges, upstream → downstream: bronze copies and dbt `column_lineage` (RFC 0317 §2).
     pub column_edges: ekos_govern::labels::Edges,
+    pub policies: Vec<ekos_govern::policies::Policy>,
+    pub requests: Vec<ekos_govern::policies::Request>,
     /// Every asset's domain (RFC 0315 §4), computed when the catalog is opened.
     pub places: HashMap<uuid::Uuid, Place>,
     review: Option<Value>,
@@ -81,6 +83,11 @@ pub struct Cached {
     /// Each asset's description, by qualified name, for search (RFC 0315 §6).
     #[serde(default)]
     pub descriptions: std::collections::BTreeMap<String, String>,
+    /// Access policies and requests, newest version of each (RFC 0318 §5–6).
+    #[serde(default)]
+    pub policies: Vec<ekos_govern::policies::Policy>,
+    #[serde(default)]
+    pub requests: Vec<ekos_govern::policies::Request>,
 }
 
 #[derive(serde::Deserialize)]
@@ -187,6 +194,7 @@ pub fn build_index(
     let rules = ekos_govern::quality::rules(&index, &all, &checks);
     let product_drafts = ekos_govern::products::proposals(&index, &all);
     let descriptions = descriptions(&index, &list);
+    let (policies, requests) = ekos_govern::policies::latest(&list);
     Ok(Cached {
         key,
         current_known: current.is_some(),
@@ -202,6 +210,8 @@ pub fn build_index(
         products: ekos_govern::products::latest(&list),
         product_drafts,
         descriptions,
+        policies,
+        requests,
     })
 }
 
@@ -235,6 +245,8 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         products: cached.products,
         product_drafts: cached.product_drafts,
         descriptions: cached.descriptions,
+        policies: cached.policies,
+        requests: cached.requests,
         column_edges: cached.column_edges,
         places,
         review,
@@ -1214,4 +1226,215 @@ pub fn lineage(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Resul
     v["outside_kinds"] = json!(outside);
     v["current_compile"] = json!(c.current_known);
     Ok(v)
+}
+
+// ── Access policies and requests (RFC 0318 §5–6) ──
+
+use ekos_govern::policies::{Policy, Request, Target, TargetKind};
+
+/// Who owns a policy's or a request's target: a product's owner; an asset's or a domain's domain owners; for a
+/// label, every domain owner (a label crosses domains).
+pub fn owners_of(c: &Catalog, t: &Target) -> Vec<String> {
+    let domain_owners = |name: &str| -> Vec<String> {
+        c.domains
+            .iter()
+            .find(|d| d.name == name)
+            .map(|d| d.owners.clone())
+            .unwrap_or_default()
+    };
+    let mut out = match t.kind {
+        TargetKind::Product => find_product(c, &t.name)
+            .and_then(|(p, _)| p.owner.clone())
+            .into_iter()
+            .collect(),
+        TargetKind::Asset => c
+            .index
+            .by_qualified_name(&t.name)
+            .and_then(|a| c.places.get(&a.id))
+            .map(|p| domain_owners(&p.domain))
+            .unwrap_or_default(),
+        TargetKind::Domain => domain_owners(&t.name),
+        TargetKind::Label => c.domains.iter().flat_map(|d| d.owners.clone()).collect(),
+    };
+    out.sort();
+    out.dedup();
+    out
+}
+
+pub fn target_exists(c: &Catalog, t: &Target) -> bool {
+    match t.kind {
+        TargetKind::Product => find_product(c, &t.name).is_some(),
+        TargetKind::Asset => c
+            .index
+            .by_qualified_name(&t.name)
+            .is_some_and(|a| a.asset_type != AssetType::Column),
+        TargetKind::Label => ekos_govern::labels::def(&t.name).is_some(),
+        TargetKind::Domain => c.domains.iter().any(|d| d.name == t.name),
+    }
+}
+
+/// A table asset's columns, for checking masks and row filters by column.
+pub fn columns_of(c: &Catalog, t: &Target) -> Option<Vec<String>> {
+    if t.kind != TargetKind::Asset {
+        return None;
+    }
+    let prefix = format!("{}.", t.name);
+    let cols: Vec<String> = c
+        .index
+        .assets
+        .iter()
+        .filter(|a| a.asset_type == AssetType::Column && a.qualified_name.starts_with(&prefix))
+        .map(|a| a.name.clone())
+        .collect();
+    (!cols.is_empty()).then_some(cols)
+}
+
+/// Every problem with a policy against the catalog as it is now.
+pub fn policy_problems(c: &Catalog, p: &Policy, today: &str) -> Vec<String> {
+    let labels: Vec<&str> = ekos_govern::labels::TAXONOMY
+        .iter()
+        .map(|l| l.name)
+        .collect();
+    let exists = |t: &Target| target_exists(c, t);
+    let columns = |t: &Target| columns_of(c, t);
+    p.problems(
+        &ekos_govern::policies::Context {
+            target_exists: &exists,
+            columns: &columns,
+            labels: &labels,
+        },
+        today,
+    )
+}
+
+fn policy_row(c: &Catalog, p: &Policy, today: &str) -> Value {
+    json!({
+        "name": p.name, "on": p.on.text(), "to": p.to, "status": p.status(today), "author": p.author,
+        "approved_by": p.approval.as_ref().map(|a| &a.by), "expires": p.expires, "from_request": p.from_request,
+        "owners": owners_of(c, &p.on),
+    })
+}
+
+/// `govern_policies`: every policy with its status on `today`, and the note that none is enforced yet.
+pub fn policies(c: &Catalog, today: &str) -> Value {
+    let rows: Vec<Value> = c.policies.iter().map(|p| policy_row(c, p, today)).collect();
+    json!({ "total": rows.len(), "policies": rows, "enforced": false, "note": ekos_govern::policies::NOT_ENFORCED })
+}
+
+/// Every version of a policy, oldest first, with the time it was written.
+pub fn policy_history(ledger: &dyn KnowledgeReader, name: &str) -> Result<Vec<(String, Policy)>> {
+    let mut v: Vec<(String, Policy)> = ledger
+        .object_history(&Policy::id(name))
+        .map_err(|e| ReadError::Store(e.to_string()))?
+        .iter()
+        .filter_map(|o| Policy::from_object(o).map(|p| (o.created_at.to_rfc3339(), p)))
+        .collect();
+    v.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(v)
+}
+
+/// `govern_policy`: one policy — as written, its status, who owns its target, who may still approve it, what is
+/// wrong with it now, its versions and its audit trail.
+pub fn policy(c: &Catalog, ledger: &dyn KnowledgeReader, name: &str, today: &str) -> Result<Value> {
+    let p = c
+        .policies
+        .iter()
+        .find(|p| p.name == name)
+        .ok_or_else(|| ReadError::NotFound(format!("no policy {name}")))?;
+    let history = policy_history(ledger, name)?;
+    let versions: Vec<Policy> = history.iter().map(|(_, p)| p.clone()).collect();
+    Ok(json!({
+        "policy": p,
+        "status": p.status(today),
+        "owners": owners_of(c, &p.on),
+        "not_approver": ekos_govern::policies::authors_since_approval(&versions),
+        "problems": policy_problems(c, p, today),
+        "digest": p.digest(),
+        "history": history.iter().map(|(at, v)| json!({ "at": at, "author": v.author, "status": v.status(today) })).collect::<Vec<_>>(),
+        "events": ekos_govern::policies::policy_events(&history),
+        "enforced": false,
+        "note": ekos_govern::policies::NOT_ENFORCED,
+    }))
+}
+
+fn request_row(c: &Catalog, r: &Request, today: &str) -> Value {
+    json!({
+        "id": r.id, "requester": r.requester, "on": r.on.text(), "purpose": r.purpose, "days": r.days,
+        "raised_at": r.raised_at, "state": r.state(today), "policy": r.policy, "expires": r.expires,
+        "decided_by": r.approved.as_ref().or(r.refused.as_ref()).map(|a| &a.by),
+        "reason": r.refused.as_ref().map(|a| &a.reason),
+        "deciders": owners_of(c, &r.on).into_iter().filter(|o| o != &r.requester).collect::<Vec<_>>(),
+    })
+}
+
+/// `govern_requests`: requests newest first, filtered by `state` and `requester`.
+pub fn requests(c: &Catalog, args: &Value, today: &str) -> Result<Value> {
+    let state = args.get("state").and_then(Value::as_str);
+    let requester = args.get("requester").and_then(Value::as_str);
+    let rows: Vec<Value> = c
+        .requests
+        .iter()
+        .filter(|r| requester.is_none_or(|x| r.requester == x))
+        .map(|r| request_row(c, r, today))
+        .filter(|v| state.is_none_or(|s| v["state"] == s))
+        .collect();
+    Ok(
+        json!({ "total": rows.len(), "requests": rows, "note": ekos_govern::policies::NOT_ENFORCED }),
+    )
+}
+
+pub fn request_history(ledger: &dyn KnowledgeReader, id: &str) -> Result<Vec<Request>> {
+    let mut v: Vec<(String, Request)> = ledger
+        .object_history(&Request::object_id(id))
+        .map_err(|e| ReadError::Store(e.to_string()))?
+        .iter()
+        .filter_map(|o| Request::from_object(o).map(|r| (o.created_at.to_rfc3339(), r)))
+        .collect();
+    v.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(v.into_iter().map(|(_, r)| r).collect())
+}
+
+/// `govern_request`: one request with who may decide it and its audit trail.
+pub fn request(c: &Catalog, ledger: &dyn KnowledgeReader, id: &str, today: &str) -> Result<Value> {
+    let r = c
+        .requests
+        .iter()
+        .find(|r| r.id == id)
+        .ok_or_else(|| ReadError::NotFound(format!("no request {id}")))?;
+    let mut v = request_row(c, r, today);
+    v["events"] = json!(ekos_govern::policies::request_events(&request_history(
+        ledger, id
+    )?));
+    v["note"] = json!(ekos_govern::policies::NOT_ENFORCED);
+    Ok(v)
+}
+
+/// `govern_audit`: every policy and request event, newest first; `subject` narrows to one (`policy <name>` or
+/// `request <id>`), `limit` (default 500). Access decisions at the SQL endpoint are P6.17's and not here yet.
+pub fn audit(c: &Catalog, ledger: &dyn KnowledgeReader, args: &Value) -> Result<Value> {
+    let subject = args.get("subject").and_then(Value::as_str);
+    let mut events = Vec::new();
+    for p in &c.policies {
+        events.extend(ekos_govern::policies::policy_events(&policy_history(
+            ledger, &p.name,
+        )?));
+    }
+    for r in &c.requests {
+        events.extend(ekos_govern::policies::request_events(&request_history(
+            ledger, &r.id,
+        )?));
+    }
+    events.retain(|e| subject.is_none_or(|s| e.subject == s));
+    use ekos_govern::policies::rank;
+    events.sort_by(|a, b| {
+        b.at.cmp(&a.at)
+            .then(rank(&b.what).cmp(&rank(&a.what)))
+            .then(a.subject.cmp(&b.subject))
+    });
+    let total = events.len();
+    events.truncate(args.get("limit").and_then(Value::as_u64).unwrap_or(500) as usize);
+    Ok(json!({
+        "total": total, "events": events,
+        "not_yet": ["access decisions at the SQL endpoint (who read what, under which policy): recorded once P6.17 enforces policies"],
+    }))
 }

@@ -200,7 +200,10 @@ function Overview({ workspace, home }: { workspace: string; home: ReturnType<typ
       )}
       <p>
         <Link to={`/w/${workspace}/catalog/health`}>Estate health</Link>: what is still unowned, undescribed,
-        unchecked or undecided, per domain, with what clears each item.
+        unchecked or undecided, per domain, with what clears each item. Access:{" "}
+        <Link to={`/w/${workspace}/catalog/policies`}>policies</Link>,{" "}
+        <Link to={`/w/${workspace}/catalog/requests`}>requests</Link> and the{" "}
+        <Link to={`/w/${workspace}/catalog/audit`}>audit trail</Link>.
       </p>
       <div className="cat-grid">
         <Domains workspace={workspace} h={h} />

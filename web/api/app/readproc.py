@@ -145,11 +145,14 @@ _GOVERN_FIXED = (
     ["term", "propose", "--json"],
     ["domain", "list", "--json"],
     ["product", "list", "--json"],
+    ["policy", "list", "--json"],
 )
 _TERM_LIST_FLAGS = frozenset({"--domain", "--status"})
 _LINEAGE_FLAGS = frozenset({"--direction", "--depth", "--level"})
 _QUALITY_FLAGS = frozenset({"--domain", "--state", "--band", "--layer", "--limit"})
 _HEALTH_FLAGS = frozenset({"--list", "--domain", "--limit"})
+_REQUEST_FLAGS = frozenset({"--state", "--requester"})
+_AUDIT_FLAGS = frozenset({"--subject", "--limit"})
 
 
 def _check_govern(extra: list[str]) -> None:
@@ -158,13 +161,20 @@ def _check_govern(extra: list[str]) -> None:
     `term show --json -- <term>`, `term propose --json`, `domain list --json`; and
     `lineage --json [--direction|--depth|--level <value>]… -- <name>`; quality, health and
     products: `quality --json [<flag> <value>]…`, `health --json [<flag> <value>]…`,
-    `product list --json`, `product show --json -- <name>`."""
+    `product list --json`, `product show --json -- <name>`; access: `policy list --json`,
+    `policy show --json -- <name>`, `request list --json [--state|--requester <value>]…`,
+    `request show --json -- <id>`, `audit --json [--subject|--limit <value>]…`."""
     if extra in _GOVERN_FIXED:
         return
     if extra[:2] == ["asset", "--json"]:
         _check_after_dashes(extra[2:], required=True)
         return
-    if extra[:3] in (["term", "show", "--json"], ["product", "show", "--json"]):
+    if extra[:3] in (
+        ["term", "show", "--json"],
+        ["product", "show", "--json"],
+        ["policy", "show", "--json"],
+        ["request", "show", "--json"],
+    ):
         _check_after_dashes(extra[3:], required=True)
         return
     if extra[:3] == ["term", "list", "--json"]:
@@ -175,6 +185,12 @@ def _check_govern(extra: list[str]) -> None:
         return
     if extra[:2] == ["health", "--json"]:
         _check_govern_flags(extra[2:], _HEALTH_FLAGS)
+        return
+    if extra[:3] == ["request", "list", "--json"]:
+        _check_govern_flags(extra[3:], _REQUEST_FLAGS)
+        return
+    if extra[:2] == ["audit", "--json"]:
+        _check_govern_flags(extra[2:], _AUDIT_FLAGS)
         return
     if extra[:2] == ["lineage", "--json"]:
         rest = extra[2:]
