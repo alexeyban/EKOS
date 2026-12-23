@@ -23,8 +23,11 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/upload-pages-artifact@v3
+      # v5 of both: v3/v4 failed every run on 2026-12-23 with "No artifacts named github-pages" right
+      # after a successful upload. Hidden files are kept for docs/.nojekyll (left out by default since v4).
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: docs
+          include-hidden-files: true
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
