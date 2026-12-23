@@ -21,9 +21,13 @@ class StudioSpikeAPI(RestApi):
         user = getattr(g, "user", None)
         name = getattr(user, "username", None)
         call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "ekos_status", "arguments": {}}}
+        # The EKOS endpoint comes from the deployment only (`EKOS_MCP_URL`); there is no built-in address.
+        url = os.environ.get("EKOS_MCP_URL")
+        if not url:
+            return self.response(200, result={"user": name, "error": "EKOS_MCP_URL is not set"})
         try:
             r = requests.post(
-                os.environ.get("EKOS_MCP_URL", "http://172.17.0.1:58830/mcp"),
+                url,
                 json=call,
                 headers={"Accept": "application/json", "X-EKOS-On-Behalf-Of": name or ""},
                 timeout=10,

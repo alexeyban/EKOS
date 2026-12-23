@@ -1,9 +1,9 @@
-const path = require("path");
+const path = require("node:path");
 const { ModuleFederationPlugin } = require("webpack").container;
 const packageConfig = require("./package");
 const extensionConfig = require("../extension.json");
 
-module.exports = (env, argv) => {
+module.exports = function webpackConfig(env, argv) {
   const isProd = argv.mode === "production";
 
   return {
