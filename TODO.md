@@ -7848,6 +7848,30 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 - [x] P4.24 migration guide (`docs/migrating-to-native.md`), Dolibarr demo re-recorded on the native stack (lakehouse devlog_76; kit unpublished)
 - [ ] DBeaver itself against the endpoint (its queries and JDBC driver were tried)
 
+## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
+
+Documentation (ekos.dev, site repository; committed locally as e36fec9 + 02969e3, **not deployed**: the owner's consent):
+
+- [x] `/docs/lakehouse/compatibility`: every construct, type, package kind and source the native engine refuses, from `lake-sql`'s whitelist; the two upstream faults (iceberg-datafusion 0.11, DataFusion 54.2) with "not reported yet"; 8,077 of 11,772 stated as rewrite coverage, not correctness (devlog_430)
+- [x] `/docs/reference/support-matrix`: source × EKOS / EKOS Lakehouse / ekos-cdc, each cell checked against the release tags (EKOS v1.8.3, Lakehouse 0.2.0, ekos-cdc none)
+- [x] `/docs/lakehouse/` native-engine, migrating-to-native, equivalence, sql-endpoint, runbook, troubleshooting; `/docs/cdc/` configuration, operations, migrating-from-debezium (with limits)
+- [x] Guides: PHP applications, MySQL and MariaDB, data-project documentation, web console, desktop app
+- [x] "On `main`" corrected for EKOS Lakehouse features released in 0.2.0 (guides, Databases page); `ns/` vocabulary synced (OpenLineageRun)
+- [ ] Governance catalog page: with the EKOS release that carries it
+- [ ] Deploy the site (`./deploy.sh`), after the owner's consent
+
+Development:
+
+- [ ] 1. PII name rule: split camelCase, match `SSN`/`DOB` at the end of all-caps names (`common/src/pii.rs`): `CustomerSSN`, `EMPLOYEESSN`, `PATIENTDOB`, `ssn1` classified, `ss_net_profit` not
+- [ ] 2. Equivalence in CI on Pagila; every estate before a release (ekos-lakehouse `tools/equivalence`)
+- [ ] 3. Differential query test, Trino against native: casts and `NOT (… AND …)` filters over real tables (the two lost-row cases)
+- [ ] 4. Report the two upstream faults; put the issue links on the compatibility page (an outward act: the owner's)
+- [ ] 5. A command listing unsupported constructs per package before `lakehouse switch native`
+- [ ] 6. `parse_datetime`, arrays and `UNNEST` in `lake-sql`, then re-measure the corpus figure
+- [ ] 7. Release EKOS (changelog), tag ekos-cdc 0.1.0, publish the `ekos-lake` image (the owner's)
+- [x] 8. ekos-lakehouse README: `ekos-lakehouse lakehouse catalog move --to …` (lakehouse 023d87b; the old form fails to parse)
+- [ ] 9. Reviewer names on the accepted differences (the owner's: never filled by a program)
+
 ## RFC 0315–0318 — Phase 6, ekos-govern, the governance catalog (2026-12-22, RFCs accepted)
 
 - [x] P6.1 inventory against the iDempiere and Dolibarr ledgers, from code (`docs/plans/ekos-govern-inventory.md`): glossary 0 items, PII 195/139 proposals all by column name and undecided, no owner, no sign-off; lakehouse-docs holds classification, 16,272 DQ rules and design-time OpenLineage as files
