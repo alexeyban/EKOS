@@ -1,0 +1,207 @@
+# RFC 0319: EKOS Studio — Superset integration and fork policy
+
+**Status:** proposed (2026-12-23). It waits for the owner's decisions S1, S2, S7 and S8 (§3).
+**Program:** RFC 0299 (Data Platform), Phase 7. The Phase 7 plan of 2026-12-23 calls this "RFC 0290". That number
+was taken (the Talend generated-data sandbox), and RFC 0299 had reserved 0319 for it. Plan subtasks P7.6–P7.12.
+**With:** RFC 0320 (shell, identity, install, upgrade).
+**Evidence:** `docs/plans/ekos-studio-spikes.md`, which has the P7.1–P7.4 spikes and their measurements. The spike
+extension is in `spikes/studio-extension/`.
+
+**Builds on:**
+- RFC 0056 and 0250 (generated SQL, its limits and its spend);
+- RFC 0181 and 0182 (read scopes, the console's MCP gateway);
+- RFC 0245 and 0246 (Ossie, the schema Ask is grounded on);
+- RFC 0248, 0258 and 0259 (dashboards from questions, dashboard changes and health, gold marts on DuckDB);
+- RFC 0315–0318 (ekos-govern: assets, terms, lineage, policies);
+- RFC 0326 (a measure traced from chart to writer).
+
+## 1. Problem
+
+Superset is EKOS's BI module through a fork, `alexeyban/ekos-superset`, branch `ekos-4.1.1`. Upstream is two major
+versions ahead. The plan wants the EKOS code in Superset as an extension on an unmodified release (exit criterion 6),
+and it wants these on every dataset, chart and dashboard EKOS knows (exit criterion 4):
+
+- descriptions and owners;
+- state: healthy, late, or change pending;
+- an answer to "where does this number come from".
+
+This RFC says what runs where, on which Superset, and what is never allowed to become a patch.
+
+## 2. What the spikes established
+
+| Question | Answer | Spike |
+|---|---|---|
+| How far is the fork from upstream? | One upstream file changed: seven lines in `superset/initialization/__init__.py` that register the Ask API and view. Everything else is EKOS's own package (`superset/ekos_ai/`, 14 files), its tests, an image file and three drivers | P7.1 |
+| Can that one change go? | Yes, on 4.1.1 and 6.1.0 alike: `FLASK_APP_MUTATOR` in `superset_config.py` registers the same API and view. Measured on 6.1.0: 4 routes, no patched file | P7.1, P7.3 |
+| Does 4.1.1 → 6.1.0 keep what EKOS made? | Yes. On a copy of the Dolibarr BI metadata every dataset, metric, chart, dashboard layout, certification and health header is unchanged byte for byte, and the certified dashboard renders | P7.3 |
+| Does EKOS's package run on the new bases? | Yes. The fork's tests pass, 182 passed and 1 skipped (DuckDB), on 4.1.1, 6.1.0 and `master` | P7.3, P7.2 |
+| Can an extension put a banner on a dashboard and a panel beside a chart? | **On upstream `master` only.** There, `dashboard.panel` and `explore.panel` rendered the spike's banner and panel. 6.1.0 and 7.0.0rc3 have extension views in SQL Lab only | P7.2 |
+| Can an extension have its own backend route that calls EKOS as the signed-in person? | Yes (`superset_core.rest_api`, at `/extensions/<publisher>/<name>/…`). The route read `g.user` and called EKOS's MCP | P7.2 |
+| Does the extension work under a path prefix? | Only with `publicPath: "auto"`. The CLI template's fixed path makes the chunks 404 under `SUPERSET_APP_ROOT` | P7.2, P7.4 |
+
+So the integration has **two stages**. The order of work does not depend on upstream; only where two features live does.
+
+## 3. Decisions for the owner
+
+| # | Decision | Proposed, with the reason |
+|---|---|---|
+| S1 | Target Superset version | **6.1.0 now** (the latest stable; the upgrade is measured lossless). Then **the first release that carries `master`'s dashboard and explore slots**: stage 2, one deliberate upgrade. No release candidate and no `master` build in a published Studio set |
+| S2 | Extension or fork | **No fork.** On 6.1.0 the EKOS code is a Python package installed into the upstream image and registered by configuration (bin 2 of §4.1). In stage 2 the dashboard and chart parts become a Superset extension (bin 1). The patch bin starts and stays empty |
+| S7 | Superset's own MCP write tools for agents | **Off by default.** An owner turns them on per workspace; they go through the console gateway with the person's limits (§4.6) |
+| S8 | Licence of the EKOS package and extension | **MIT, like EKOS.** Superset stays Apache 2.0, and nothing of Superset's is copied into the package |
+
+## 4. Design
+
+### 4.1 Three bins, and the rule
+
+Every piece of EKOS code in Superset is in exactly one bin:
+
+1. **Extension:** a Superset extension (`.supx`: backend and frontend parts) loaded from `EXTENSIONS_PATH` with
+   `ENABLE_EXTENSIONS`.
+2. **Configuration:** a Python package installed into the image, registered from `superset_config.py`. The hooks are
+   `FLASK_APP_MUTATOR`, `CUSTOM_SECURITY_MANAGER`, the Jinja context, feature flags, the theme and `SUPERSET_APP_ROOT`.
+   All of these have long been supported.
+3. **Patch:** a change to an upstream file. Each one gets an entry in `PATCHES.md` with the reason and an upstream
+   pull request.
+
+**The rule:** no feature is built as a patch. A feature that cannot be bin 1 or 2 lives on the EKOS side (the
+console) until upstream can take it. The spike's verdict is that bin 3 starts empty. Keeping it empty is a test (§6),
+not a promise.
+
+### 4.2 Stage 1: 6.1.0, no fork (P7.6)
+
+- **The repository.** `alexeyban/ekos-superset` stops being a Superset fork and becomes the home of two things:
+  - the `ekos_superset` package (today's `superset/ekos_ai/`, renamed, with its tests);
+  - an image definition: `FROM apache/superset:<pinned>`, the package, and the drivers psycopg2,
+    `trino[sqlalchemy]`, `duckdb==1.5.6` and `duckdb-engine==0.17.0`. The pins are kept while Superset stays on
+    SQLAlchemy 1.4, as it does in 6.1.0.
+
+  The branch `ekos-4.1.1` is kept as a tag. No upstream file is in the repository.
+- **Registration.** `superset_config.py` sets `FLASK_APP_MUTATOR` to a function from the package. It adds the Ask API
+  and the Ask view (`appbuilder.add_api`, `add_view`), exactly as the patch did. Sign-in stays configuration:
+  - `remote_user.py` through `CUSTOM_SECURITY_MANAGER`, the mechanism RFC 0320 makes the default;
+  - `public_role.py` as a set-up script.
+- **The dependency surface.** The package imports Superset's command classes, DAOs and models (spike P7.1 lists
+  them). Those are internals, not an API. The package's tests run against the pinned image and against the next
+  release candidate (§6), so a moved internal is found before an upgrade, not after.
+- **Unchanged.** Ask (both modes, the "From EKOS" panel, the read-only guard, timeouts, per-person limits) and the
+  bundle writer. The health header and certification are still written by `lakehouse dashboards publish-health`
+  through the REST API.
+
+### 4.3 Stage 2: the extension (P7.9, when a release carries the slots)
+
+The extension's frontend registers:
+- the **state banner** in `dashboard.panel`, replacing the markdown health header;
+- **"Where does this number come from"** in `explore.panel`, and as a `dashboard.chartActions` entry;
+- **status** in `listView.dashboard.statusCell` and `listView.chart.*`;
+- **Ask** as the `chat` contribution, at most one per extension, if its evidence panel fits there. Otherwise Ask
+  stays a page view.
+
+The backend routes stay in the package (bin 2) or move into the extension's backend; either works in both stages.
+The webpack `publicPath` is `"auto"` (§2).
+
+**Until stage 2, the same features live on the EKOS side:**
+- The banner is today's health header plus certification. RFC 0258's open question 2 (anyone who can edit the
+  dashboard can edit the header) stays open until stage 2.
+- The lineage panel is a console page, `/govern/trace?chart=<id>`. It is reached from a link that
+  `publish-health` writes into each chart's description, and it shows RFC 0326's trace and RFC 0317's lineage.
+
+The panel's content and its data source are the same in both stages. Only its frame changes. So P7.9 is built once,
+as a console page whose body can later be mounted in the extension.
+
+### 4.4 Integration points
+
+| # | What the person gets | Stage 1 (6.1.0) | Stage 2 | Subtask |
+|---|---|---|---|---|
+| 1 | Ask, grounded and checked by EKOS | the package's page view, as today | chat contribution, or the same page | P7.7 |
+| 2 | Dashboards from approved terms | `terms` mode becomes the default where the mart's terms are approved | the same | P7.7 |
+| 3 | Datasets that describe themselves | dataset and column descriptions, metrics from mart measures, owners and certification, written through the REST API from the ledger | the same | P7.8 |
+| 4 | State on every dashboard | health header and certification (RFC 0258) | banner in `dashboard.panel` | P7.9 |
+| 5 | Where a number comes from | console page linked from the chart | `explore.panel` and a chart action | P7.9 |
+| 6 | Glossary in context | the approved term in dataset and column descriptions (`[term]` prefix) | a hover in the panel | P7.9 |
+| 7 | Charts and dashboards as catalog assets | every chart and dashboard read into the ledger (extends `dashboards sync`) as ekos-govern assets, with lineage | the same | P7.10 |
+| 8 | Access from policies | RFC 0318's policies compiled to roles, dataset permissions and RLS, synced one way, drift reported | the same | P7.15 (RFC 0320) |
+| 9 | Change a dashboard by asking | RFC 0258's flow from a link on the dashboard | a header action | P7.11 |
+| 10 | Superset inside the shell | RFC 0320 | RFC 0320 | P7.16 |
+| 11 | Agents use Superset through EKOS's rules | Superset's MCP service behind the console gateway, read tools only | the same | P7.12 |
+
+### 4.5 Writes to Superset
+
+EKOS writes to Superset only through its REST API or its MCP service, never to its database. Every write names its
+reason in the ledger (`LakehouseRun`, or an ekos-govern event), as `publish-health` does today. A write that a person
+made in Superset's own screens is kept. Two kinds are drift:
+- access rules (P7.15);
+- EKOS-owned fields (description, owners, certification, the banner).
+
+Drift is reported and overwritten at the next sync, with a notice.
+
+### 4.6 Superset's MCP service behind the gateway (P7.12)
+
+The console gateway (RFC 0182) gets a second upstream per workspace, Superset's MCP service, under its own tool
+prefix (`superset_*`).
+- `mcp_policy` classes each tool. Read tools are class `read`; write tools are class `operate`, offered only when the
+  workspace's owner has turned them on (S7).
+- Calls carry the person's identity (RFC 0320 §4.3).
+- The per-person daily allowance of RFC 0250 applies to any tool that starts a query.
+- The chat (RFC 0187) never offers a Superset write tool, as it never offers a review tool.
+
+### 4.7 How the extension's backend calls EKOS
+
+The spike's backend route called EKOS's MCP directly and passed the user name in a header. That is not good enough
+for a product, because any caller could name anyone. In Studio:
+
+- **From the browser,** which is what the panels do: the extension's frontend calls the console's own API on the same
+  origin (RFC 0320 §4.2). The person's console session goes with it, so their roles and read scope apply unchanged.
+  No delegation is needed.
+- **From Superset's backend,** which is what Ask does: calls go to the gateway with a **service token of kind
+  `delegated`**, a new principal kind. It names the person, and `authz` allows it only for `read` tools and only on
+  behalf of a person the console signed in (the proxy's header, RFC 0320 §4.3). The token reaches Superset as a file in
+  its secrets directory (RFC 0232's `EKOS_SECRETS_DIR` pattern). `authz` refuses a delegated principal `review`, `admin` and `platform`,
+  as it refuses an API token.
+
+## 5. Phases
+
+| Phase | Work | Exit |
+|---|---|---|
+| P7.6 | Repository reshaped (§4.2); image on 6.1.0; `FLASK_APP_MUTATOR` registration; the Azure demo's PostgreSQL metadata upgraded on a copy first | the P7.3 checks pass on both demos' metadata; the package tests pass; `PATCHES.md` is empty |
+| P7.7 | Ask on 6.1.0, live, against EKOS and Ollama: both modes, the evidence panel, limits, `terms` default | the three outcomes (answer, proposal, refusal) on the Dolibarr estate |
+| P7.8 | Dataset sync from the ledger | every gold mart has its dataset, descriptions, metrics and owners; a second run writes nothing |
+| P7.9 | Lineage page and links; glossary in descriptions | from every chart of the demo dashboards, the trace reaches source columns and writing code |
+| P7.10 | Superset assets in the ledger | a dashboard EKOS did not publish appears in the catalog and in impact lists |
+| P7.11 | Dashboard change flow from the dashboard | a change request started from the dashboard reaches RFC 0258's review |
+| P7.12 | Superset MCP behind the gateway | a read tool answers through the gateway; a write tool is refused until turned on |
+| Stage 2 | Extension for points 4, 5 and 6; Ask as chat if it fits | on the first release with the slots; the console page stays as the fallback for one set |
+
+## 6. Tests
+
+- **Zero patches:** CI compares the image's Superset with the pinned upstream image file by file, and any difference
+  fails. Only the package directory, the drivers and the configuration may be added.
+- **Upgrade:** the P7.3 harness (row counts, byte-for-byte content, the certified dashboard rendering) runs in
+  `ekos studio upgrade`'s test from the previous two sets (RFC 0320), on SQLite and PostgreSQL metadata.
+- **Next release:** the package's tests and the extension's build run against Superset's newest release candidate,
+  weekly. This only reports: it does not fail the build of a set pinned to the stable release.
+- **Identity:** a delegated token used for a write tool, or for a person the console did not sign in, is refused.
+  The test lives beside `test_authz_routes.py`.
+- **Drift:** an access rule changed in Superset's screens is reported and put back at the next sync.
+
+## 7. Risks and open questions
+
+1. **The slots may change before a release.** `dashboard.panel` and `explore.panel` are 3 weeks old on `master`.
+   Stage 2 is planned against the release, not against `master`, and the console page fallback stays for one set.
+2. **Superset internals.** The package uses internal command classes. If a release moves them, the weekly
+   release-candidate run (§6) reports it; the fix goes in the package, never as a patch.
+3. **Ask as chat.** Whether the evidence panel fits the chat contribution is unknown until stage 2. The page view
+   stays meanwhile.
+4. **Upstream issue.** The extensions CLI template's fixed `publicPath` breaks extensions under an app root. Filing
+   it is the owner's decision; the EKOS extension sets `"auto"` either way.
+5. **Not measured:**
+   - the Azure demo's PostgreSQL metadata through the upgrade;
+   - Ask end to end on 6.1.0 against a live model;
+   - `remote_user.py` under Flask-AppBuilder 5 with real proxy headers (only its unit tests ran).
+
+   P7.6 and P7.7 measure these first.
+
+## 8. Not in this RFC
+
+The shell, the proxy, identity, the install and the upgrade commands are RFC 0320. Policy compilation itself
+(RFC 0318's model into rules) is ekos-govern's P6.17–P6.18; this RFC only consumes its output in Superset.

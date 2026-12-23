@@ -1,6 +1,7 @@
 # EKOS Studio, Phase 7: spike notes (P7.1–P7.4)
 
-Input for RFC 0319 (Superset integration and fork policy) and RFC 0320 (shell, identity, install, upgrade). The plan
+Input for RFC 0319 (Superset integration and fork policy) and RFC 0320 (shell, identity, install, upgrade), both
+written 2026-12-23 (`ekos/docs/rfcs/0319-*.md`, `0320-*.md`). The plan
 calls them 0290–0291, but those numbers are taken (RFC 0290 is the Talend generated-data sandbox, RFC 0291 Pentaho
 repositories). 0319 and 0320 are the last two numbers of the Data Platform program's reserved range (0299–0320).
 

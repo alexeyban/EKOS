@@ -1,0 +1,229 @@
+# RFC 0320: EKOS Studio — one shell, one sign-in, one install
+
+**Status:** proposed (2026-12-23). It waits for the owner's decisions S3, S4, S5, S6 and S9 (§3).
+**Program:** RFC 0299 (Data Platform), Phase 7. The Phase 7 plan of 2026-12-23 calls this "RFC 0291". That number
+was taken (Pentaho repositories), and RFC 0299 had reserved 0320 for it. Plan subtasks P7.13–P7.24.
+**With:** RFC 0319 (Superset integration and fork policy).
+**Evidence:** `docs/plans/ekos-studio-spikes.md`, P7.4 (framing, run in Chromium).
+
+**Builds on:**
+- RFC 0127 and 0198 (the console, extension pages);
+- RFC 0180–0185 (roles, read scopes, the MCP gateway, operations, settings, the installer);
+- RFC 0232 (clouds, Helm, Terraform), RFC 0251 (sign-in by a platform), RFC 0261 (the EKOS.DEV desktop app);
+- RFC 0308–0311 (the native engine), RFC 0312–0314 (ekos-flow), RFC 0315–0318 (ekos-govern);
+- RFC 0300–0307 (ekos-cdc).
+
+## 1. Problem
+
+The earlier phases built the modules: capture, lakehouse, flow, govern, and BI through Superset. Each has its own
+address, its own sign-in and its own install steps. The plan's exit criteria 1–3 and 7 ask for one window, one
+sign-in, one menu, and one install and upgrade for a set of versions tested together. A person must be able to go
+from a source database to an answered question without knowing which component did what.
+
+## 2. What the framing spike established (P7.4)
+
+- **Superset 6.1.0 refuses to be framed by another origin.** It sends `X-Frame-Options: SAMEORIGIN` and a content
+  security policy without `frame-ancestors`, and its session cookie is `SameSite=Lax`. Chromium refused the frame.
+- **Superset serves under a path** (`SUPERSET_APP_ROOT`). Behind a same-origin proxy at `/bi/`, a console page framed
+  a dashboard. The charts and the extension's banner rendered, nothing was refused, and Superset's security headers
+  were left as they are.
+- **Found while writing this RFC:** the console's session cookie is Starlette's default, named `session`, and
+  Superset's is also `session`. On one origin, the two would overwrite each other. Superset's cookie must be renamed
+  and scoped to `/bi` (§4.2).
+- **Not tested:** the desktop app's webviews, WebView2, WKWebView and WebKitGTK (RFC 0261 §2.9). The design below
+  needs nothing a browser engine does differently, since everything is one origin. That is to be shown in P7.21, not
+  assumed.
+
+## 3. Decisions for the owner
+
+| # | Decision | Proposed, with the reason |
+|---|---|---|
+| S3 | The name | "EKOS Studio" names the installed set; the desktop app keeps its name, EKOS.DEV. Decide before any public mention |
+| S4 | Identity for team installs | **Bring your own OIDC provider for the console**, as today (Entra ID, Keycloak, Dex, Google); none bundled. **Superset does not sign in on its own:** it trusts the console's proxy (§4.3). This replaces the plan's "the console as issuer for single-user installs". One mechanism then serves every install, and no second token format is needed |
+| S5 | PostgreSQL | One instance, one database per service (Superset, flow state, catalog), one role each. Helm can still point any of them at its own server |
+| S6 | Superset on a laptop | **A container where Docker or Podman is present, else not offered** in the first set. A bundled Python environment for Superset (about 1 GB, three operating systems) is its own project. P7.21 measures both and the owner decides again with numbers |
+| S9 | When the phase starts | The spikes are done. Lanes B and C (P7.13, P7.14, P7.18) need nothing from Superset's upgrade, so they can start now. P7.15 waits for ekos-govern's policy compiler (P6.17–P6.18) |
+
+## 4. Design
+
+### 4.1 The shell and its modules (P7.13)
+
+The shell is the console that exists: `web/ui`, in a browser or in the EKOS.DEV app. Studio adds no second front end.
+
+- **Menu.** Sources, Capture, Lakehouse, Flow, Govern, BI. A module shows only when the installed set has it and it
+  answers its health check.
+- **Module discovery.** Two sources:
+  - the set's manifest (§4.4) says what is installed;
+  - each module's health route says whether it runs.
+
+  EKOS extensions' pages keep coming from `ekos extensions --json` (RFC 0198). A module is a menu group, and an
+  extension page sits inside one.
+- **Capture** gets a status page: each source's mode, lag, position, preflight result and DBA script, all from
+  ekos-cdc's ledger facts. Start and stop go through ekos-flow, never directly.
+- **Flow and Govern** mount the pages their phases built. **BI** is §4.2.
+- **Search across modules** (P7.17): the command palette of RFC 0261 searches ekos-govern's index (RFC 0315), which
+  already holds Superset's charts and dashboards as assets once RFC 0319's P7.10 lands.
+
+### 4.2 Superset under the console's origin (P7.16)
+
+The console's API reverse-proxies Superset at `/bi/`:
+
+- **The route.** `web/api/app/routes/bi.py` streams requests and responses through `httpx` to Superset's internal
+  address. It forwards no `Authorization` header and no console cookie, and it adds the identity header of §4.3.
+  Before it does anything else, it strips that header from the incoming request.
+- **Superset's configuration**, written by `ekos studio init`:
+  - `SUPERSET_APP_ROOT = "/bi"`;
+  - `SESSION_COOKIE_NAME = "ekos_bi_session"` and `SESSION_COOKIE_PATH = "/bi"`, so the console's `session` cookie
+    and Superset's never collide (§2);
+  - Talisman left on: `SAMEORIGIN` now allows the console's frame;
+  - the extension built with `publicPath: "auto"` (RFC 0319 §2).
+- **Superset listens only where the proxy can reach it**: loopback on a laptop, the compose network on a server, a
+  ClusterIP Service in Kubernetes. It is never published. `ekos studio doctor` checks that Superset is not reachable
+  from outside, because §4.3's trust depends on it.
+- **The BI page** frames `/bi/superset/welcome/`. Deep links go both ways:
+  - an EKOS page links to `/bi/superset/dashboard/<id>/` or `/bi/explore/?slice_id=<id>`;
+  - the extension's panels link back to `/govern/…`.
+
+  Both are plain same-origin links.
+- **Embedded dashboards on EKOS pages** (a product page, a mart page) are the same framed URL with
+  `?standalone=1`. Being one origin, they need no guest token and no embedded SDK.
+
+**Why the console proxies rather than a separate front proxy:**
+- The console is already the one process every install has, on all three targets.
+- The desktop app loads only the console's loopback origin (RFC 0261), and `/bi/` is on it.
+
+A server install may still put its own TLS proxy in front of the console, as today.
+
+### 4.3 One sign-in (P7.14)
+
+- **The console signs the person in**, as today: OIDC, platform sign-in (RFC 0251), or local mode's one-time code on
+  a laptop.
+- **Superset trusts the console's proxy.** For each request, the proxy sets `X-EKOS-User: <subject>` and
+  `X-EKOS-Groups`. The header goes only to requests of a signed-in console principal of kind `user` or `local`; an API
+  token never gets a Superset session. Superset runs the security manager that `remote_user.py` already is
+  (Flask-AppBuilder `AUTH_REMOTE_USER`), changed to read these headers. A user unknown to Superset is created with
+  the roles their groups map to.
+- **The result:** one sign-in. P7.4's stand-in needed a second sign-in at `/bi/login/`; with this, there is none.
+  The person who signs out of the console has no Superset session either, since every Superset request comes through
+  the proxy.
+- **Roles from one place** (P7.15). ekos-govern's policies (RFC 0318) compile to:
+  - console role bindings;
+  - Superset roles, dataset permissions and row-level-security rules;
+  - SQL endpoint roles (RFC 0311).
+
+  P6.18 builds the Superset part, and this RFC only schedules it into the set. One direction only, govern to
+  Superset. A change made in Superset's screens is drift (RFC 0319 §4.5).
+- **Agents** reach Superset only through the console's MCP gateway (RFC 0319 §4.6), never through `/bi/`.
+
+### 4.4 The set and its manifest (P7.18)
+
+A Studio set is a manifest, `studio-set.toml`, published with each release. It pins:
+- every component's version and image digest or binary checksum (EKOS with its extensions, ekos-cdc, the engine
+  profile, Superset's image with the EKOS package, PostgreSQL);
+- the order of migrations (§4.6);
+- the two earlier sets it can be upgraded from.
+
+Only a set that passed the end-to-end run of the plan's section 7 is published.
+
+`ekos studio init` writes the install's own `studio.toml`: the set it follows, the modules chosen, the engine
+profile (native, or Trino), and the target (laptop, server, Kubernetes, Azure). `init` is written over RFC 0185's
+`setup`: same answers file, same pure plan and `Effects` apply, so tests start no services.
+
+### 4.5 Commands
+
+| Command | What it does | Built on |
+|---|---|---|
+| `ekos studio init` | choose the set, modules, profile and target; write `studio.toml`, the compose file or Helm values, Superset's configuration | RFC 0185 `setup` |
+| `ekos studio up` | start, wait for each module's health, print the address | RFC 0185 `console` |
+| `ekos studio status` | per module: version, health, last run; `--json` | new |
+| `ekos studio doctor` | ports, memory, disk, identity, Superset not exposed (§4.2), cookie names, set integrity | `ekos doctor` |
+| `ekos studio upgrade --to <set>` | §4.6 | new |
+| `ekos studio backup \| restore` | RFC 0183's home backup plus a dump of each PostgreSQL database and Superset's metadata | RFC 0183 |
+
+Every command gets a row in `commands/catalogue.rs::CLASSES`: `status` is read; `init`, `up`, `upgrade`, `backup`
+and `restore` are admin.
+
+### 4.6 Upgrade (P7.20)
+
+`upgrade` is what earns the word "product". It runs in a fixed order and stops at the first failure:
+
+1. Check the target set lists the current one as an upgrade source.
+2. Back up (§4.5). Without a complete backup, there is no upgrade.
+3. Stop writers: ekos-flow's schedules and ekos-cdc's streams, each at a known position.
+4. Migrate each store in the manifest's order:
+   - the console database (`models.MIGRATIONS`);
+   - ekos-flow's state;
+   - the catalog;
+   - Superset's `superset db upgrade`, measured on 4.1.1 → 6.1.0 in P7.3.
+
+   The ledger is append-only and has no migration; a search index of another `CONTENT_VERSION` is rebuilt.
+5. Start the new set, then run the smoke test: the P7.3 checks on Superset, one EKOS read per module, one framed
+   dashboard.
+6. On any failure, restore the backup and start the old set. Rollback is exercised once on purpose in every set's
+   end-to-end run.
+
+### 4.7 Targets (P7.19, P7.21, P7.22)
+
+| Target | Form | Notes |
+|---|---|---|
+| Laptop | the EKOS.DEV app starts the console; Superset in a local container (S6) | a laptop without a container runtime gets Studio without BI, a valid install |
+| One server | the compose file from `init`; secrets as files (RFC 0232's `EKOS_SECRETS_DIR`) | extends `deploy/docker-compose.yml` |
+| Kubernetes | the Helm chart from the same manifest | extends `deploy/helm/ekos`; one replica stays (RFC 0232's lease) |
+| Azure | the customer-managed offer, updated to the set | through RFC 0232's Terraform modules |
+
+### 4.8 Footprint
+
+Studio publishes, per set, measured on a reference machine:
+- memory at idle and during a pipeline run;
+- cold start;
+- disk.
+
+Each is measured for the native and the Trino profile, with Superset and PostgreSQL shown on their own lines (plan
+§"Footprint").
+
+## 5. Phases
+
+| Phase | Work | Exit |
+|---|---|---|
+| P7.13 | Modules in the menu; discovery; Capture page; Flow and Govern mounted | a set without ekos-cdc shows no Capture; with it, lag is shown |
+| P7.14 | The `/bi/` proxy and remote-user sign-in | one sign-in reaches a framed dashboard; a request to Superset carrying a forged `X-EKOS-User` is refused or stripped; signing out of the console ends access to `/bi/` |
+| P7.15 | Policy sync to Superset (with P6.18) | a classified column is masked for a restricted reader in Superset and at the SQL endpoint |
+| P7.16 | Framing, embedded dashboards, deep links | from a mart page to its dashboard and back |
+| P7.17 | Command palette search across modules | a table name finds its source page, its asset, its catalog page and its charts |
+| P7.18 | Manifest; `init`, `up`, `status`, `doctor` | a fresh server from `init` to every module healthy |
+| P7.19 | Compose and Helm from the manifest; one PostgreSQL | `helm template` and the compose file both validate in CI |
+| P7.20 | `upgrade`, `backup`, `restore` | upgrade from each of the previous two sets; one rollback on purpose |
+| P7.21 | The desktop app with Studio; Superset on a laptop | the framed dashboard in WebView2, WKWebView and WebKitGTK |
+| P7.22 | The Azure offer on the set | the offer deploys the set |
+| P7.23–24 | The plan's end-to-end run on three targets; measurements; the final demo | the plan's section 7 |
+
+## 6. Tests
+
+- **Proxy:** in `web/api/tests`:
+  - the identity header is stripped from incoming requests and set only for user and local principals;
+  - cookies of the other side are never forwarded;
+  - the `/bi/` route declares its `authz` action (`test_authz_routes.py`).
+- **The two cookies:** an end-to-end check that signing in to both leaves both sessions valid. It would fail today
+  with the default cookie names, so it is written first.
+- **`init`:** pure plans from answers, as RFC 0185 tests `setup`. `doctor` reports a Superset reachable from outside.
+- **`upgrade`:** from the previous two sets on SQLite and PostgreSQL metadata, plus a planted failure in step 4 that
+  must end in a restored, running old set.
+- **`deploy/e2e/run.sh`** gains the BI module: Dex sign-in, then a framed dashboard, with no second sign-in.
+
+## 7. Risks and open questions
+
+1. **Trust by header.** Everything depends on Superset being reachable only through the proxy. `doctor` checks it,
+   the compose and Helm files never publish Superset's port, and Superset's security manager also refuses requests
+   that do not come from the proxy's address. A shared secret header from the proxy is a second line; whether it is
+   needed is to be decided in P7.14's review.
+2. **Superset's websockets.** If async queries with websockets are turned on, the proxy must pass upgrades. The first
+   set keeps Superset's default (polling), and `doctor` warns if the setting is on.
+3. **Webviews.** Untested on all three engines (§2). The fallback stays the plan's: Superset in a second window of
+   the same app, same origin, same session.
+4. **One set, many repositories.** The set pins versions from five repositories. Publishing a set is a release step
+   of its own, with the end-to-end run as its gate.
+
+## 8. Not in this RFC
+
+What runs inside Superset (Ask, the extension, dataset sync, the MCP service) is RFC 0319. ekos-govern's policy model
+and compiler are RFC 0318 and P6.17–P6.18.

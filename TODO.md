@@ -7858,7 +7858,7 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [x] P7.3 upgrade spike: a copy of the Dolibarr BI metadata, 4.1.1 → 6.1.0 with the official image: 18 revisions, every EKOS object unchanged and rendering; EKOS's package registered from configuration only; fork tests 182 passed, 1 skipped on both 4.1.1 and 6.1.0
 - [x] P7.4 framing spike (Chromium): a cross-origin frame is refused (`X-Frame-Options: SAMEORIGIN`, `SameSite=Lax`); behind a same-origin proxy with `SUPERSET_APP_ROOT=/bi` one sign-in frames the dashboard with its charts and the extension's banner
 - [ ] P7.4 follow-up: the Windows (WebView2) and macOS (WKWebView) desktop webviews, and WebKitGTK in the desktop app (need those systems)
-- [ ] P7.5 RFC 0319 (Superset integration, fork policy) and RFC 0320 (shell, identity, install, upgrade)
+- [x] P7.5 RFC 0319 (Superset integration, fork policy) and RFC 0320 (shell, identity, install, upgrade) written, **proposed** 2026-12-23; waiting for the owner's acceptance and decisions S1–S9 (proposals in each RFC's §3: 6.1.0 now and the first release with the dashboard slots later, no fork, Superset trusting the console's `/bi/` proxy instead of a second sign-in, Superset on a laptop by container)
 - [ ] P7.6–P7.24 (lanes A, B, C, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
