@@ -7853,9 +7853,11 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 Spike notes: `docs/plans/ekos-studio-spikes.md`.
 
 - [x] P7.1 fork audit: one upstream file changed (`superset/initialization/__init__.py`, seven lines registering the API and view), removable through `FLASK_APP_MUTATOR`; 2,474 lines of EKOS package; every Superset internal it imports exists in 6.1.0
-- [ ] P7.2 extension spike: read. 6.1.0 and 7.0.0rc3 offer backend routes and MCP tools but view slots in SQL Lab only; the dashboard, explore and list-view slots are on upstream `master` (#46176, 2026-12-01), not released. Not yet run: a built extension
+- [x] P7.2 extension spike: on upstream `master` (`apache/superset:master`, 52aab02) a built extension (`spikes/studio-extension/`) rendered a banner in `dashboard.panel` and a panel in `explore.panel`, and its backend route called EKOS's MCP as the signed-in person; the fork's tests 182 passed on `master` too. No release has those slots (6.1.0, 7.0.0rc3: SQL Lab only)
+- [ ] Upstream issue (owner's, an outward act): `superset-extensions-cli`'s template hard-codes `publicPath: /api/v1/extensions/…`, so an extension's chunks 404 under `SUPERSET_APP_ROOT`; `"auto"` fixes it
 - [x] P7.3 upgrade spike: a copy of the Dolibarr BI metadata, 4.1.1 → 6.1.0 with the official image: 18 revisions, every EKOS object unchanged and rendering; EKOS's package registered from configuration only; fork tests 182 passed, 1 skipped on both 4.1.1 and 6.1.0
-- [ ] P7.4 framing spike: measured `X-Frame-Options: SAMEORIGIN`, `SameSite=Lax`, a cross-origin frame refused; 6.1.0 serves under `SUPERSET_APP_ROOT`, so the console can proxy it at `/bi/`. Not yet run: the proxy, the Windows and macOS webviews
+- [x] P7.4 framing spike (Chromium): a cross-origin frame is refused (`X-Frame-Options: SAMEORIGIN`, `SameSite=Lax`); behind a same-origin proxy with `SUPERSET_APP_ROOT=/bi` one sign-in frames the dashboard with its charts and the extension's banner
+- [ ] P7.4 follow-up: the Windows (WebView2) and macOS (WKWebView) desktop webviews, and WebKitGTK in the desktop app (need those systems)
 - [ ] P7.5 RFC 0319 (Superset integration, fork policy) and RFC 0320 (shell, identity, install, upgrade)
 - [ ] P7.6–P7.24 (lanes A, B, C, proof)
 

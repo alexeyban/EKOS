@@ -46,7 +46,7 @@ Plan: `~/Pictures/EKOS Studio Phase 7 plan.md` (23 December 2026). Read from the
   uncommitted `ask.html` edit and an untracked `test_templates.py`; I don't know whose they are, so they were left
   alone.
 
-## P7.2 Extension spike: what the framework offers (read, not yet run)
+## P7.2 Extension spike: what the framework offers
 
 | Plan point | Needs | 6.1.0 | 7.0.0rc3 | `master` |
 |---|---|---|---|---|
@@ -65,6 +65,46 @@ Plan: `~/Pictures/EKOS Studio Phase 7 plan.md` (23 December 2026). Read from the
   fallback applies: the banner and the lineage panel live on the EKOS side (a console page opened from the chart's
   description, and the health header as today) until a release carries the dashboard slots. At that point they move
   into the extension. The phase does not wait for upstream.
+
+### P7.2, run on upstream `master` (23 December 2026)
+
+**Set-up.**
+
+- **Superset:** the official image `apache/superset:master`, built that day from `52aab02`, with
+  `FEATURE_FLAGS["ENABLE_EXTENSIONS"]` and `EXTENSIONS_PATH`.
+- **Metadata:** a copy of the P7.3 subject, migrated on by `superset db upgrade`.
+- **The extension:** `spikes/studio-extension/`, scaffolded by `apache-superset-extensions-cli` 0.1.0 (PyPI) and built
+  in `node:22`. A banner in `dashboard.panel`, a panel in `explore.panel`, and a backend route calling EKOS's MCP
+  server.
+- **EKOS:** `ekos mcp serve --http` over the Dolibarr estate, read-only.
+
+| Question of the plan | Answer on `master` |
+|---|---|
+| Can an extension add a banner to the dashboard view? | **yes:** `dashboard.panel` renders full width between the header and the charts, on the real certified EKOS dashboard |
+| A panel to the chart view? | **yes:** `explore.panel`, beside the chart |
+| Its own backend route, calling out to an MCP server as the signed-in person? | **yes:** `/extensions/ekos/studio-spike/state` reads `g.user` (`analyst`), calls `ekos_status`, and gets EKOS's answer (83,200 objects, fresh) |
+| Is it loaded without a fork? | **yes:** "Loaded 1 extension(s) at startup; 0 failed to initialize", on the unmodified image |
+| EKOS's existing package on `master` | the fork's tests pass, 182 passed and 1 skipped, as on 4.1.1 and 6.1.0 |
+
+Found on the way:
+
+- The route lives at `/extensions/<publisher>/<name>/…`, **not** under `/api/v1/` as the scaffold's `publicPath`
+  suggests.
+- **An upstream gap:** the CLI's template (0.1.0, and `master`'s
+  `superset-extensions-cli/…/webpack.config.js.j2`) hard-codes `publicPath: /api/v1/extensions/<publisher>/<name>/`.
+  Under `SUPERSET_APP_ROOT` the host loads the remote entry with the prefix, but its chunks are then fetched without
+  it (404), so the extension silently does not render. `publicPath: "auto"` fixes it. This is worth an upstream
+  issue.
+- The host firewall here drops container-to-host traffic on the Docker bridge, so the spike ran Superset with
+  `--network host` on loopback. That is a fact of this machine, not of Superset.
+- **The chat contribution** (one per extension, `contributions.chat`) is in `master`'s `superset-core`, so Ask can
+  become a chat contribution. Not built in the spike.
+
+**The verdict for RFC 0319.** On `master` every integration point of the plan fits the framework without a patch.
+
+- **Target:** the first release that carries the dashboard and explore slots, which no published version does yet.
+- **Until then, on 6.1.0:** Ask and the backend as an extension (SQL Lab slots, backend routes), the fork reduced to
+  configuration (`FLASK_APP_MUTATOR`), and the banner and the panel on the EKOS side.
 
 ## P7.3 Upgrade spike (run, 23 December 2026)
 
@@ -95,7 +135,7 @@ unchanged on 6.1.0 without the patch. Not covered:
 - Ask end to end against a live EKOS and a model;
 - `remote_user.py` under Flask-AppBuilder 5 with real proxy headers (only its unit tests ran).
 
-## P7.4 Framing spike (partly run)
+## P7.4 Framing spike (run in Chromium)
 
 - Superset 6.1.0 sends a content security policy through Talisman by default (`TALISMAN_ENABLED`): `default-src
   'self'` and no `frame-ancestors`.
@@ -108,4 +148,9 @@ unchanged on 6.1.0 without the patch. Not covered:
   loosening of Superset's frame or cookie rules.
 - **Proposed:** the console reverse-proxies Superset at `/bi/`, with `SUPERSET_APP_ROOT=/bi`. Superset's
   `X-Frame-Options: SAMEORIGIN` then allows the console's frame.
-- **Not run:** the proxy itself, and the Windows (WebView2) and macOS (WKWebView) desktop webviews.
+- **Run (Chromium, 23 December 2026):** Superset `master` with `SUPERSET_APP_ROOT=/bi` behind nginx at
+  `127.0.0.1:58840/bi/`, and a stand-in console page at `/` on the same origin framing `/bi/superset/dashboard/2/`. The
+  person signs in once, at `/bi/login/`. The framed dashboard renders with its charts and the extension's banner,
+  and nothing is refused. The only thing that failed was the extension's chunk path, fixed as above.
+- **Not run:** the Windows (WebView2) and macOS (WKWebView) desktop webviews, and Linux's WebKitGTK through the
+  desktop app. These need those systems.

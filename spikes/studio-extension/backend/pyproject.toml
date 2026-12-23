@@ -1,0 +1,11 @@
+[project]
+name = "ekos-studio_spike"
+version = "0.1.0"
+license = "MIT"
+
+[tool.apache_superset_extensions.build]
+# Files to include in the extension build/bundle
+include = [
+    "src/ekos/studio_spike/**/*.py",
+]
+exclude = []

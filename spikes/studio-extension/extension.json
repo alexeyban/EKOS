@@ -1,0 +1,8 @@
+{
+  "publisher": "ekos",
+  "name": "studio-spike",
+  "displayName": "EKOS Studio spike",
+  "version": "0.1.0",
+  "license": "MIT",
+  "permissions": []
+}
