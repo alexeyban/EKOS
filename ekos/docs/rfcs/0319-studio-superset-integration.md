@@ -236,8 +236,48 @@ The shell, the proxy, identity, the install and the upgrade commands are RFC 032
     messages and shows none (`{% block messages %}`).
 - **CI:** build, the patch check, the tests and the push pass; the image is
   `ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.25`. `latest` stays on the 4.1.1 image until deployments move.
-- **Left (the owner's acts):**
-  - making `studio` the repository's default branch;
-  - the Azure demo's PostgreSQL metadata, upgraded on a copy;
-  - moving the live Dolibarr BI stack, whose volume is the demo's, after a backup.
+- **The owner's acts, done the same day once the owner confirmed them:**
+  - **Default branch:** `studio` is now the repository's default branch.
+  - **The live Dolibarr BI stack is on 6.1.0.** The volume was backed up first
+    (`<workspace>/backups/superset-home-4.1.1-*.tar`) and migrated (18 revisions). Datasets, columns, metrics,
+    charts, dashboards and users were identical before anyone opened a dashboard. The stack change is
+    `ekos-lakehouse-dolibarr` `d8f9577`.
+  - **The Azure demo cannot be upgraded: it no longer exists.** No `ekos` resource group is in any of the three
+    subscriptions, so there is no PostgreSQL metadata to upgrade.
+
+### 9.2 P7.7, 2026-12-23 (Ask live on 6.1.0; ekos-superset `studio` up to image `6.1.0-ekos.29`)
+
+Run live on the migrated Dolibarr stack. EKOS was `ekos-lakehouse mcp serve --http` over the estate, and the model
+was the local Ollama `qwen2.5-coder:3b`, so no call was metered.
+
+- **First run: nothing happened.** Superset 6.1's CSP (`script-src 'self' 'strict-dynamic' 'nonce-…'`) blocked the
+  Ask page's inline script, so both buttons did nothing. The fix (the script takes `csp_nonce()`) and its test had
+  been written beside the 4.1.1 fork, uncommitted (the image `…-nonce` the demo ran). They moved into `studio`.
+- **The three outcomes, after the fix:**
+  - **Answer:** "Total sales per month" got checked SQL and its rows (31 s).
+  - **Dashboard:** a two-chart dashboard came with the "From EKOS" panel (ledger ids and evidence), the step log,
+    and the person's allowance (98/100 left).
+  - **No guess:** a question outside the marts (employee salaries) came back as a question to the person. A
+    request to delete rows was drafted as `DELETE …`, and after EKOS's check the model gave up ("impossible");
+    nothing ran.
+- **`terms` as the default (§4.4 point 2):** `EKOS_AI_DASHBOARD_MODE` gained `auto`, the new default. It uses terms
+  when EKOS offers `ekos_dashboard_compile`, the tool lists a gold mart, and Superset queries through Trino;
+  otherwise it uses checked SQL. Explicit `sql` and `terms` are unchanged.
+  - **Why only through Trino:** found live. The tool compiles each chart for the plan's Trino catalog, and the
+    reconciliation reads silver in the same engine. On the Dolibarr estate, whose gold marts are DuckDB (RFC 0259),
+    a terms dashboard failed with "Catalog iceberg does not exist".
+  - **"Approved", as built:** it means "listed by the tool", that is, a mart file in the pipeline repository's
+    `marts/`. Marts get there through RFC 0215's reviewed requirement and RFC 0228's merge. No ledger approval is
+    read.
+  - **Live, through `auto`:** the vocabulary was read once. A chart no mart serves came back as a request for
+    clarification ("no gold mart serves it today").
+- **Limits:** the per-person and instance allowances were counted down on every question (98 → 93 of 100). The
+  read-only guard was not reached, because EKOS's check stopped the `DELETE` before it.
+- **The lakehouse against 6.1:** `lakehouse dashboards publish-health` wrote the header and certification ("late":
+  the pipeline last ran 127 h earlier). Its REST client already sends Superset's CSRF token, which 6.1 requires for
+  bearer-token writes.
+- **Test objects removed:** the dashboards, charts and datasets the test questions created were deleted. The
+  stack and the MCP server were stopped, as they were found.
+- **Open:** terms on DuckDB gold needs `ekos_dashboard_compile` to compile for the engine the BI reads, and silver
+  reachable from it (ekos-lakehouse).
 

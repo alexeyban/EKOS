@@ -99,6 +99,25 @@ The plan's integration points 4 and 5 (a dashboard state banner, "where does thi
 
 ---
 
+## P7.6 finished and P7.7 — the owner's acts, and Ask live on 6.1.0
+
+### What was done
+- **The owner's acts.** `studio` became the default branch, and the live Dolibarr BI stack moved to 6.1.0: backup,
+  `superset db upgrade` (18 revisions), content identical, stack change `ekos-lakehouse-dolibarr` `d8f9577`. The
+  Azure demo could not be upgraded: it no longer exists (no `ekos` resource group in any subscription).
+- **Ask, live.** Answer, dashboard and clarification all worked, and a `DELETE` was stopped, on the local Ollama
+  model (RFC 0319 §9.2).
+
+### Found and fixed
+| Fault | Fix |
+|---|---|
+| The Ask page did nothing on 6.1: its CSP blocks an inline script without the nonce | `<script nonce="{{ csp_nonce() }}">`, already written beside the fork and uncommitted, moved in with its test |
+| `terms` dashboards fail on DuckDB gold ("Catalog iceberg does not exist") | the new default `auto` uses terms only through Trino; DuckDB estates stay on checked SQL |
+
+### Decisions
+- **`auto` defaults to terms only where it can work.** Terms need a gold-mart vocabulary, the compile tool and
+  Trino. Making it work on DuckDB gold is the lakehouse's (TODO).
+
 ## Pages deploy fixed
 
 Three Deploy Pages runs on one day uploaded the artifact (listed by the API) and then failed in `deploy-pages@v4`
@@ -108,6 +127,14 @@ with "No artifacts named github-pages", fresh dispatches included. Both actions 
 ---
 
 ## Knowledge Captured
+
+- **CSRF on bearer-token writes.** Superset 6.1 requires a CSRF token even with a bearer token: fetch
+  `/api/v1/security/csrf_token/` with the same cookie jar and send `X-CSRFToken` and a `Referer`. The lakehouse's
+  client already does.
+- **The CSP nonce.** Superset 6.1's Talisman CSP is `script-src 'self' 'strict-dynamic' 'nonce-…'`, so every inline
+  script in a server-rendered EKOS page needs `nonce="{{ csp_nonce() }}"` (test `test_templates.py`).
+- **`scripts/mcp.sh start` can hang its caller.** Its server stays a child of the script, so a caller waiting for
+  the script to exit waits forever. Run it in the background, or check the port instead.
 
 - **Superset 6.1's login page leaves "Access is Denied" queued.** It posts a log event to `/superset/log/` before
   sign-in, and that view needs a user. React pages never show queued messages; the first server-rendered (FAB) page
