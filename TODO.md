@@ -7850,7 +7850,7 @@ Plan: "ekos-cdc SQL Server: Phase 2 plan" (the plan's RFC "0276" is filed as 030
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
-Documentation (ekos.dev, site repository e36fec9, 02969e3, ecd follow-up; **deployed 2026-12-23** at the owner's word):
+Documentation (ekos.dev, site repository e36fec9, 02969e3, 2d71d1f; **deployed 2026-12-23** at the owner's word):
 
 - [x] `/docs/lakehouse/compatibility`: every construct, type, package kind and source the native engine refuses, from `lake-sql`'s whitelist; the two upstream faults (iceberg-datafusion 0.11, DataFusion 54.2) with "not reported yet"; 8,077 of 11,772 stated as rewrite coverage, not correctness (devlog_430)
 - [x] `/docs/reference/support-matrix`: source × EKOS / EKOS Lakehouse / ekos-cdc, each cell checked against the release tags (EKOS v1.8.3, Lakehouse 0.2.0, ekos-cdc none)
