@@ -55,6 +55,22 @@ spec:
             - name: EKOS_SECRETS_DIR
               value: /run/secrets/ekos
             {{- end }}
+            {{- if .Values.studio.enabled }}
+            # RFC 0320 §4.2: the console proxies /bi/ to Superset's ClusterIP Service, with the shared secret; and
+            # ekos-flow's state is in the one PostgreSQL. Only these two keys of the Studio Secret reach the console.
+            - name: EKOS_CONSOLE_BI_URL
+              value: http://{{ include "ekos.name" . }}-superset:8088
+            - name: EKOS_CONSOLE_BI_PROXY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.studio.secretName }}
+                  key: EKOS_CONSOLE_BI_PROXY_SECRET
+            - name: EKOS_FLOW_STATE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.studio.secretName }}
+                  key: EKOS_FLOW_STATE
+            {{- end }}
             {{- range $k, $v := .Values.env }}
             - name: {{ $k }}
               value: {{ $v | quote }}

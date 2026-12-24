@@ -1,0 +1,109 @@
+{{- if .Values.studio.enabled }}
+{{- $name := printf "%s-superset" (include "ekos.name" .) }}
+# EKOS Studio's Superset (RFC 0320 §4.2): served at /bi/ through the console only. A ClusterIP Service, no Ingress.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ekos.labels" . | nindent 4 }}
+data:
+  superset_config.py: |
+    {{- .Files.Get "files/superset_config.py" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ekos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: superset
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ekos-superset
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ekos-superset
+        app.kubernetes.io/instance: {{ .Release.Name }}
+      annotations:
+        checksum/config: {{ .Files.Get "files/superset_config.py" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: superset
+          image: "{{ .Values.studio.superset.image.repository }}:{{ .Values.studio.superset.image.tag }}"
+          imagePullPolicy: {{ .Values.studio.superset.image.pullPolicy }}
+          # A new metadata database gets its tables and Superset's roles; both steps are idempotent.
+          command: ["sh", "-c", "superset db upgrade && superset init && exec /usr/bin/run-server.sh"]
+          ports:
+            - name: http
+              containerPort: 8088
+          env:
+            - name: SUPERSET_APP_ROOT
+              value: /bi
+            - name: SUPERSET_CONFIG_PATH
+              value: /app/pythonpath/superset_config.py
+            - name: EKOS_STUDIO_POSTGRES
+              value: {{ include "ekos.name" . }}-postgres:5432/ekos
+            - name: EKOS_SECRETS_DIR
+              value: /run/secrets/ekos
+          volumeMounts:
+            - name: config
+              mountPath: /app/pythonpath/superset_config.py
+              subPath: superset_config.py
+              readOnly: true
+            - name: secrets
+              mountPath: /run/secrets/ekos
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /bi/health
+              port: http
+            periodSeconds: 10
+          startupProbe:
+            httpGet:
+              path: /bi/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            {{- toYaml .Values.studio.superset.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        - name: secrets
+          secret:
+            secretName: {{ .Values.studio.secretName }}
+            items:
+              - key: SUPERSET_SECRET_KEY
+                path: SUPERSET_SECRET_KEY
+              - key: EKOS_CONSOLE_BI_PROXY_SECRET
+                path: EKOS_BI_PROXY_SECRET
+              - key: POSTGRES_PASSWORD
+                path: POSTGRES_PASSWORD
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ekos.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ekos-superset
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: 8088
+      targetPort: http
+{{- end }}

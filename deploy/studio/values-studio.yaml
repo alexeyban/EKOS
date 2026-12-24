@@ -1,0 +1,19 @@
+# EKOS Studio set 2026.12-rc1 on Kubernetes (RFC 0320 §4.7), written by `ekos studio init --target kubernetes`:
+#   kubectl create secret generic ekos-studio --from-file=secrets/
+#   helm install ekos deploy/helm/ekos -f values-studio.yaml
+# The release name `ekos` is what EKOS_FLOW_STATE's host (`ekos-postgres`) assumes.
+image:
+  repository: ghcr.io/alexeyban/ekos
+  tag: "1.9.0"
+studio:
+  enabled: true
+  set: "2026.12-rc1"
+  secretName: ekos-studio
+  superset:
+    image:
+      repository: ghcr.io/alexeyban/ekos-superset
+      tag: "6.1.0-ekos.32@sha256:5320b81a36229f0e7ca3e082eda316e93cf5d5df28173e6ad1aa4ab47fff58b1"
+  postgres:
+    image:
+      repository: postgres
+      tag: "16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084"

@@ -152,6 +152,24 @@ jobs:
             --set ingress.gke.managedCertificate=true --set 'ingress.annotations.example\.com/team=data' \
             | grep -q 'example.com/team: data'
 
+      - name: EKOS Studio deploy files (RFC 0320 P7.19)
+        run: |
+          # The files `ekos studio init` writes for the built-in set (held equal to the generator by a cargo test).
+          helm template ekos deploy/helm/ekos -f deploy/studio/values-studio.yaml > /tmp/studio.yaml
+          grep -q 'name: ekos-superset' /tmp/studio.yaml
+          grep -q 'kind: StatefulSet' /tmp/studio.yaml
+          # Neither Studio Service leaves the cluster (`!` would not fail the step under `set -e`).
+          if grep -Eq 'type: (NodePort|LoadBalancer)' /tmp/studio.yaml; then
+            echo "a Studio Service is exposed outside the cluster"; exit 1
+          fi
+          dir=$(mktemp -d)
+          cp deploy/studio/* "$dir"/
+          mkdir "$dir/secrets"
+          for s in EKOS_CONSOLE_BI_PROXY_SECRET SUPERSET_SECRET_KEY POSTGRES_PASSWORD EKOS_FLOW_STATE; do
+            echo ci > "$dir/secrets/$s"
+          done
+          docker compose -f "$dir/compose.yaml" config -q
+
       - name: scripts (git sync, entrypoint, wiki snapshot)
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 

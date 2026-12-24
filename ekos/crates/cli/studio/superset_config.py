@@ -3,9 +3,36 @@
 # listens on loopback and is never published (`ekos studio doctor` checks). Edit freely: `init` rewrites this file
 # only when asked again, and keeps nothing else here.
 import os
+from urllib.parse import quote
 
-SECRET_KEY = os.environ["SUPERSET_SECRET_KEY"]
-SQLALCHEMY_DATABASE_URI = "sqlite:////app/superset_home/superset.db"
+
+def _secret(name):
+    """A secret from the environment (a laptop's `docker run -e`), else a file named after it (compose and Kubernetes
+    mount them in EKOS_SECRETS_DIR, by default /run/secrets)."""
+    if os.environ.get(name):
+        return os.environ[name]
+    path = os.path.join(os.environ.get("EKOS_SECRETS_DIR", "/run/secrets"), name)
+    if os.path.isfile(path):
+        with open(path) as f:
+            return f.read().strip()
+    return None
+
+
+SECRET_KEY = _secret("SUPERSET_SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("SUPERSET_SECRET_KEY is missing (ekos studio init creates it)")
+# EkosProxyUser reads the proxy's secret from the environment.
+if _secret("EKOS_BI_PROXY_SECRET"):
+    os.environ.setdefault("EKOS_BI_PROXY_SECRET", _secret("EKOS_BI_PROXY_SECRET"))
+
+# The metadata database: Studio's one PostgreSQL, in schema `superset`, when EKOS_STUDIO_POSTGRES names it
+# (`host:port/database`, user `ekos`); else SQLite in Superset's volume (a laptop).
+if os.environ.get("EKOS_STUDIO_POSTGRES"):
+    SQLALCHEMY_DATABASE_URI = "postgresql+psycopg2://ekos:{}@{}?options=-csearch_path%3Dsuperset".format(
+        quote(_secret("POSTGRES_PASSWORD") or "", safe=""), os.environ["EKOS_STUDIO_POSTGRES"]
+    )
+else:
+    SQLALCHEMY_DATABASE_URI = "sqlite:////app/superset_home/superset.db"
 WTF_CSRF_ENABLED = True
 FEATURE_FLAGS = {"DASHBOARD_NATIVE_FILTERS": True}
 

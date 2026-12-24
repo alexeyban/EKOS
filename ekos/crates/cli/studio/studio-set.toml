@@ -1,6 +1,7 @@
 # An EKOS Studio set (RFC 0320 §4.4): the exact version of every component. Only a set that passed the plan's
 # end-to-end run (section 7) is published; until then `published = false` and `ekos studio doctor` says so.
-# A binary is pinned by `sha256`, an image by `digest` (the repo digest `docker image inspect` reports after a pull).
+# A binary (`binary = true`) is pinned by `sha256`, an image by `digest` (the index digest the registry reports, as
+# `docker image inspect` shows it after a pull). The console is both: a binary on a laptop, an image on a server.
 set = "2026.12-rc1"
 published = false
 # The stores `ekos studio upgrade` migrates, in this order (§4.6; P7.20).
@@ -8,20 +9,25 @@ migrations = ["console", "flow", "catalog", "superset"]
 # The two earlier sets this one upgrades from. The first set has none.
 upgrade_from = []
 
+# The console: the release that carries /bi/ and `ekos studio` (1.8.3 has neither). Pinned when it is published.
 [components.ekos]
-version = "1.8.3"
+version = "1.9.0"
 modules = ["sources", "govern"]
-# The release binary's checksum, written when the set is published.
+binary = true
 sha256 = ""
+image = "ghcr.io/alexeyban/ekos:1.9.0"
+digest = ""
 
 [components.ekos-lakehouse]
 version = "0.2.0"
 modules = ["lakehouse", "flow"]
+binary = true
 sha256 = ""
 
 [components.ekos-cdc]
 version = "0.1.0"
 modules = ["capture"]
+binary = true
 sha256 = ""
 
 [components.superset]
@@ -30,8 +36,9 @@ modules = ["bi"]
 image = "ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32"
 digest = "sha256:5320b81a36229f0e7ca3e082eda316e93cf5d5df28173e6ad1aa4ab47fff58b1"
 
-# One PostgreSQL with a schema per store (§4.7): the compose and Helm targets (P7.19). A laptop keeps SQLite.
+# One PostgreSQL with a schema per store that can use it — Superset's metadata, ekos-flow's state — on the compose and
+# Helm targets (P7.19). The console's own database stays SQLite in the home. A laptop keeps SQLite throughout.
 [components.postgres]
 version = "16"
 image = "postgres:16"
-digest = ""
+digest = "sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084"

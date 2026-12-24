@@ -107,3 +107,32 @@ ingress:
 nodeSelector: {}
 tolerations: []
 affinity: {}
+
+# EKOS Studio (RFC 0320 §4.7): Superset under the console's /bi/ and one PostgreSQL with a schema per store (Superset's
+# metadata, ekos-flow's state). Off by default; `ekos studio init --target kubernetes` writes values that turn it on
+# with the set's pinned images. Neither Service is exposed outside the cluster: Superset is reached only through the
+# console (its trust in the console's identity header rests on that). Secrets come from one Secret `secretName` with
+# the keys SUPERSET_SECRET_KEY, EKOS_CONSOLE_BI_PROXY_SECRET, POSTGRES_PASSWORD and EKOS_FLOW_STATE (`kubectl create
+# secret generic ekos-studio --from-file=<home>/control/studio/secrets/`).
+studio:
+  enabled: false
+  set: ""
+  secretName: ekos-studio
+  superset:
+    image:
+      repository: ghcr.io/alexeyban/ekos-superset
+      tag: "6.1.0-ekos.32"
+      pullPolicy: IfNotPresent
+    resources:
+      requests: {cpu: 500m, memory: 1Gi}
+      limits: {memory: 2Gi}
+  postgres:
+    image:
+      repository: postgres
+      tag: "16"
+      pullPolicy: IfNotPresent
+    storageClass: ""
+    size: 10Gi
+    resources:
+      requests: {cpu: 250m, memory: 256Mi}
+      limits: {memory: 1Gi}

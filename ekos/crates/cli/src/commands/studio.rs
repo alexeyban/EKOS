@@ -28,7 +28,10 @@ pub const PROFILES: &[&str] = &["native", "trino"];
 pub const TARGETS: &[&str] = &["laptop", "server", "kubernetes", "azure"];
 /// What `init` builds today: one machine, the console as a process and Superset as a loopback container. The
 /// compose file and the Helm chart (`server` on compose, `kubernetes`) are P7.19, the Azure offer P7.22.
-pub const TARGETS_BUILT: &[&str] = &["laptop", "server"];
+pub const TARGETS_BUILT: &[&str] = &["laptop", "server", "kubernetes"];
+/// Modules a server or cluster serves from the set's images: the console image is EKOS alone, so the lakehouse's
+/// pages (lakehouse, flow, capture) come only with a lakehouse image, which no set publishes yet.
+pub const IMAGE_MODULES: &[&str] = &["sources", "govern", "bi"];
 
 /// The secret the console's proxy and Superset's `EkosProxyUser` share (§4.3).
 pub const PROXY_SECRET: &str = "EKOS_CONSOLE_BI_PROXY_SECRET";
@@ -57,10 +60,23 @@ pub struct Component {
     pub version: String,
     /// The console modules this component provides (`extension::MODULES`).
     pub modules: Vec<String>,
-    /// An image (`registry/name:tag`) — pinned by `digest` — or else a binary, pinned by `sha256`.
+    /// A binary, pinned by `sha256`. A component may also be an image.
+    pub binary: bool,
+    pub sha256: String,
+    /// An image (`registry/name:tag`), pinned by `digest`.
     pub image: String,
     pub digest: String,
-    pub sha256: String,
+}
+
+impl Component {
+    /// The image with its digest, as compose and Helm run it: `name:tag@sha256:…`, or the tag alone when unpinned.
+    pub fn pinned_image(&self) -> String {
+        if self.digest.is_empty() {
+            self.image.clone()
+        } else {
+            format!("{}@{}", self.image, self.digest)
+        }
+    }
 }
 
 impl StudioSet {
@@ -84,11 +100,9 @@ impl StudioSet {
         self.components
             .iter()
             .filter(|(_, c)| {
-                if c.image.is_empty() {
-                    !is_hex64(&c.sha256)
-                } else {
-                    !c.digest.strip_prefix("sha256:").is_some_and(is_hex64)
-                }
+                (c.binary && !is_hex64(&c.sha256))
+                    || (!c.image.is_empty()
+                        && !c.digest.strip_prefix("sha256:").is_some_and(is_hex64))
             })
             .map(|(n, _)| n.clone())
             .collect()
@@ -130,10 +144,13 @@ pub fn check_set(s: &StudioSet) -> Vec<String> {
                 ));
             }
         }
-        if !c.image.is_empty() && !c.sha256.is_empty() {
+        if !c.binary && !c.sha256.is_empty() {
             out.push(format!(
-                "{name}: an image is pinned by `digest`, not `sha256`"
+                "{name}: `sha256` pins a binary; set `binary = true` or pin the image by `digest`"
             ));
+        }
+        if !c.binary && c.image.is_empty() {
+            out.push(format!("{name}: neither a binary nor an image"));
         }
     }
     let mut last = None;
@@ -314,6 +331,12 @@ pub enum InitAction {
     CreateSecret {
         path: PathBuf,
     },
+    /// ekos-flow's state URL, holding the database password read from `password` (created just before).
+    CreateFlowState {
+        path: PathBuf,
+        password: PathBuf,
+        host: String,
+    },
     WriteConsoleConfig {
         path: PathBuf,
         values: BTreeMap<String, toml::Value>,
@@ -325,6 +348,12 @@ impl InitAction {
         match self {
             Self::WriteFile { path, .. } => format!("write {}", path.display()),
             Self::CreateSecret { path } => format!("create the secret {}", path.display()),
+            Self::CreateFlowState { path, .. } => {
+                format!(
+                    "create the secret {} (ekos-flow's state URL)",
+                    path.display()
+                )
+            }
             Self::WriteConsoleConfig { path, values } => format!(
                 "set {} in {}",
                 values.keys().cloned().collect::<Vec<_>>().join(", "),
@@ -332,6 +361,60 @@ impl InitAction {
             ),
         }
     }
+}
+
+/// The answers' target and profile, refused with the choices.
+fn check_answers(a: &StudioAnswers) -> Result<()> {
+    if !TARGETS.contains(&a.target.as_str()) {
+        bail!("target {:?}: one of {}", a.target, TARGETS.join(", "));
+    }
+    if !TARGETS_BUILT.contains(&a.target.as_str()) {
+        bail!(
+            "target `{}` is not built yet (RFC 0320 P7.22, the Azure offer)",
+            a.target
+        );
+    }
+    if !PROFILES.contains(&a.profile.as_str()) {
+        bail!("profile {:?}: one of {}", a.profile, PROFILES.join(", "));
+    }
+    Ok(())
+}
+
+/// The modules to install: the answers', each in the set (and served by an image off a laptop), else all of them.
+fn choose_modules(
+    a: &StudioAnswers,
+    set: &StudioSet,
+    offered: &BTreeMap<String, String>,
+    remote: bool,
+) -> Result<Vec<String>> {
+    if a.modules.is_empty() {
+        return Ok(offered
+            .keys()
+            .filter(|m| !remote || IMAGE_MODULES.contains(&m.as_str()))
+            .cloned()
+            .collect());
+    }
+    let mut m = a.modules.clone();
+    m.sort();
+    m.dedup();
+    for x in &m {
+        let Some(component) = offered.get(x) else {
+            bail!(
+                "module `{x}` is not in the set {} (it has {})",
+                set.set,
+                offered.keys().cloned().collect::<Vec<_>>().join(", ")
+            );
+        };
+        if remote && !IMAGE_MODULES.contains(&x.as_str()) {
+            bail!(
+                "module `{x}` needs the {component} build, and the set has no image of it yet: on a {} the modules \
+                 are {}",
+                a.target,
+                IMAGE_MODULES.join(", ")
+            );
+        }
+    }
+    Ok(m)
 }
 
 /// `init`'s plan: pure. `set_text` is the set followed, as written.
@@ -351,37 +434,13 @@ pub fn init_plan(
             problems.join("\n  ")
         );
     }
-    if !TARGETS.contains(&a.target.as_str()) {
-        bail!("target {:?}: one of {}", a.target, TARGETS.join(", "));
-    }
-    if !TARGETS_BUILT.contains(&a.target.as_str()) {
-        bail!(
-            "target `{}` is not built yet (RFC 0320 P7.19 compose and Helm, P7.22 Azure); `laptop` and `server` \
-             install on this machine",
-            a.target
-        );
-    }
-    if !PROFILES.contains(&a.profile.as_str()) {
-        bail!("profile {:?}: one of {}", a.profile, PROFILES.join(", "));
-    }
+    check_answers(a)?;
     let offered = set.modules();
-    let modules: Vec<String> = if a.modules.is_empty() {
-        offered.keys().cloned().collect()
-    } else {
-        let mut m = a.modules.clone();
-        m.sort();
-        m.dedup();
-        for x in &m {
-            if !offered.contains_key(x) {
-                bail!(
-                    "module `{x}` is not in the set {} (it has {})",
-                    set.set,
-                    offered.keys().cloned().collect::<Vec<_>>().join(", ")
-                );
-            }
-        }
-        m
-    };
+    let remote = a.target != "laptop";
+    let modules = choose_modules(a, &set, &offered, remote)?;
+    if remote {
+        return remote_plan(a, set_text, &set, modules, home, existing);
+    }
     let with_bi = modules.iter().any(|m| m == "bi");
     let bi = if with_bi {
         let c = &set.components[&offered["bi"]];
@@ -463,6 +522,78 @@ pub fn init_plan(
     Ok(plan)
 }
 
+/// `init` for a server (the compose file) or a cluster (the Helm values): everything runs in images, so nothing of
+/// this machine's console changes. The secrets are files for compose to mount, or for one Kubernetes Secret.
+fn remote_plan(
+    a: &StudioAnswers,
+    set_text: &str,
+    set: &StudioSet,
+    modules: Vec<String>,
+    home: &Path,
+    existing: &Existing,
+) -> Result<Vec<InitAction>> {
+    use super::studio_deploy as deploy;
+    let studio = StudioToml {
+        set: set.set.clone(),
+        modules,
+        profile: a.profile.clone(),
+        target: a.target.clone(),
+        bi: None,
+    };
+    let dir = studio_dir(home);
+    let (file, text, postgres_host) = if a.target == "server" {
+        ("compose.yaml", deploy::compose(set)?, "postgres")
+    } else {
+        (
+            "values-studio.yaml",
+            deploy::helm_values(set)?,
+            "ekos-postgres",
+        )
+    };
+    let mut plan = vec![
+        InitAction::WriteFile {
+            path: dir.join("studio-set.toml"),
+            text: set_text.to_string(),
+        },
+        InitAction::WriteFile {
+            path: dir.join("studio.toml"),
+            text: format!(
+                "# EKOS Studio install (RFC 0320 §4.4), written by `ekos studio init`.\n{}",
+                toml::to_string(&studio)?
+            ),
+        },
+        InitAction::WriteFile {
+            path: dir.join(file),
+            text,
+        },
+        InitAction::WriteFile {
+            path: dir.join("postgres-init.sql"),
+            text: deploy::POSTGRES_INIT.to_string(),
+        },
+    ];
+    if !existing.superset_config || a.rewrite_superset_config {
+        plan.push(InitAction::WriteFile {
+            path: dir.join("superset_config.py"),
+            text: SUPERSET_CONFIG.to_string(),
+        });
+    }
+    for name in [PROXY_SECRET, SUPERSET_KEY, deploy::POSTGRES_PASSWORD] {
+        if !existing.secrets.contains(name) {
+            plan.push(InitAction::CreateSecret {
+                path: secrets_dir(home).join(name),
+            });
+        }
+    }
+    if !existing.secrets.contains(deploy::FLOW_STATE) {
+        plan.push(InitAction::CreateFlowState {
+            path: secrets_dir(home).join(deploy::FLOW_STATE),
+            password: secrets_dir(home).join(deploy::POSTGRES_PASSWORD),
+            host: postgres_host.to_string(),
+        });
+    }
+    Ok(plan)
+}
+
 pub fn apply_init(plan: &[InitAction]) -> Result<Vec<super::setup::Step>> {
     let mut steps = vec![];
     for a in plan {
@@ -485,6 +616,18 @@ fn apply_one(a: &InitAction) -> Result<()> {
         InitAction::WriteFile { path, text } => {
             std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
             std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+        }
+        InitAction::CreateFlowState {
+            path,
+            password,
+            host,
+        } => {
+            if path.exists() {
+                return Ok(());
+            }
+            let pw = std::fs::read_to_string(password)
+                .with_context(|| format!("reading {}", password.display()))?;
+            write_private(path, &super::studio_deploy::flow_state_url(host, pw.trim()))
         }
         InitAction::CreateSecret { path } => {
             if path.exists() {
@@ -601,6 +744,13 @@ pub fn module_rows(studio: &StudioToml, set: &StudioSet, f: &Facts) -> Vec<Modul
 /// What `doctor` reads from the machine. `None`: could not be measured (said so, never a pass).
 #[derive(Debug, Clone, Default)]
 pub struct DoctorFacts {
+    /// `laptop`, `server` or `kubernetes`.
+    pub target: String,
+    /// Server: each compose service's published ports, from the compose file; None when it is missing.
+    pub compose_ports: Option<BTreeMap<String, Vec<String>>>,
+    pub compose_available: bool,
+    /// The compose file or Helm values are where `init` wrote them.
+    pub deploy_file: bool,
     pub set_problems: Vec<String>,
     pub published: bool,
     pub unpinned: Vec<String>,
@@ -716,10 +866,96 @@ pub fn doctor_checks(f: &DoctorFacts) -> Vec<Check> {
     } else {
         out.push(check("disk", "warn", "not measured on this system"));
     }
-    if f.with_bi {
-        bi_checks(f, &mut out);
+    if f.target == "laptop" || f.target.is_empty() {
+        if f.with_bi {
+            bi_checks(f, &mut out);
+        }
+    } else {
+        remote_checks(f, &mut out);
     }
     out
+}
+
+/// A server or a cluster: the secrets the images read, the deployment file, and — for compose — that only the
+/// console is published, on loopback (§4.2: Superset and PostgreSQL stay on the compose network).
+fn remote_checks(f: &DoctorFacts, out: &mut Vec<Check>) {
+    for name in super::studio_deploy::SERVER_SECRETS {
+        out.push(secret_check(f, name));
+    }
+    let file = if f.target == "server" {
+        "compose.yaml"
+    } else {
+        "values-studio.yaml"
+    };
+    out.push(if f.deploy_file {
+        check("deploy file", "ok", format!("{file} is in place"))
+    } else {
+        check(
+            "deploy file",
+            "fail",
+            format!("no {file}: run `ekos studio init --target {}`", f.target),
+        )
+    });
+    if f.target != "server" {
+        return;
+    }
+    out.push(if f.compose_available {
+        check("docker compose", "ok", "available")
+    } else {
+        check(
+            "docker compose",
+            "fail",
+            "install Docker with the compose plugin",
+        )
+    });
+    let Some(ports) = &f.compose_ports else {
+        return;
+    };
+    let wrong: Vec<String> = ports
+        .iter()
+        .flat_map(|(svc, ports)| {
+            ports
+                .iter()
+                .filter(move |p| svc != "console" || !p.starts_with("127.0.0.1:"))
+                .map(move |p| format!("{svc} {p}"))
+        })
+        .collect();
+    out.push(if wrong.is_empty() {
+        check(
+            "superset not exposed",
+            "ok",
+            "only the console is published, on loopback",
+        )
+    } else {
+        check(
+            "superset not exposed",
+            "fail",
+            format!(
+                "published beyond the console's loopback port: {}",
+                wrong.join(", ")
+            ),
+        )
+    });
+}
+
+fn secret_check(f: &DoctorFacts, name: &str) -> Check {
+    match f.secrets.get(name) {
+        Some(true) => check(
+            &format!("secret {name}"),
+            "ok",
+            "present, readable by this user only",
+        ),
+        Some(false) => check(
+            &format!("secret {name}"),
+            "fail",
+            "readable by others: chmod 600 (directory 700)",
+        ),
+        None => check(
+            &format!("secret {name}"),
+            "fail",
+            "missing: run `ekos studio init`",
+        ),
+    }
 }
 
 fn port_check(name: &str, port: u16, bound: bool, answers: bool, what: &str) -> Check {
@@ -768,23 +1004,7 @@ fn bi_checks(f: &DoctorFacts, out: &mut Vec<Check>) {
         "Superset",
     ));
     for name in [PROXY_SECRET, SUPERSET_KEY] {
-        out.push(match f.secrets.get(name) {
-            Some(true) => check(
-                &format!("secret {name}"),
-                "ok",
-                "present, readable by this user only",
-            ),
-            Some(false) => check(
-                &format!("secret {name}"),
-                "fail",
-                "readable by others: chmod 600 (directory 700)",
-            ),
-            None => check(
-                &format!("secret {name}"),
-                "fail",
-                "missing: run `ekos studio init`",
-            ),
-        });
+        out.push(secret_check(f, name));
     }
     out.push(match &f.console_bi_url {
         Some(u) if u == &f.bi_url => {
@@ -935,13 +1155,26 @@ pub fn up(
     wait: Duration,
 ) -> Result<(String, Vec<ModuleRow>)> {
     let (studio, set) = read_install(home)?;
-    let conf =
-        super::console::server_conf(home, &|k| std::env::var(k).ok().filter(|v| !v.is_empty()))?;
-    if let Some(bi) = &studio.bi {
-        start_superset(home, bi, fx)?;
-    }
-    if !fx.http_ok(&conf.host, conf.port, "/api/health") {
-        fx.start_console(home)?;
+    let conf = console_conf(home, &studio)?;
+    match studio.target.as_str() {
+        "kubernetes" => bail!(
+            "a cluster is installed by Helm, not by `up`:\n  kubectl create secret generic ekos-studio --from-file={}\n  \
+             helm install ekos deploy/helm/ekos -f {}",
+            secrets_dir(home).display(),
+            studio_dir(home).join("values-studio.yaml").display()
+        ),
+        "server" => {
+            fx.docker(&compose_args(home, &["up", "-d", "--wait"]), &[])
+                .context("docker compose up")?;
+        }
+        _ => {
+            if let Some(bi) = &studio.bi {
+                start_superset(home, bi, fx)?;
+            }
+            if !fx.http_ok(&conf.host, conf.port, "/api/health") {
+                fx.start_console(home)?;
+            }
+        }
     }
     let deadline = Instant::now() + wait;
     loop {
@@ -1005,6 +1238,49 @@ fn start_superset(home: &Path, bi: &BiInstall, fx: &dyn StudioEffects) -> Result
     }
 }
 
+/// Where the install's console answers: this home's console on a laptop; the compose file's published port on a
+/// server (`EKOS_PORT`, default 8000).
+pub fn console_conf(home: &Path, studio: &StudioToml) -> Result<super::console::ServerConf> {
+    if studio.target == "server" {
+        let port = env_of("EKOS_PORT")
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(8000);
+        return Ok(super::console::ServerConf {
+            mode: "team".into(),
+            host: "127.0.0.1".into(),
+            port,
+        });
+    }
+    super::console::server_conf(home, &env_of)
+}
+
+/// `docker compose -f <studio>/compose.yaml …`.
+pub fn compose_args(home: &Path, rest: &[&str]) -> Vec<String> {
+    let mut a = vec![
+        "compose".to_string(),
+        "-f".to_string(),
+        studio_dir(home).join("compose.yaml").display().to_string(),
+    ];
+    a.extend(rest.iter().map(ToString::to_string));
+    a
+}
+
+/// The health of one compose service from `docker compose ps --format json` (one object per line, or an array on
+/// older releases): `Some(true)` when it is `healthy`.
+pub fn compose_healthy(ps: &str, service: &str) -> Option<bool> {
+    let rows: Vec<serde_json::Value> = match serde_json::from_str::<serde_json::Value>(ps.trim()) {
+        Ok(serde_json::Value::Array(a)) => a,
+        Ok(v) => vec![v],
+        Err(_) => ps
+            .lines()
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect(),
+    };
+    rows.iter()
+        .find(|r| r.get("Service").and_then(serde_json::Value::as_str) == Some(service))
+        .map(|r| r.get("Health").and_then(serde_json::Value::as_str) == Some("healthy"))
+}
+
 pub fn facts(
     home: &Path,
     studio: &StudioToml,
@@ -1012,6 +1288,21 @@ pub fn facts(
     served: &BTreeSet<String>,
     fx: &dyn StudioEffects,
 ) -> Facts {
+    if studio.target == "server" {
+        // The images serve the core's modules; the compose file wires the console to Superset itself.
+        let ps = fx
+            .docker(&compose_args(home, &["ps", "--format", "json"]), &[])
+            .unwrap_or_default();
+        return Facts {
+            console_up: fx.http_ok(&conf.host, conf.port, "/api/health"),
+            served: ["sources", "govern"]
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            bi_up: Some(compose_healthy(&ps, "superset") == Some(true)),
+            bi_wired: true,
+        };
+    }
     let bi_url = console_bi_url(home);
     Facts {
         console_up: fx.http_ok(&conf.host, conf.port, "/api/health"),
@@ -1167,7 +1458,12 @@ pub fn run_up(home: &Path, served: &BTreeSet<String>, wait_secs: u64, json: bool
 /// `ekos studio status`.
 pub fn run_status(home: &Path, served: &BTreeSet<String>, json: bool) -> Result<()> {
     let (studio, set) = read_install(home)?;
-    let conf = super::console::server_conf(home, &env_of)?;
+    if studio.target == "kubernetes" {
+        bail!(
+            "a cluster's modules are its pods: `kubectl get pods -l app.kubernetes.io/instance=ekos`, `helm status ekos`"
+        );
+    }
+    let conf = console_conf(home, &studio)?;
     let rows = module_rows(
         &studio,
         &set,
@@ -1263,6 +1559,23 @@ pub fn run_doctor(home: &Path, json: bool) -> Result<()> {
     Ok(())
 }
 
+/// Each compose service's `ports`, as written.
+pub fn compose_ports(text: &str) -> Option<BTreeMap<String, Vec<String>>> {
+    let doc: serde_yaml::Value = serde_yaml::from_str(text).ok()?;
+    let mut out = BTreeMap::new();
+    for (name, svc) in doc.get("services")?.as_mapping()? {
+        let ports: Vec<String> = svc
+            .get("ports")
+            .and_then(serde_yaml::Value::as_sequence)
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p.as_str().map(str::to_string))
+            .collect();
+        out.insert(name.as_str()?.to_string(), ports);
+    }
+    Some(out)
+}
+
 fn port_bound(port: u16) -> bool {
     std::net::TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
@@ -1334,7 +1647,7 @@ fn private(_: &Path) -> bool {
 
 pub fn doctor_facts(home: &Path, fx: &dyn StudioEffects) -> Result<DoctorFacts> {
     let (studio, set) = read_install(home)?;
-    let conf = super::console::server_conf(home, &env_of)?;
+    let conf = console_conf(home, &studio)?;
     let by = set.modules();
     let ekos = set.components.get("ekos").cloned().unwrap_or_default();
     let bi_component = by
@@ -1357,8 +1670,32 @@ pub fn doctor_facts(home: &Path, fx: &dyn StudioEffects) -> Result<DoctorFacts> 
         disk_free_mib: disk_free_mib(home),
         console_bi_url: console_bi_url(home),
         image_digest_pin: bi_component.digest,
+        target: studio.target.clone(),
         ..Default::default()
     };
+    if studio.target != "laptop" {
+        for name in super::studio_deploy::SERVER_SECRETS {
+            let p = secrets_dir(home).join(name);
+            if p.is_file() {
+                f.secrets.insert((*name).to_string(), private(&p));
+            }
+        }
+        let file = studio_dir(home).join(if studio.target == "server" {
+            "compose.yaml"
+        } else {
+            "values-studio.yaml"
+        });
+        f.deploy_file = file.is_file();
+        if studio.target == "server" {
+            f.compose_available = fx
+                .docker(&["compose".into(), "version".into()], &[])
+                .is_ok();
+            f.compose_ports = std::fs::read_to_string(&file)
+                .ok()
+                .and_then(|t| compose_ports(&t));
+        }
+        return Ok(f);
+    }
     if let Some(bi) = &studio.bi {
         f.docker = fx
             .docker(
@@ -1439,7 +1776,13 @@ mod tests {
             !open.contains(&"superset".to_string()),
             "the image is pinned by digest"
         );
-        assert!(open.contains(&"ekos".to_string()));
+        assert!(
+            open.contains(&"ekos".to_string()),
+            "its binary's checksum comes with the release"
+        );
+        assert!(!open.contains(&"postgres".to_string()));
+        let sup = &s.components["superset"];
+        assert_eq!(sup.pinned_image(), format!("{}@{}", sup.image, sup.digest));
     }
 
     #[test]
@@ -1462,7 +1805,7 @@ mod tests {
             "migration `nope`",
             "at most the two",
             "provided by both",
-            "pinned by `digest`",
+            "`sha256` pins a binary",
             "published, but not pinned",
         ] {
             assert!(p.contains(want), "{want} missing in:\n{p}");
@@ -1543,13 +1886,17 @@ mod tests {
                 .unwrap_err()
                 .to_string()
         };
-        assert!(with(&|a| a.target = "kubernetes".into()).contains("not built yet"));
+        assert!(with(&|a| a.target = "azure".into()).contains("not built yet"));
         assert!(with(&|a| a.target = "moon".into()).contains("one of"));
         assert!(with(&|a| a.profile = "spark".into()).contains("profile"));
         assert!(with(&|a| a.modules = vec!["reports".into()]).contains("not in the set"));
         assert!(
-            with(&|a| a.target = "server".into()).contains("ekos setup"),
-            "a server needs a sign-in provider"
+            with(&|a| {
+                a.target = "server".into();
+                a.modules = vec!["lakehouse".into()];
+            })
+            .contains("no image of it yet"),
+            "a server serves only what the set's images serve"
         );
         // Without BI: no secrets, no Superset config, no bi_url.
         let a = StudioAnswers {
@@ -1603,7 +1950,7 @@ mod tests {
                 || rows[1].reason.contains("ekos-cdc build")
         );
         assert!(rows[2].healthy);
-        assert_eq!(rows[2].version, "1.8.3");
+        assert_eq!(rows[2].version, "1.9.0");
         let ok = module_rows(
             &st,
             &s,
@@ -1826,5 +2173,120 @@ mod tests {
             console_secrets(home, &|k| (k == PROXY_SECRET).then(|| "from env".into())).is_empty(),
             "the environment wins"
         );
+    }
+
+    #[test]
+    fn a_server_gets_the_compose_file_and_every_secret_and_this_machines_console_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let a = StudioAnswers {
+            target: "server".into(),
+            ..Default::default()
+        };
+        let console = home.join("control").join("console.toml");
+        let plan = init_plan(&a, BUILT_IN_SET, home, &console, &Existing::default()).unwrap();
+        assert!(
+            !plan
+                .iter()
+                .any(|x| matches!(x, InitAction::WriteConsoleConfig { .. }))
+        );
+        assert!(apply_init(&plan).unwrap().iter().all(|s| s.ok));
+        let studio: StudioToml =
+            toml::from_str(&std::fs::read_to_string(studio_dir(home).join("studio.toml")).unwrap())
+                .unwrap();
+        assert_eq!(
+            studio.modules,
+            ["bi", "govern", "sources"],
+            "what the images serve"
+        );
+        let compose = std::fs::read_to_string(studio_dir(home).join("compose.yaml")).unwrap();
+        assert_eq!(
+            compose,
+            super::super::studio_deploy::compose(&set()).unwrap()
+        );
+        let pw = std::fs::read_to_string(secrets_dir(home).join("POSTGRES_PASSWORD")).unwrap();
+        let flow = std::fs::read_to_string(secrets_dir(home).join("EKOS_FLOW_STATE")).unwrap();
+        assert_eq!(
+            flow,
+            super::super::studio_deploy::flow_state_url("postgres", pw.trim())
+        );
+        // The doctor reads the same files: every secret private, only the console published on loopback.
+        let ports = compose_ports(&compose).unwrap();
+        let mut f = DoctorFacts {
+            target: "server".into(),
+            deploy_file: true,
+            compose_available: true,
+            compose_ports: Some(ports),
+            ..Default::default()
+        };
+        for name in super::super::studio_deploy::SERVER_SECRETS {
+            f.secrets
+                .insert((*name).to_string(), private(&secrets_dir(home).join(name)));
+        }
+        let checks = doctor_checks(&f);
+        for c in checks
+            .iter()
+            .filter(|c| c.check.starts_with("secret") || c.check == "superset not exposed")
+        {
+            assert_eq!(c.level, "ok", "{c:?}");
+        }
+        f.compose_ports
+            .as_mut()
+            .unwrap()
+            .insert("superset".into(), vec!["8088:8088".into()]);
+        let level = doctor_checks(&f)
+            .into_iter()
+            .find(|c| c.check == "superset not exposed")
+            .unwrap()
+            .level;
+        assert_eq!(level, "fail", "a published Superset fails the install");
+    }
+
+    #[test]
+    fn a_cluster_gets_the_helm_values_and_up_says_how_to_install_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let a = StudioAnswers {
+            target: "kubernetes".into(),
+            ..Default::default()
+        };
+        let plan = init_plan(
+            &a,
+            BUILT_IN_SET,
+            home,
+            &home.join("c.toml"),
+            &Existing::default(),
+        )
+        .unwrap();
+        assert!(apply_init(&plan).unwrap().iter().all(|s| s.ok));
+        assert!(studio_dir(home).join("values-studio.yaml").is_file());
+        let flow = std::fs::read_to_string(secrets_dir(home).join("EKOS_FLOW_STATE")).unwrap();
+        assert!(
+            flow.contains("@ekos-postgres:5432/"),
+            "the chart's service for release `ekos`"
+        );
+        let fx = Fake {
+            calls: RefCell::new(vec![]),
+            container: RefCell::new(None),
+            console: RefCell::new(false),
+        };
+        let err = up(home, &BTreeSet::new(), &fx, Duration::from_secs(0))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("helm install ekos") && err.contains("kubectl create secret"),
+            "{err}"
+        );
+        assert!(fx.calls.borrow().is_empty(), "nothing is started");
+    }
+
+    #[test]
+    fn compose_health_is_read_from_either_output_shape() {
+        let lines = "{\"Service\":\"postgres\",\"Health\":\"healthy\"}\n{\"Service\":\"superset\",\"Health\":\"starting\"}";
+        assert_eq!(compose_healthy(lines, "superset"), Some(false));
+        assert_eq!(compose_healthy(lines, "postgres"), Some(true));
+        let array = "[{\"Service\":\"superset\",\"Health\":\"healthy\"}]";
+        assert_eq!(compose_healthy(array, "superset"), Some(true));
+        assert_eq!(compose_healthy("", "superset"), None);
     }
 }

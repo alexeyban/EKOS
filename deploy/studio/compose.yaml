@@ -1,0 +1,82 @@
+# EKOS Studio set 2026.12-rc1 on one server (RFC 0320 §4.7), written by `ekos studio init --target server` from the
+# set. From this directory: `docker compose up -d --wait`. Sign-in settings (EKOS_CONSOLE_OIDC_*, EKOS_CONSOLE_OWNERS)
+# go in .env beside this file. Only the console is published, on loopback: put a TLS proxy in front. Superset and
+# PostgreSQL are reachable on this compose network only, never published.
+name: ekos-studio
+services:
+  console:
+    image: ghcr.io/alexeyban/ekos:1.9.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${EKOS_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      EKOS_SECRETS_DIR: /run/secrets
+      EKOS_CONSOLE_BI_URL: http://superset:8088
+    secrets:
+      - EKOS_CONSOLE_BI_PROXY_SECRET
+      - EKOS_FLOW_STATE
+    volumes:
+      - ekos-home:/var/lib/ekos
+      - ${EKOS_SOURCES:-./sources}:/sources:ro
+    depends_on:
+      superset:
+        condition: service_healthy
+  superset:
+    image: ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32@sha256:5320b81a36229f0e7ca3e082eda316e93cf5d5df28173e6ad1aa4ab47fff58b1
+    restart: unless-stopped
+    environment:
+      SUPERSET_APP_ROOT: /bi
+      SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+      EKOS_STUDIO_POSTGRES: postgres:5432/ekos
+    secrets:
+      - SUPERSET_SECRET_KEY
+      - source: EKOS_CONSOLE_BI_PROXY_SECRET
+        target: EKOS_BI_PROXY_SECRET
+      - POSTGRES_PASSWORD
+    volumes:
+      - ./superset_config.py:/app/pythonpath/superset_config.py:ro
+      - superset-home:/app/superset_home
+    # A new metadata database gets its tables and Superset's roles; both steps are idempotent.
+    command: ["sh", "-c", "superset db upgrade && superset init && exec /usr/bin/run-server.sh"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/bi/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ekos
+      POSTGRES_DB: ekos
+      POSTGRES_PASSWORD_FILE: /run/secrets/POSTGRES_PASSWORD
+    secrets:
+      - POSTGRES_PASSWORD
+    volumes:
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-ekos-schemas.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ekos -d ekos"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+secrets:
+  EKOS_CONSOLE_BI_PROXY_SECRET:
+    file: ./secrets/EKOS_CONSOLE_BI_PROXY_SECRET
+  SUPERSET_SECRET_KEY:
+    file: ./secrets/SUPERSET_SECRET_KEY
+  POSTGRES_PASSWORD:
+    file: ./secrets/POSTGRES_PASSWORD
+  EKOS_FLOW_STATE:
+    file: ./secrets/EKOS_FLOW_STATE
+volumes:
+  ekos-home: {}
+  superset-home: {}
+  postgres-data: {}
