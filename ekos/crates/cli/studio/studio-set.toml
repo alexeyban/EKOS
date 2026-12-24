@@ -1,0 +1,37 @@
+# An EKOS Studio set (RFC 0320 §4.4): the exact version of every component. Only a set that passed the plan's
+# end-to-end run (section 7) is published; until then `published = false` and `ekos studio doctor` says so.
+# A binary is pinned by `sha256`, an image by `digest` (the repo digest `docker image inspect` reports after a pull).
+set = "2026.12-rc1"
+published = false
+# The stores `ekos studio upgrade` migrates, in this order (§4.6; P7.20).
+migrations = ["console", "flow", "catalog", "superset"]
+# The two earlier sets this one upgrades from. The first set has none.
+upgrade_from = []
+
+[components.ekos]
+version = "1.8.3"
+modules = ["sources", "govern"]
+# The release binary's checksum, written when the set is published.
+sha256 = ""
+
+[components.ekos-lakehouse]
+version = "0.2.0"
+modules = ["lakehouse", "flow"]
+sha256 = ""
+
+[components.ekos-cdc]
+version = "0.1.0"
+modules = ["capture"]
+sha256 = ""
+
+[components.superset]
+version = "6.1.0-ekos.32"
+modules = ["bi"]
+image = "ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32"
+digest = "sha256:5320b81a36229f0e7ca3e082eda316e93cf5d5df28173e6ad1aa4ab47fff58b1"
+
+# One PostgreSQL with a schema per store (§4.7): the compose and Helm targets (P7.19). A laptop keeps SQLite.
+[components.postgres]
+version = "16"
+image = "postgres:16"
+digest = ""

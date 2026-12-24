@@ -263,6 +263,11 @@ fn reach(host: &str) -> &str {
 
 /// Whether the console answers `/api/health` with 200.
 pub fn healthy(host: &str, port: u16) -> bool {
+    http_ok(host, port, "/api/health")
+}
+
+/// Whether `GET <path>` on `host:port` answers 200 (RFC 0320 P7.18: Superset's `/bi/health` too).
+pub fn http_ok(host: &str, port: u16, path: &str) -> bool {
     let target = reach(host).trim_start_matches('[').trim_end_matches(']');
     let Ok(mut addrs) = (target, port).to_socket_addrs() else {
         return false;
@@ -275,7 +280,7 @@ pub fn healthy(host: &str, port: u16) -> bool {
     };
     let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
     let request = format!(
-        "GET /api/health HTTP/1.1\r\nHost: {}:{port}\r\nConnection: close\r\n\r\n",
+        "GET {path} HTTP/1.1\r\nHost: {}:{port}\r\nConnection: close\r\n\r\n",
         url_host(host)
     );
     if stream.write_all(request.as_bytes()).is_err() {
@@ -391,7 +396,9 @@ pub fn run(home: &Path) -> Result<()> {
         );
     }
     remove_markers(home);
-    let (program, args, env) = command_for(&rt, &conf, home, &exe);
+    let (program, args, mut env) = command_for(&rt, &conf, home, &exe);
+    // RFC 0320 P7.18: a Studio install's console secrets (the BI proxy's), read at every start.
+    env.extend(super::studio::console_secrets(home, &std_env));
     let mut crashes: VecDeque<Instant> = VecDeque::new();
     let mut pid = PidFile {
         supervisor: std::process::id(),

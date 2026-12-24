@@ -47,6 +47,11 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("console status", Class::Local, false),
     ("console open", Class::Local, false),
     ("console logs", Class::Local, false),
+    // RFC 0320 §4.5 (P7.18): init and up change or start the install itself, so never from a console page.
+    ("studio init", Class::Local, false),
+    ("studio up", Class::Local, false),
+    ("studio status", Class::Read, false),
+    ("studio doctor", Class::Read, false),
     ("source add", Class::Write, false),
     ("source list", Class::Read, false),
     ("source remove", Class::Admin, false),

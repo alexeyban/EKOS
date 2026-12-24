@@ -142,6 +142,11 @@ enum Commands {
         #[command(subcommand)]
         subcommand: ConsoleCommands,
     },
+    /// EKOS Studio: the set of components this home follows, its modules and their health (RFC 0320)
+    Studio {
+        #[command(subcommand)]
+        subcommand: StudioCommands,
+    },
     /// The named inputs of a project: repositories and directories compiled into one ledger
     /// (RFC 0178)
     Source {
@@ -2021,6 +2026,57 @@ enum ConsoleCommands {
 }
 
 #[derive(Subcommand)]
+enum StudioCommands {
+    /// Choose the set, modules, profile and target; write studio.toml, Superset's configuration and the
+    /// console's /bi/ settings, and create the secrets they share. Starts nothing
+    Init {
+        /// An answers file (TOML: modules, profile, target, bi_port, console_mode, rewrite_superset_config)
+        #[arg(long, value_name = "FILE")]
+        answers: Option<PathBuf>,
+        /// Follow this set file instead of the one the binary was built with
+        #[arg(long, value_name = "FILE")]
+        set: Option<PathBuf>,
+        /// Modules to install, comma-separated (default: every module of the set)
+        #[arg(long, value_delimiter = ',')]
+        modules: Vec<String>,
+        /// The lakehouse engine profile: native or trino
+        #[arg(long)]
+        profile: Option<String>,
+        /// laptop or server (kubernetes and azure come with their packaging)
+        #[arg(long)]
+        target: Option<String>,
+        /// Superset's loopback port
+        #[arg(long)]
+        bi_port: Option<u16>,
+        /// Say what would be written, write nothing
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Start what is not running (the console; Superset as a loopback container, initialised once), wait for
+    /// every module's health, print the address
+    Up {
+        /// Seconds to wait for every module
+        #[arg(long, default_value_t = 180)]
+        wait: u64,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Per module: its component, version from the set, and whether it runs
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Checks before and after: set integrity, ports, memory, disk, the shared secret, Superset not exposed,
+    /// cookie names
+    Doctor {
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum McpCommands {
     /// Serve MCP over stdio (default), or over TCP (`--tcp`) or Streamable HTTP (`--http`)
     Serve {
@@ -3782,6 +3838,9 @@ where
             }
             return run_console(&home_dir?, subcommand);
         }
+        Commands::Studio { subcommand } => {
+            return run_studio(&home_dir?, cli.project.is_some(), &extensions, subcommand);
+        }
         Commands::Home { subcommand } => {
             if cli.project.is_some() {
                 bail!(
@@ -4341,6 +4400,7 @@ where
         Commands::Project { .. }
         | Commands::Home { .. }
         | Commands::Console { .. }
+        | Commands::Studio { .. }
         | Commands::Setup { .. }
         | Commands::Uninstall { .. }
         | Commands::Catalogue { .. }
@@ -4442,6 +4502,59 @@ async fn run_uninstall(
 }
 
 /// `ekos console …` (RFC 0185).
+fn run_studio(
+    home: &std::path::Path,
+    with_project: bool,
+    extensions: &crate::extension::Extensions,
+    subcommand: StudioCommands,
+) -> Result<()> {
+    use crate::commands::studio;
+    if with_project {
+        bail!("`ekos studio` serves the whole home; --project does not apply");
+    }
+    match subcommand {
+        StudioCommands::Init {
+            answers,
+            set,
+            modules,
+            profile,
+            target,
+            bi_port,
+            dry_run,
+            json,
+        } => {
+            let mut a: studio::StudioAnswers = match &answers {
+                Some(p) => toml::from_str(
+                    &std::fs::read_to_string(p)
+                        .with_context(|| format!("reading {}", p.display()))?,
+                )
+                .with_context(|| format!("reading {}", p.display()))?,
+                None => studio::StudioAnswers::default(),
+            };
+            if !modules.is_empty() {
+                a.modules = modules;
+            }
+            if let Some(p) = profile {
+                a.profile = p;
+            }
+            if let Some(t) = target {
+                a.target = t;
+            }
+            if let Some(p) = bi_port {
+                a.bi_port = p;
+            }
+            studio::run_init(home, &a, set.as_deref(), dry_run, json)
+        }
+        StudioCommands::Up { wait, json } => {
+            studio::run_up(home, &studio::served_modules(extensions), wait, json)
+        }
+        StudioCommands::Status { json } => {
+            studio::run_status(home, &studio::served_modules(extensions), json)
+        }
+        StudioCommands::Doctor { json } => studio::run_doctor(home, json),
+    }
+}
+
 fn run_console(home: &std::path::Path, subcommand: ConsoleCommands) -> Result<()> {
     use crate::commands::console;
     match subcommand {
