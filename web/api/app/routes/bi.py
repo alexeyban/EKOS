@@ -22,9 +22,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import posixpath
+import re
 from collections.abc import AsyncIterator
 from http.cookies import SimpleCookie
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -59,6 +61,23 @@ _REQUEST_DROP = _HOP | {"host", "authorization", "cookie", "content-length", "fo
 def _client() -> httpx.AsyncClient:
     """The client to Superset (tests replace it with a mock transport)."""
     return httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0), follow_redirects=False)
+
+
+# One path segment as a browser sends it, already decoded: no `%` is left (a `%2e%2e` that was
+# encoded twice must not become `..` at Superset), no backslash, no control character.
+_SEGMENT = re.compile(r"^[A-Za-z0-9._~!$&'()*+,;=:@-]*$")
+
+
+def upstream_path(path: str) -> str:
+    """`/bi/<path>`, quoted, when every segment is a plain one: never `.` or `..`, so a request can
+    reach nothing of Superset's outside `/bi/`. A 400 otherwise."""
+    segments = path.split("/")
+    if any(seg in (".", "..") or not _SEGMENT.match(seg) for seg in segments):
+        raise HTTPException(status_code=400, detail="not a path under /bi/")
+    joined = f"{PREFIX}/{path}"
+    if posixpath.normpath(joined) != joined.rstrip("/") and joined != f"{PREFIX}/":
+        raise HTTPException(status_code=400, detail="not a path under /bi/")
+    return quote(joined, safe="/:@!$&'()*+,;=~-._")
 
 
 def superset_user(principal: Principal) -> str | None:
@@ -158,7 +177,7 @@ async def bi(
             detail="Superset is for people signed in to the console; agents use the MCP gateway",
         )
     base = settings.bi_url.rstrip("/")
-    target = f"{base}{PREFIX}/{path}"
+    target = base + upstream_path(path)
     if request.url.query:
         target += f"?{request.url.query}"
     mark = owner_mark(user, settings.session_secret)
@@ -184,7 +203,7 @@ async def bi(
         await upstream.aclose()
         await client.aclose()
 
-    async def body() -> AsyncIterator[bytes]:
+    async def relay() -> AsyncIterator[bytes]:
         if upstream.is_stream_consumed:  # already read (a test transport): pass it on as is
             yield upstream.content
             return
@@ -192,14 +211,19 @@ async def bi(
             yield chunk
 
     resp = StreamingResponse(
-        body(), status_code=upstream.status_code, background=BackgroundTask(close)
+        relay(), status_code=upstream.status_code, background=BackgroundTask(close)
     )
     for k, v in response_headers(upstream, base):
         resp.headers.append(k, v)
     if request.cookies.get(OWNER_COOKIE) != mark:
         # A new person in this browser (or the first visit): bind Superset's session to them, and
         # end the previous person's unless Superset has just set a new one.
-        resp.set_cookie(OWNER_COOKIE, mark, path=PREFIX, httponly=True, samesite="lax")
+        secure = request.url.scheme == "https"
+        # Secure over HTTPS; local mode serves the console on a plain-HTTP loopback address, where a
+        # Secure cookie would never be sent back.
+        resp.set_cookie(  # NOSONAR(python:S2092)
+            OWNER_COOKIE, mark, path=PREFIX, httponly=True, samesite="lax", secure=secure
+        )
         set_now = upstream.headers.get_list("set-cookie")
         if not any(_cookie_name(v) == SESSION_COOKIE for v in set_now):
             resp.delete_cookie(SESSION_COOKIE, path=PREFIX)

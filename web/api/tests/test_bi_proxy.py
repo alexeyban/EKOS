@@ -150,3 +150,17 @@ def test_groups_are_the_role_claims_and_an_owner_is_marked() -> None:
     assert bi.groups_of(owner) == ["ekos:owner"]
     assert bi.superset_user(owner) == "local"
     assert bi.superset_user(Principal(kind="static", id="read", subject="token")) is None
+
+
+def test_a_path_cannot_leave_bi(world, client, superset) -> None:
+    """Sonar S7044: nothing reaches Superset outside /bi/ (dot segments, a doubly encoded one)."""
+    assert bi.upstream_path("superset/dashboard/2/") == "/bi/superset/dashboard/2/"
+    assert bi.upstream_path("") == "/bi/"
+    for bad in ("../api/v1/me", "superset/../../x", "./x", "a%2e%2e", "a\\b", "a\x00"):
+        with pytest.raises(Exception) as exc:
+            bi.upstream_path(bad)
+        assert getattr(exc.value, "status_code", None) == 400, bad
+    client.cookies.clear()
+    r = client.get("/bi/superset/%252e%252e/api", headers=as_person(world["vic"]))
+    assert r.status_code == 400
+    assert superset.seen == []
