@@ -352,8 +352,37 @@ ekos studio status --json         # per module: component, version, healthy, why
   - Superset gets its key and the proxy secret through `docker run -e` from the environment.
 - **Superset** listens on 127.0.0.1 only. `doctor` fails the install if Superset answers on this machine's outward
   address.
-- **The set** is a candidate until it is published (`doctor` says which components are not pinned yet). The compose
-  file and the Helm chart are generated from it in P7.19.
+- **The set** is a candidate until it is published: `doctor` says which components are not pinned yet.
+
+**On one server:** `ekos studio init --target server` writes `control/studio/compose.yaml` (the same file as
+`deploy/studio/compose.yaml`).
+
+- **What runs:** the console, Superset and one PostgreSQL. The database has schema `superset` for Superset's metadata
+  and `flow` for ekos-flow's state; the console's own database stays SQLite in its volume.
+- **Secrets** are four files under `secrets/`, mounted by compose. Sign-in settings go in `.env` beside the file.
+- **What is reachable:** only the console, on loopback.
+- **Starting:** `ekos studio up` runs `docker compose up -d --wait`.
+
+**On Kubernetes:** `ekos studio init --target kubernetes` writes `values-studio.yaml`, then:
+
+```bash
+kubectl create secret generic ekos-studio --from-file=<home>/control/studio/secrets/
+helm install ekos deploy/helm/ekos -f <home>/control/studio/values-studio.yaml
+```
+
+Superset and PostgreSQL get ClusterIP Services only. The console gets two keys of the Secret.
+
+**Keeping and moving an install:**
+
+```bash
+ekos studio backup                         # <home>/backups/studio-<time>/: home, install + secrets, Superset metadata, checksums
+ekos studio restore <home>/backups/studio-… # checked first; what it replaces goes to trash/
+ekos studio upgrade --to <set.toml>         # back up, stop writers, migrate in order, smoke test; rollback on any failure
+ekos studio upgrade --rehearse-rollback     # the same, failing the smoke test on purpose
+```
+
+An upgrade needs the target set to list the current one in `upgrade_from`. A failed upgrade ends with the old set
+running again, and says so.
 
 ### Superset at /bi/, signed in by the console (RFC 0320)
 

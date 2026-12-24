@@ -392,3 +392,67 @@ and compiler are RFC 0318 and P6.17–P6.18.
   - a forged `X-EKOS-User` sent straight to Superset was refused (401).
   The exit, "a fresh server from init to every module healthy", is met on one machine. A separate server is P7.19's
   compose file.
+
+### 9.7 P7.19, 2026-12-24 (compose and Helm from the set; EKOS 55bded65)
+
+- **Generated from the set alone,** never from the home: `studio_deploy::compose` and `helm_values`.
+  - `deploy/studio/` holds exactly what `init` writes for the built-in set; a test keeps them equal.
+  - CI's deploy job renders the chart with `values-studio.yaml` and runs `docker compose config` on the compose file.
+- **One PostgreSQL, a schema per store that can use it:** `superset` (Superset's metadata, by `search_path`) and
+  `flow` (ekos-flow's state).
+  - The flow URL holds the database password, so it is a secret of its own, derived at `init`.
+  - **Not as §4.7 assumed:** the console's own database stays SQLite in the home, because `models.py` is SQLite only.
+    Moving it is a change to the console, not to packaging.
+- **Secrets are files.** Compose mounts `./secrets/*`; the chart reads one Secret (`kubectl create secret generic
+  ekos-studio --from-file=…/secrets/`).
+  - Superset's configuration reads a secret from the environment, else from a file.
+  - The console image reads them through `EKOS_SECRETS_DIR`.
+  - On Kubernetes the console gets only its two keys (`secretKeyRef`), never Superset's.
+- **Nothing but the console is reachable:**
+  - compose publishes only the console, on loopback;
+  - the chart's Studio Services are ClusterIP;
+  - Studio pods carry their own `app.kubernetes.io/name`, so the console's Service never selects them (it did in the
+    first draft).
+- **A server serves the modules its images do** (sources, govern, bi). The lakehouse's pages need a lakehouse image,
+  which no set publishes yet. `init` refuses those modules on a server, with the reason.
+- **The set:**
+  - a component may be a binary and an image;
+  - images are pinned by index digest: Superset, and PostgreSQL 16;
+  - the console is the coming 1.9.0 (1.8.3 predates `/bi/`), unpinned until released.
+- **Live:**
+  - `init --target server` → `up` (`docker compose up -d --wait`) took 58 s, with the console image built from this
+    checkout;
+  - bi, govern and sources were healthy, and Superset's 53 tables are in schema `superset` (no SQLite file);
+  - schema `flow` exists, and the console has the proxy secret from its secrets directory;
+  - only the console listens on the host, and an anonymous `/bi/` is 401 at the console;
+  - `doctor` passed: four private secrets, only the console published.
+
+### 9.8 P7.20, 2026-12-24 (backup, restore, upgrade; EKOS 949ddec1)
+
+- **A backup is `<home>/backups/studio-<time>/`, private,** with five parts:
+  - RFC 0183's home backup;
+  - `install/`: `console.toml` and `control/studio` with its secrets. RFC 0183's archive leaves both out of
+    `control/`, and its restore moves the whole `control/` to `trash/`;
+  - Superset's metadata: SQLite's online backup on a laptop, `pg_dump --clean` on a server;
+  - the stores ekos-flow and the catalog keep in the home, which are inside the home backup;
+  - a manifest of SHA-256s. A changed or extra file refuses the restore.
+- **Restore** stops writers, restores the home, puts the install back (what was there goes to `trash/`), puts
+  Superset's metadata back, then runs `up`.
+- **Upgrade** follows §4.6 as written:
+  1. the target set must list the current one;
+  2. no backup means no change;
+  3. writers stop, the console after its runs;
+  4. the stores migrate in the set's order: console and flow when opened, the catalog index by its version,
+     Superset recreated on the new image with `db upgrade` and `init`;
+  5. start, then the smoke test: every module healthy;
+  6. any failure restores and starts the old set. `--rehearse-rollback` is the rollback run on purpose.
+- **Classes:** `backup`, `restore` and `upgrade` are `local`, as `init` and `up` (§9.6).
+- **Live, on a laptop:** `ekos-superset:6.1.0-ekos.31` stood in as set `2026.12-rc0`, upgraded to `rc1` on `ekos.32`,
+  with a person signed in so Superset's metadata held a user.
+  - The upgrade took 30 s, and the user was kept.
+  - `restore` of the pre-upgrade backup gave rc0 on `ekos.31` again.
+  - `upgrade --rehearse-rollback` rolled back to rc0 on `ekos.31`: healthy, user kept.
+  The exit's "one rollback on purpose" is met. "Each of the previous two sets" is met by the tests only:
+  this is the first set, and `ekos.30` predates the proxy sign-in, so it cannot be a Studio set.
+- **Found on the way:** a binary built before the `install/` copy restored a home without its install. `cargo test`
+  does not rebuild `target/debug/ekos`, so a live check needs `cargo build` first.

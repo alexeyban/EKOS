@@ -3643,7 +3643,10 @@ a Vite + React app (`web/ui/`).
   configuration, shared secrets under `control/studio/secrets`, the console's `bi_url`). `up` starts the console and
   Superset (a loopback container, initialised once) and waits for every module. `status` reports each module's
   component, version and health. `doctor` checks the set, ports, memory, disk, secrets, cookies, and that Superset is
-  not exposed.
+  not exposed. `init --target server` writes a compose file (console, Superset, one PostgreSQL), and
+  `--target kubernetes` writes values for the chart's Studio part. `backup`, `restore` and `upgrade` keep and move an
+  install: checksummed backups; upgrades in a fixed order, rolled back on any failure (`--rehearse-rollback` tries
+  it).
 - **Modules** (RFC 0320): an extension page names its module (Sources, Capture, Lakehouse, Flow, Govern, BI)
   and may name a health check, a read command answering `{"ok", "reason"}`. The sidebar groups extension pages
   by module, and leaves out a page whose check says no in that workspace (`GET /api/workspaces/<id>/modules`,
