@@ -281,3 +281,30 @@ was the local Ollama `qwen2.5-coder:3b`, so no call was metered.
 - **Open:** terms on DuckDB gold needs `ekos_dashboard_compile` to compile for the engine the BI reads, and silver
   reachable from it (ekos-lakehouse).
 
+### 9.3 P7.8, 2026-12-24 (dataset sync; ekos-lakehouse 6008e48, its devlog_81)
+
+`lakehouse dashboards datasets [--dry-run] [--json]` (class `external`; writes need `superset-datasets = true`).
+
+- **What each gold mart's dataset gets:**
+  - the specification's prose as its description;
+  - each dimension's and measure's definition as its column's description;
+  - one metric per measure that rolls up from the mart's rows: `sum` and `count` as `SUM(<measure>)`, `min` and
+    `max` as themselves. An average or a distinct count is named as skipped, never given a wrong metric;
+  - owners: the data product's owner, else its domain's owners, matched to Superset users by name or e-mail. A
+    name that matches no user, or more than one, is reported and not written;
+  - certification `EKOS (data product)` when the product is published as built.
+- **Ownership of fields (§4.5):** the description, column descriptions, EKOS's own metrics (marked
+  `extra.ekos_measure`), owners and certification are EKOS's. A change made in Superset's screens is put back. A
+  metric or certification someone else made is kept.
+- **Superset's dataset `PUT` replaces its column and metric lists.** So every existing row is sent back with its id,
+  and only when one changed.
+- **Live on the Dolibarr estate (Superset 6.1.0, DuckDB gold):**
+  - the dry run planned three datasets;
+  - the first run created datasets 4, 5 and 6 with their descriptions, column descriptions and two metrics each;
+  - the second run was "unchanged" for all three;
+  - a description edited by hand was put back by the next run, and the run after that was unchanged again;
+  - `sales` and `lines` answered 393,311.60 over 1,098 lines through `/api/v1/chart/data`.
+  The metadata was backed up first (`superset-home-6.1.0-before-p7.8-…tar`).
+- **Not met: owners.** The estate has no data product, so the catalog names no owner, and the run says so for each
+  mart. Naming one is the owner's act. The owner and certification paths are covered by the lakehouse tests.
+

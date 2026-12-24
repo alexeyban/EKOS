@@ -7864,7 +7864,9 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [x] P7.7 Ask live on 6.1.0 (Dolibarr, local Ollama): answer, dashboard with "From EKOS", clarification instead of a guess, a DELETE stopped; CSP nonce fix; `EKOS_AI_DASHBOARD_MODE=auto` (default: terms through Trino where EKOS lists gold marts, else checked SQL); image `6.1.0-ekos.29` (RFC 0319 §9.2)
 - [ ] ekos-lakehouse: `ekos_dashboard_compile` for gold marts on DuckDB (RFC 0259) — compile for the engine the BI reads, and reconcile with a silver it can reach; until then `auto` keeps DuckDB estates on checked SQL
 - [ ] Upstream issue (owner's): Superset 6.1's login page posts to `/superset/log/` before sign-in and leaves "Access is Denied" queued for the next server-rendered page
-- [ ] P7.8–P7.24 (lanes A, B, C, proof)
+- [x] P7.8 dataset sync: `lakehouse dashboards datasets` (ekos-lakehouse 6008e48, devlog_81) — each gold mart's Superset dataset with description, column descriptions, metrics for measures that roll up, owners and certification from ekos-govern; a second run writes nothing, drift on EKOS's fields is put back, a person's metric/certification kept. Live on Dolibarr (6.1.0): 3 datasets, second run unchanged, a hand edit put back (RFC 0319 §9.3)
+- [ ] P7.8 owners on the live estate: the Dolibarr estate has no data products, so no owner to write — naming a product owner is the owner's act (`ekos govern product …`)
+- [ ] P7.9–P7.24 (lanes A, B, C, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
