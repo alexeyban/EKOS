@@ -1103,7 +1103,7 @@ impl StudioEffects for RealStudio {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     }
     fn start_console(&self, home: &Path) -> Result<()> {
-        super::console::start(home)
+        super::console::start_reporting(home, &|m| eprintln!("{m}"))
     }
     fn stop_console(&self, home: &Path) -> Result<()> {
         super::console::stop_console(home, super::console::StopMode::Wait).map(|_| ())

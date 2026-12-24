@@ -381,6 +381,10 @@ ekos studio upgrade --to <set.toml>         # back up, stop writers, migrate in 
 ekos studio upgrade --rehearse-rollback     # the same, failing the smoke test on purpose
 ```
 
+**On Azure (AKS):** the Terraform module's `studio = true` (with `compute = "kubernetes"`) installs the chart's
+Studio part from `deploy/studio/values-studio.yaml` and generates the four secrets itself. The VM and Container Apps
+forms are not built yet. The operator's guide to Studio as a whole is `docs/studio.md`.
+
 An upgrade needs the target set to list the current one in `upgrade_from`. A failed upgrade ends with the old set
 running again, and says so.
 

@@ -455,12 +455,18 @@ pub fn run(home: &Path) -> Result<()> {
 
 /// `ekos console start`: `run` in the background; returns once the console answers.
 pub fn start(home: &Path) -> Result<()> {
+    start_reporting(home, &|m| println!("{m}"))
+}
+
+/// [`start`], saying what it did through `say` (`ekos studio` sends it to standard error, so that its own
+/// `--json` output stays one JSON document).
+pub fn start_reporting(home: &Path, say: &dyn Fn(&str)) -> Result<()> {
     let exe = program_exe()?;
     find_runtime(&exe, &std_env)?;
     let conf = server_conf(home, &std_env)?;
     std::fs::create_dir_all(control(home))?;
     if healthy(&conf.host, conf.port) {
-        println!("The console already runs at {}", url(&conf));
+        say(&format!("The console already runs at {}", url(&conf)));
         return Ok(());
     }
     let log = log_file(home)?;
@@ -480,9 +486,9 @@ pub fn start(home: &Path) -> Result<()> {
             control(home).join(LOG_FILE).display()
         );
     }
-    println!("The console runs at {}", url(&conf));
+    say(&format!("The console runs at {}", url(&conf)));
     if conf.mode == "local" {
-        println!("Sign in: ekos console open");
+        say("Sign in: ekos console open");
     }
     Ok(())
 }

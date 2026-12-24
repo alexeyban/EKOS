@@ -7890,7 +7890,12 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [x] P7.20 `ekos studio backup | restore | upgrade` (§4.6 order, checksums, install files kept, rollback; `--rehearse-rollback`). Live: rc0 (.31) → rc1 (.32), restore, a rollback on purpose, metadata kept (RFC 0320 §9.8)
 - [ ] P7.20 rest: upgrade from two real earlier sets once they exist; a server's upgrade live (tests cover it)
 - [ ] CI: a macOS job GitHub never starts (runner capacity) marks the run failed although `continue-on-error`
-- [ ] P7.21–P7.24 (desktop, Azure, proof)
+- [x] P7.21 `ekos studio down`; `up` without a container runtime starts Studio without BI; the framed dashboard in WebKitGTK 2.52.6 (offscreen, the app's Linux engine) (RFC 0320 §9.9)
+- [ ] P7.21 rest: the desktop app's `studio up | down` (written in `desktop/src-tauri/src/ekos.rs`, not committed): build and test it where WebKitGTK's -dev packages are installed; WebView2 and WKWebView on their machines
+- [x] P7.22 Azure module `studio = true` on AKS (chart's Studio part, generated secrets, `studio.secrets` in the chart); files only (RFC 0320 §9.10)
+- [ ] P7.22 rest: Studio on Container Apps and on a VM; deploy the offer (owner's approval)
+- [x] P7.24 footprint on a laptop (cold 36 s, warm 7.8 s, console 141 MiB, Superset 235 MiB idle) and `docs/studio.md` (RFC 0320 §9.11)
+- [ ] P7.23 section-7 run from the published installer on three targets; P7.24 rest: pipeline-run memory, Trino profile, the final demo video; release 1.9.0 and publish the set (owner's consent)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
