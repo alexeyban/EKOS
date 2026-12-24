@@ -330,6 +330,46 @@ has a daily allowance: `mcp_metered_per_person_per_day` (default 5) for a signed
 limits its own users (**Settings → Public demo**). The console chat never offers this tool. With
 one `[[databases]]` entry the agent probes that database read-only; it never runs the answer.
 
+### Superset at /bi/, signed in by the console (RFC 0320)
+
+The console serves Superset on its own origin at `/bi/`, and people sign in once, to the console.
+
+| Console setting | Meaning |
+| --- | --- |
+| `bi_url` | Superset's internal address, e.g. `http://127.0.0.1:8088`; empty: no `/bi/` |
+| `bi_proxy_secret` | the secret Superset checks before it trusts the console's identity (a keychain secret) |
+
+Superset (the EKOS image) runs with `SUPERSET_APP_ROOT=/bi`, `EKOS_BI_PROXY_SECRET` set to the same
+secret, and in `superset_config.py`:
+
+```python
+from flask_appbuilder.security.manager import AUTH_REMOTE_USER
+from ekos_superset.remote_user import EkosProxyUser
+from ekos_superset.security import EkosSecurityManager
+AUTH_TYPE = AUTH_REMOTE_USER
+CUSTOM_SECURITY_MANAGER = EkosSecurityManager
+ADDITIONAL_MIDDLEWARE = [EkosProxyUser]
+AUTH_USER_REGISTRATION = True
+AUTH_USER_REGISTRATION_ROLE = "Gamma"
+AUTH_ROLES_MAPPING = {"bi-admins": ["Admin"], "ekos:owner": ["Admin"]}
+AUTH_ROLES_SYNC_AT_LOGIN = True
+RECAPTCHA_PUBLIC_KEY = ""          # Superset 6.1 needs it once registration is on
+SESSION_COOKIE_NAME = "ekos_bi_session"
+SESSION_COOKIE_PATH = "/bi"
+ENABLE_PROXY_FIX = True
+```
+
+- **Who gets through.** Only a signed-in person; an API token gets 403. Agents use the MCP gateway.
+- **What Superset sees.** The proxy strips every `X-EKOS-*` header a client sends, then sets the person's
+  console subject (`X-EKOS-User`), their role-claim values plus `ekos:owner` for a platform owner
+  (`X-EKOS-Groups`), and the secret. Groups become roles through `AUTH_ROLES_MAPPING`.
+- **Keep Superset unpublished.** Listen on loopback or a private network only. The secret is the second line,
+  not the first.
+- **Sign-out.** Signing out of the console ends access to `/bi/`. A Superset session also follows its person: a
+  different person signing in to the console in the same browser gets a new Superset session.
+- **Its REST API** keeps its own sign-in (`/bi/api/v1/security/login`), for the lakehouse's automations. Point
+  their `superset-url` at `…/bi`.
+
 ### Superset's MCP tools through the gateway (RFC 0319)
 
 The gateway can also offer Superset's own MCP service (`superset mcp run`, in the EKOS Superset

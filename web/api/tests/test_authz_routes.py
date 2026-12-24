@@ -32,6 +32,13 @@ PUBLIC = {
     ("POST", "/api/channels/teams/messages"),
 }
 
+# RFC 0320 §4.2: the /bi/ proxy's routes, every method Superset is reached with.
+BI_ROUTES = {
+    (method, path)
+    for method in ("GET", "POST", "PUT", "PATCH", "DELETE")
+    for path in ("/bi", "/bi/{path:path}")
+}
+
 # Routes whose action depends on the request (which command, which workspace in the body, which
 # run). They take `authenticated` and call `authz.require` in the handler; each is listed here
 # so that adding one is a reviewed decision, not a default.
@@ -45,6 +52,9 @@ DYNAMIC = {
     ("GET", "/api/workspaces/{workspace_id}/cli"),
     ("GET", "/api/config-schema"),  # a static description, like /api/commands
     ("GET", "/api/extensions"),  # RFC 0198: the pages the binary declares; no workspace data
+    # RFC 0320 §4.3: Superset at /bi/ for any signed-in person (user or local); a token is
+    # refused in the handler, and Superset's own roles decide the rest.
+    *BI_ROUTES,
     ("GET", "/api/chat/model"),  # which chat model is set; no workspace
     # RFC 0253: a person links, lists and unlinks their own channel accounts; no workspace.
     ("POST", "/api/channels/link"),
@@ -110,13 +120,13 @@ def test_the_walk_sees_the_api(routes: dict[tuple[str, str], set[str]]) -> None:
         (method.upper(), path)
         for path, item in create_app().openapi()["paths"].items()
         for method in item
-        if path.startswith(("/api", "/mcp"))
+        if path.startswith(("/api", "/mcp", "/bi"))
     }
     # The two 405 answers of the gateway are routes without a schema entry.
     unlisted = {
         ("GET", "/mcp/{tenant_id}/{project}"),
         ("DELETE", "/mcp/{tenant_id}/{project}"),
-    }
+    } | BI_ROUTES  # RFC 0320: the /bi/ proxy has no schema entry either
     assert served == set(routes) - unlisted
 
 

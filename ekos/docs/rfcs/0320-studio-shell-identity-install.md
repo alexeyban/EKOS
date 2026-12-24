@@ -254,3 +254,40 @@ and compiler are RFC 0318 and P6.17–P6.18.
   - **Flow** has no console page to mount: Phase 5 built the graph and its checks, not a page.
   - **Govern's** pages are the console's own (Catalog) and stay under Explore.
   - **Discovery from the manifest** comes with P7.18.
+
+### 9.2 P7.14, 2026-12-24 (the /bi/ proxy and one sign-in; ekos-superset aa07c8d)
+
+- **The console's route** `web/api/app/routes/bi.py`, mounted at `/bi` outside `/api`, for a signed-in person
+  only (`user` or `local`; any token gets 403):
+  - it strips every incoming `X-EKOS-*` header and sets `X-EKOS-User` (the console subject), `X-EKOS-Groups` (the
+    role-claim values, plus `ekos:owner` for a platform owner) and `X-EKOS-Proxy`;
+  - it forwards no `Authorization` header and no console cookie;
+  - it passes back only `ekos_bi_*` cookies, so Superset can never overwrite the console's `session`;
+  - it rewrites redirects to Superset's internal address into paths on the console's origin;
+  - settings `bi_url` and `bi_proxy_secret`, a keychain secret.
+- **§7's question 1, decided: the shared secret is used.** Superset's `ekos_superset.remote_user.EkosProxyUser`
+  trusts the identity headers only with `X-EKOS-Proxy` equal to `EKOS_BI_PROXY_SECRET`. Without a configured
+  secret it trusts nothing. Network isolation stays the first line.
+- **A Superset session follows its person.** `ekos_bi_owner` is an HMAC of the subject under the console's
+  session secret. When another person signs in to the console in the same browser, the previous Superset
+  session is neither forwarded nor kept, so Superset signs the new person in.
+- **Superset's side** (`ekos_superset.security.EkosSecurityManager`, set as `CUSTOM_SECURITY_MANAGER`):
+  - it maps groups to roles through Flask-AppBuilder's own `AUTH_ROLES_MAPPING` at sign-in;
+  - it turns off Superset's own login and registration pages. Superset registers its login page in place of
+    Flask-AppBuilder's, and that page never reads `REMOTE_USER`: a person was sent to it and never signed in.
+- **Found live: Superset 6.1 needs `RECAPTCHA_PUBLIC_KEY`** in config as soon as `AUTH_USER_REGISTRATION` is on.
+  Without it, every page answers 500 (`KeyError`). The documented configuration sets it to `""`.
+- **Live (Dolibarr, Superset 6.1.0 under `SUPERSET_APP_ROOT=/bi`, a console in local mode):**
+  - one sign-in, with a one-time code, reached the dashboard framed in a console page: its health header and
+    three charts, and no Superset sign-in;
+  - the console's owner was mapped to Admin through `ekos:owner`;
+  - the browser held `session` (path `/`) beside `ekos_bi_session` and `ekos_bi_owner` (path `/bi`);
+  - after signing out of the console, `/bi/` and `/bi/api/…` answered 401;
+  - a request straight to Superset with `X-EKOS-User` and no secret was sent back to `/bi/` without a session;
+  - the lakehouse's REST automations (`dashboards sync`, `dashboards datasets`) still worked through
+    `superset-url = …/bi`.
+  The exit is met.
+- **Upstream (Superset 6.1), seen, not changed:** under an app root the logo is requested at `/bi/bi/static/…`
+  (`APP_ICON` prefixed twice). Filing it is the owner's call.
+- **Not yet:** the BI page in the shell and deep links (P7.16); `ekos studio doctor`'s check that Superset is
+  unreachable from outside (P7.18); the end-to-end run with Dex (§6).

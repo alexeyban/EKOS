@@ -230,6 +230,11 @@ class Settings(BaseSettings):
     # console subject, which is the Superset username (RFC 0320 §4.3). An API token acts as
     # `superset_mcp_token_user`, or gets no Superset tool when that is empty. Tools that start a
     # query count against a daily allowance per caller.
+    # EKOS RFC 0320 §4.2, §4.3 (P7.14): Superset under the console's origin at /bi/. `bi_url` is
+    # Superset's internal address (it runs with SUPERSET_APP_ROOT=/bi and is never published);
+    # `bi_proxy_secret` is the secret its EkosProxyUser middleware checks. Empty: no BI module.
+    bi_url: str = ""
+    bi_proxy_secret: str = ""
     superset_mcp_url: str = ""
     superset_mcp_secret: str = ""
     superset_mcp_token_user: str = ""

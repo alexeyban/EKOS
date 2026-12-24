@@ -7876,7 +7876,10 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [ ] P7.12 identity (owner accepted the service user on 6.1.0, 2026-12-24): Superset 6.1.0 runs every MCP tool as `MCP_DEV_USERNAME` (the JWT is checked but never mapped to a user); move to the release that resolves the JWT user (upstream `master` does) and drop the service user
 - [x] P7.13 modules in the menu: `ConsolePage.module` + `.health`, `GET /api/workspaces/<id>/modules`, the sidebar grouped by module; ekos-lakehouse Capture page (`lakehouse cdc overview|health`, preflight kept). Live: Dolibarr shows Capture with lag, idemsales (no ekos-cdc) none (RFC 0320 §9.1)
 - [ ] P7.13 rest: a Flow page to mount (none built in Phase 5); discovery from the set's manifest (P7.18); capture start/stop through ekos-flow
-- [ ] P7.14–P7.24 (lanes B, C, proof)
+- [x] P7.14 the /bi/ proxy and one sign-in: console route `/bi` (people only, `X-EKOS-*` stripped and set, no console credentials forwarded, only `ekos_bi_*` cookies back, session bound to its person), shared secret checked by ekos-superset `EkosProxyUser`, groups → roles by `EkosSecurityManager` (aa07c8d). Live: one sign-in reached a framed dashboard; sign-out closes /bi/; a forged header without the secret is no one (RFC 0320 §9.2)
+- [ ] Upstream issues (owner's): Superset 6.1 under SUPERSET_APP_ROOT requests the logo at `/bi/bi/static/…`; `RECAPTCHA_PUBLIC_KEY` KeyError with `AUTH_USER_REGISTRATION` and no recaptcha
+- [ ] P7.14 rest: Dex end-to-end with the BI module (`deploy/e2e/run.sh`); `ekos studio doctor`'s outside-reachability check (P7.18)
+- [ ] P7.15–P7.24 (lanes B, C, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 

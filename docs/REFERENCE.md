@@ -3627,6 +3627,9 @@ a Vite + React app (`web/ui/`).
     bar; clicking a box re-roots the graph there; every edge also as a list. `GET
     /api/workspaces/<id>/catalog/lineage` runs `ekos govern lineage --json … -- <name>`.
 
+- **Superset at `/bi/`** (RFC 0320): with `bi_url` and `bi_proxy_secret` set, the console serves Superset on its
+  own origin and signs people in once. Superset trusts the console's identity only with the shared secret, an API
+  token never gets a Superset session, and signing out of the console ends access (setup in `docs/deployment.md`).
 - **Modules** (RFC 0320): an extension page names its module (Sources, Capture, Lakehouse, Flow, Govern, BI)
   and may name a health check, a read command answering `{"ok", "reason"}`. The sidebar groups extension pages
   by module, and leaves out a page whose check says no in that workspace (`GET /api/workspaces/<id>/modules`,

@@ -24,6 +24,7 @@ from .channels import service as channel_service
 from .routes import (
     access,
     auth,
+    bi,
     catalog,
     channels,
     chat,
@@ -106,7 +107,7 @@ ROUTERS = (
 API_PREFIX = "/api"
 # Every mount of routers. The MCP gateway (RFC 0182) is at `/mcp`, outside the API prefix,
 # because that is the URL an MCP client is configured with.
-MOUNTS = ((API_PREFIX, ROUTERS), ("", (mcp_gateway,)))
+MOUNTS = ((API_PREFIX, ROUTERS), ("", (mcp_gateway, bi)))
 
 _UI_DIST = Path(__file__).resolve().parents[2] / "ui" / "dist"
 

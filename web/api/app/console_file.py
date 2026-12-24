@@ -149,6 +149,16 @@ FIELDS: dict[str, Field] = {
         _DEMO,
         "The same per API token: a service such as Superset, which limits its own users",
     ),
+    "bi_url": Field(
+        "BI",
+        "Superset's internal address, served at /bi/ (it runs with SUPERSET_APP_ROOT=/bi and is "
+        "reachable only from the console); empty: no BI module (RFC 0320)",
+    ),
+    "bi_proxy_secret": Field(
+        "BI",
+        "The secret Superset's EkosProxyUser checks before it trusts the console's identity",
+        secret=True,
+    ),
     "superset_mcp_url": Field(
         "MCP",
         "Superset's MCP service (`superset mcp run`), e.g. http://127.0.0.1:5008/mcp; "
