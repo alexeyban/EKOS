@@ -48,7 +48,19 @@ from ._responses import BAD_GATEWAY, BAD_REQUEST, CONFLICT
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/catalog", tags=["catalog"])
 
-TYPES = ("system", "table", "view", "column", "routine", "mart", "code", "dashboard", "chart", "term", "product")
+TYPES = (
+    "system",
+    "table",
+    "view",
+    "column",
+    "routine",
+    "mart",
+    "code",
+    "dashboard",
+    "chart",
+    "term",
+    "product",
+)
 LAYERS = ("source", "script", "bronze", "silver", "gold", "application", "bi", "platform")
 QUALITY = ("good", "warning", "failing", "unverified")
 STATES = ("draft", "approved", "changed", "deprecated", "proposal", "published")

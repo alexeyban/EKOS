@@ -148,9 +148,7 @@ def test_bi_dashboards_and_charts_are_searchable_by_type_and_layer(
     """RFC 0319 P7.10: BI dashboards and charts are catalog assets in the `bi` layer."""
     c, log = setup
     for t in ("dashboard", "chart"):
-        r = c.get(
-            "/api/workspaces/w/catalog/search", params={"type": t, "layer": "bi"}, headers=R
-        )
+        r = c.get("/api/workspaces/w/catalog/search", params={"type": t, "layer": "bi"}, headers=R)
         assert r.status_code == 200, r.text
     assert _calls(log)[-1][:7] == ["govern", "search", "--json", "--type", "chart", "--layer", "bi"]
 
