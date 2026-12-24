@@ -269,7 +269,9 @@ class JobRunner:
                     later["status"] = "skipped"
                 models.update_run(run_id, stages=list(stages))
                 return _status_for(run_id, code, self._cancelled)
-        return _status_for(run_id, 0, self._cancelled)
+        # Every stage ran to the end: a cancel that came after the last one stopped nothing, so the
+        # run succeeded (a cancel during a stage ends that stage with a failure code, above).
+        return "succeeded"
 
 
 def events_path(log_path: str | Path) -> Path:
