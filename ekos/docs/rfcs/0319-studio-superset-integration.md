@@ -385,3 +385,39 @@ was the local Ollama `qwen2.5-coder:3b`, so no call was metered.
 - **Open:** the review's row preview reads through Trino, so on DuckDB gold it shows an error in place of rows.
   This is the same point as P7.7's terms on DuckDB.
 
+### 9.7 P7.12, 2026-12-24 (Superset's MCP behind the gateway; ekos-superset 00b2c96)
+
+- **The image.** The official image leaves out Superset's `fastmcp` extra, so `superset mcp run` could not start.
+  The EKOS image adds `fastmcp==3.4.17`, inside Superset's own range (`>=3.1.0,<4.0`). It adds only new packages
+  besides `certifi` (the two images' package lists compared). CI checks that the service imports.
+- **The gateway.**
+  - Superset's tools are offered as `superset_<tool>`, decided by a fixed list (`app/superset_mcp.py`) and not
+    by what the upstream says: 15 read tools need `read`; 9 write tools (with `execute_sql`) need `operate` and
+    the workspace's switch `superset_writes`, which is off (S7; migration 6).
+  - The owner flips the switch with `PUT /api/workspaces/<id>/superset-mcp` (admin).
+  - A tool Superset adds later is never offered (its policy is `admin`, which no gateway call is given).
+  - Query tools (chart data, previews, SQL) spend `superset_mcp_queries_per_day` per caller.
+  - A restricted reader gets none, and the chat never reaches them (a test scans `app/chat`).
+- **Identity: not met on 6.1.0.**
+  - Each call carries a one-minute HS256 token whose `sub` is the console subject, and Superset checks it at
+    its door: a wrong secret gets 401.
+  - But Superset 6.1.0 never maps the token to a user. Its `get_user_from_request` reads only `g.user`, which
+    it clears for each tool, and `MCP_DEV_USERNAME`; `default_user_resolver` is defined and never called. So
+    every tool runs as one configured user.
+  - Making the token's user reach a tool on 6.1.0 would mean replacing a Superset function at run time, which
+    §4.2 rules out. Upstream `master` (2026-12-22) resolves the JWT user first, so the subject reaches Superset
+    from the next release without a change here.
+  - Until then the demo runs tools as `ekos_mcp` (Gamma plus read access to data). Per-person rights, audit and
+    allowance are the gateway's, and writes stay off.
+- **Live (Dolibarr, Superset 6.1.0):**
+  - Superset listed exactly the 24 tools the gateway classes, once `MCP_TOOL_SEARCH_CONFIG = {"enabled":
+    False}` replaced its search proxy;
+  - through the gateway an operator token saw EKOS's 44 tools and the 15 read tools;
+  - `superset_get_chart_data` returned chart 2's data;
+  - `superset_generate_chart` and `superset_execute_sql` were refused while writes were off; after the owner
+    turned writes on all 24 were listed, and turned off they were refused again;
+  - the token could not flip the switch (403).
+  The exit (a read tool answers through the gateway; a write tool is refused until turned on) is met.
+- **Open:** per-person identity inside Superset waits for its next release. Superset's own RBAC for the service
+  user decides what the read tools see (`list_dashboards` returned none for the Gamma user).
+

@@ -53,7 +53,13 @@ METERED_TOOLS = frozenset({"ekos_sql_generate"})
 
 def action_for(tool: str) -> str:
     """The right (RFC 0180) a call to `tool` needs. A tool this module has never heard of is
-    treated as a read; a restricted caller cannot reach it anyway, since it is not scoped."""
+    treated as a read; a restricted caller cannot reach it anyway, since it is not scoped.
+    Superset's tools (`superset_*`, RFC 0319) are decided by `superset_mcp`: a read, `operate` for a
+    write, and `admin` — which no gateway caller is given for a tool — for one it does not list."""
+    from . import superset_mcp
+
+    if superset_mcp.is_superset(tool):
+        return superset_mcp.action_for(tool) or "admin"
     if tool in REVIEW_TOOLS:
         return "review"
     if tool in OPERATE_TOOLS:

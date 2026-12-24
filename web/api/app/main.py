@@ -52,6 +52,7 @@ from .routes import (
     sources,
     sparql,
     stats,
+    superset_mcp,
     tenants,
     testimony,
     transformations,
@@ -100,6 +101,7 @@ ROUTERS = (
     cli,
     chat,
     extensions,
+    superset_mcp,
 )
 API_PREFIX = "/api"
 # Every mount of routers. The MCP gateway (RFC 0182) is at `/mcp`, outside the API prefix,

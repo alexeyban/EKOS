@@ -18,7 +18,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from .. import authz, mcp_policy, models
+from .. import authz, mcp_policy, models, superset_mcp
 from ..auth import Principal
 from ..deps import get_supervisor
 from ..mcp_client import McpError, McpToolError, ScopedMcp
@@ -77,9 +77,55 @@ class _Caller:
     def may(self, tool: str) -> bool:
         if self.restricted and tool not in mcp_policy.SCOPED_TOOLS:
             return False
+        if superset_mcp.is_superset(tool) and self.superset_refusal(tool) is not None:
+            return False
         return authz.authorize(
             self.principal, mcp_policy.action_for(tool), self.ws.tenant_id, self.ws.id
         )
+
+    def superset_refusal(self, tool: str) -> str | None:
+        """RFC 0319 §4.6: why a Superset tool is not offered to this caller here, or `None`."""
+        settings = get_settings()
+        if not settings.superset_mcp_url or not settings.superset_mcp_secret:
+            return "Superset's MCP service is not configured for this console"
+        if superset_mcp.action_for(tool) is None:
+            return f"{tool} is not a Superset tool the gateway offers"
+        if superset_mcp.is_write(tool) and not self.ws.superset_writes:
+            return (
+                f"{tool} writes to Superset, and Superset's write tools are off for this project; "
+                "its owner turns them on"
+            )
+        if superset_mcp.superset_user(self.principal, settings.superset_mcp_token_user) is None:
+            return (
+                "this caller has no Superset identity (an API token needs superset_mcp_token_user)"
+            )
+        return None
+
+    def superset(self) -> superset_mcp.SupersetMcp:
+        settings = get_settings()
+        user = superset_mcp.superset_user(self.principal, settings.superset_mcp_token_user) or ""
+        return superset_mcp.SupersetMcp(
+            settings.superset_mcp_url, superset_mcp.token(user, settings.superset_mcp_secret)
+        )
+
+    def spend_superset_query(self, tool: str) -> str | None:
+        """One of today's Superset query calls for this caller, or why not."""
+        cap = get_settings().superset_mcp_queries_per_day
+        day = datetime.now(UTC).strftime("%Y-%m-%d")
+        who = f"superset:{self.principal.kind}:{self.principal.id}"
+        with models.session() as s:
+            row = s.get(models.McpMeteredUsage, f"{who}|{day}") or models.McpMeteredUsage(
+                key=f"{who}|{day}", caller=who, day=day
+            )
+            if row.calls >= cap:
+                return (
+                    f"the daily limit of {cap} Superset queries is reached ({tool}); "
+                    "it resets at 00:00 UTC"
+                )
+            row.calls += 1
+            s.add(row)
+            s.commit()
+        return None
 
     async def backend(self) -> ScopedMcp:
         return ScopedMcp(await self.supervisor.acquire(self.ws), self.scope)
@@ -117,9 +163,36 @@ class _Caller:
         return None
 
 
+async def _superset_tools(caller: _Caller) -> list[dict[str, Any]]:
+    """Superset's tools this caller may use here; none when it is not configured or not
+    reachable (EKOS's own tools are listed either way)."""
+    if caller.restricted or caller.superset_refusal(f"{superset_mcp.PREFIX}health_check"):
+        return []
+    try:
+        tools = superset_mcp.offered(await caller.superset().list_tools())
+    except superset_mcp.SupersetMcpError:
+        return []
+    return [t for t in tools if caller.may(str(t.get("name", "")))]
+
+
 async def _tools_list(caller: _Caller) -> dict[str, Any]:
     tools = await (await caller.backend()).list_tools()
-    return {"tools": [t for t in tools if caller.may(str(t.get("name", "")))]}
+    mine = [t for t in tools if caller.may(str(t.get("name", "")))]
+    return {"tools": mine + await _superset_tools(caller)}
+
+
+async def _superset_call(caller: _Caller, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """A Superset tool, as the person (RFC 0319 §4.6); a query tool spends one of the caller's
+    daily allowance."""
+    if superset_mcp.starts_query(name):
+        why = caller.spend_superset_query(name)
+        if why is not None:
+            return _refusal(why)
+    tool = superset_mcp.upstream_name(name) or ""
+    try:
+        return await caller.superset().call_tool(tool, arguments)
+    except superset_mcp.SupersetMcpError as exc:
+        return _refusal(str(exc))
 
 
 def _metered_refusal(caller: _Caller, name: str) -> str | None:
@@ -136,6 +209,15 @@ def _metered_refusal(caller: _Caller, name: str) -> str | None:
         workspace_id=caller.ws.id,
     )
     return why
+
+
+def _denial(caller: _Caller, name: str) -> str:
+    """Why `caller` may not call `name`, in words."""
+    if caller.restricted and name not in mcp_policy.SCOPED_TOOLS:
+        return f"{name} is not available to a reader with restricted access to this project"
+    if superset_mcp.is_superset(name) and (why := caller.superset_refusal(name)):
+        return why
+    return f"{name} needs the right to {mcp_policy.action_for(name)} this project"
 
 
 async def _tools_call(caller: _Caller, params: Any) -> dict[str, Any]:
@@ -157,11 +239,9 @@ async def _tools_call(caller: _Caller, params: Any) -> dict[str, Any]:
         workspace_id=caller.ws.id,
     )
     if not allowed:
-        if caller.restricted and name not in mcp_policy.SCOPED_TOOLS:
-            return _refusal(
-                f"{name} is not available to a reader with restricted access to this project"
-            )
-        return _refusal(f"{name} needs the right to {mcp_policy.action_for(name)} this project")
+        return _refusal(_denial(caller, name))
+    if superset_mcp.is_superset(name):
+        return await _superset_call(caller, name, arguments or {})
     why = _metered_refusal(caller, name)
     if why is not None:
         return _refusal(why)

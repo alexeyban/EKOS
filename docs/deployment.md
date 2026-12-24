@@ -330,6 +330,32 @@ has a daily allowance: `mcp_metered_per_person_per_day` (default 5) for a signed
 limits its own users (**Settings → Public demo**). The console chat never offers this tool. With
 one `[[databases]]` entry the agent probes that database read-only; it never runs the answer.
 
+### Superset's MCP tools through the gateway (RFC 0319)
+
+The gateway can also offer Superset's own MCP service (`superset mcp run`, in the EKOS Superset
+image since `6.1.0-ekos` with `fastmcp`) beside a project's tools, each named `superset_<tool>`:
+
+| Setting | Meaning |
+| --- | --- |
+| `superset_mcp_url` | the service, e.g. `http://127.0.0.1:5008/mcp`; empty: none of its tools |
+| `superset_mcp_secret` | the HS256 secret Superset checks (`MCP_AUTH_ENABLED = True`, `MCP_JWT_ALGORITHM = "HS256"`, `MCP_JWT_SECRET`, `MCP_JWT_ISSUER = "ekos-console"`, `MCP_JWT_AUDIENCE = "superset-mcp"`); a keychain secret |
+| `superset_mcp_token_user` | the Superset user an API token acts as; empty: tokens get no Superset tool |
+| `superset_mcp_queries_per_day` | per caller, for the tools that run a query (default 200) |
+
+- **Which tools.** The gateway decides each tool by its own list, never from what Superset says
+  of itself. The 15 read tools need the right to read the project. The 9 write tools, including
+  `execute_sql`, need `operate`, and are offered only after the project's owner turns them on:
+  `PUT /api/workspaces/<id>/superset-mcp {"writes": true}` (admin). A tool a later Superset adds
+  is not offered until it is listed. A restricted reader gets none, and the console chat never
+  offers them.
+- **Identity.** Each call carries a one-minute token whose `sub` is the console subject.
+  **Superset 6.1.0 checks the token but runs every tool as `MCP_DEV_USERNAME`**. Point that at a
+  dedicated user with the least rights that serve your agents; the gateway still decides rights,
+  audits and counts per person. A later Superset release reads the token's user (upstream
+  `master` does), and then the subject reaches Superset without any change here.
+- **Tool search.** Set `MCP_TOOL_SEARCH_CONFIG = {"enabled": False}` in Superset, so it lists its
+  real tools rather than a search proxy.
+
 ### Extension pages
 
 A console started by an extension's binary (`ekos-lakehouse console start`, or `EKOS_BIN`

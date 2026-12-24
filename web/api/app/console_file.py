@@ -149,6 +149,22 @@ FIELDS: dict[str, Field] = {
         _DEMO,
         "The same per API token: a service such as Superset, which limits its own users",
     ),
+    "superset_mcp_url": Field(
+        "MCP",
+        "Superset's MCP service (`superset mcp run`), e.g. http://127.0.0.1:5008/mcp; "
+        "empty: its tools are not offered through the gateway (RFC 0319)",
+    ),
+    "superset_mcp_secret": Field(
+        "MCP", "The HS256 secret Superset's MCP service checks (its MCP_JWT_SECRET)", secret=True
+    ),
+    "superset_mcp_token_user": Field(
+        "MCP",
+        "The Superset user an API token acts as for Superset's tools; empty: tokens get none",
+    ),
+    "superset_mcp_queries_per_day": Field(
+        "MCP",
+        "Calls per caller per day to Superset tools that run a query (chart data, previews, SQL)",
+    ),
     "platform_auth": Field(
         "Sign-in",
         "aca: Azure Container Apps' authentication signs people in (GitHub, Google); "

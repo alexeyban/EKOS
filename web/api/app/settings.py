@@ -224,6 +224,16 @@ class Settings(BaseSettings):
     # keeps its own per-user limit, so it gets a larger allowance. 0 turns the tools off.
     mcp_metered_per_person_per_day: int = Field(default=5, ge=0)
     mcp_metered_per_token_per_day: int = Field(default=50, ge=0)
+    # EKOS RFC 0319 P7.12: Superset's own MCP service behind the gateway, tools named
+    # `superset_<tool>`. Empty URL: not offered. Each call carries the person as a short-lived HS256
+    # token signed with the secret Superset is configured with (`MCP_JWT_SECRET`); its `sub` is the
+    # console subject, which is the Superset username (RFC 0320 §4.3). An API token acts as
+    # `superset_mcp_token_user`, or gets no Superset tool when that is empty. Tools that start a
+    # query count against a daily allowance per caller.
+    superset_mcp_url: str = ""
+    superset_mcp_secret: str = ""
+    superset_mcp_token_user: str = ""
+    superset_mcp_queries_per_day: int = Field(default=200, ge=0)
 
     # RFC 0232: in a cloud. The lease keeps one console writing a home on a network share; a
     # backup URL turns on scheduled `ekos home backup --to` (cron in UTC) and, over an empty home,

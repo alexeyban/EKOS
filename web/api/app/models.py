@@ -33,6 +33,9 @@ class Workspace(SQLModel, table=True):
     # RFC 0180. Rows written before it belong to `default` (migration 1).
     tenant_id: str = Field(default=DEFAULT_TENANT, index=True)
     created_at: datetime = Field(default_factory=_now)
+    # EKOS RFC 0319 S7: Superset's MCP write tools are offered for this workspace only when its
+    # owner turned them on (migration 6).
+    superset_writes: bool = False
 
 
 # ── RFC 0180: tenants, users, groups, roles, tokens, audit ───────────────────
@@ -388,7 +391,16 @@ def _migration_5(conn) -> None:
         )
 
 
-MIGRATIONS = [_migration_1, _migration_2, _migration_3, _migration_4, _migration_5]
+def _migration_6(conn) -> None:
+    """EKOS RFC 0319 S7: the per-workspace switch for Superset's MCP write tools, off."""
+    columns = {c["name"] for c in inspect(conn).get_columns("workspace")}
+    if "superset_writes" not in columns:
+        conn.execute(
+            text("ALTER TABLE workspace ADD COLUMN superset_writes BOOLEAN NOT NULL DEFAULT 0")
+        )
+
+
+MIGRATIONS = [_migration_1, _migration_2, _migration_3, _migration_4, _migration_5, _migration_6]
 
 
 def _migrate(engine) -> None:

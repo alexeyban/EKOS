@@ -7872,7 +7872,9 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [ ] Lineage from a live source table hits the 400-node cap through the code that writes it before reaching BI (seen in P7.10)
 - [x] P7.11 dashboard change from the dashboard: header link `console-change-url`, console page "Change a dashboard", `--superset-dashboard` on change/versions/branches, `lakehouse dashboards list`; a no-op change now publishes nothing (ekos-lakehouse 748f2a6, devlog_84). Live: a change in words by a second person reached review with an open merge request (RFC 0319 §9.6)
 - [ ] ekos-lakehouse: the dashboard review's row preview (and terms dashboards) on DuckDB gold — today it reads through Trino
-- [ ] P7.12–P7.24 (lanes A, B, C, proof)
+- [x] P7.12 Superset's MCP behind the gateway: `superset_<tool>`, 15 read / 9 write tools by fixed list, writes per workspace switch (off; `PUT /api/workspaces/<id>/superset-mcp`), query allowance; ekos-superset image with fastmcp (00b2c96). Live: a read tool answered through the gateway; writes refused until on (RFC 0319 §9.7)
+- [ ] P7.12 identity: Superset 6.1.0 runs every MCP tool as `MCP_DEV_USERNAME` (the JWT is checked but never mapped to a user); move to the release that resolves the JWT user (upstream `master` does) and drop the service user
+- [ ] P7.13–P7.24 (lanes B, C, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 

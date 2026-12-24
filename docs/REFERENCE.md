@@ -599,6 +599,10 @@ console sits in front of the project's own server and:
 - answers `404` for a project the token has no role in, the same as one that does not exist;
 - records every call in the tenant's audit log: who, which tool, allowed or denied. Arguments
   are not recorded.
+- with `superset_mcp_url` set, offers Superset's own MCP tools as `superset_<tool>`: 15 read
+  tools under the read right, 9 write tools under `operate` once the project's owner turns them on
+  (`PUT /api/workspaces/<id>/superset-mcp`), query tools within a daily allowance per caller
+  (RFC 0319; setup in `docs/deployment.md`).
 
 Projects' servers now start on first use. One unused for 15 minutes is stopped
 (`EKOS_CONSOLE_MCP_IDLE_SECONDS`), and at most 8 run at once (`EKOS_CONSOLE_MCP_MAX_SERVERS`);
