@@ -176,6 +176,12 @@ ekos:LakehouseCdcProgress a rdfs:Class ;
 ekos:LakehouseChange a rdfs:Class ;
 	rdfs:label "LakehouseChange" ;
 	rdfs:comment "(pipeline, source snapshot, change index) — RFC 0190; the same column change recurs across snapshots (written by the ekos-lakehouse extension)" .
+ekos:LakehouseChart a rdfs:Class ;
+	rdfs:label "LakehouseChart" ;
+	rdfs:comment "(BI tool, chart id) — EKOS RFC 0319 P7.10; every Superset chart, `ReadsFrom` the tables its dataset reads and `FeedsInto` its dashboards; titles repeat (written by the ekos-lakehouse extension)" .
+ekos:LakehouseDashboard a rdfs:Class ;
+	rdfs:label "LakehouseDashboard" ;
+	rdfs:comment "(BI tool, dashboard id) — EKOS RFC 0319 P7.10; every Superset dashboard as `lakehouse dashboards sync` read it, published by EKOS or not; titles repeat (written by the ekos-lakehouse extension)" .
 ekos:LakehouseMart a rdfs:Class ;
 	rdfs:label "LakehouseMart" ;
 	rdfs:comment "(pipeline, mart description path) — RFC 0190; two marts may share a title (written by the ekos-lakehouse extension)" .

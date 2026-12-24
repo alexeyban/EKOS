@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 18;
+pub const INDEX_VERSION: u32 = 19;
 
 pub struct Catalog {
     pub index: Index,

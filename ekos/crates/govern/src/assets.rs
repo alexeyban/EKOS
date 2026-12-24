@@ -37,6 +37,10 @@ pub enum AssetType {
     Routine,
     Mart,
     Code,
+    /// A BI dashboard (RFC 0319 P7.10).
+    Dashboard,
+    /// A BI chart: it reads tables and feeds dashboards.
+    Chart,
 }
 
 impl AssetType {
@@ -49,6 +53,8 @@ impl AssetType {
             AssetType::Routine => "routine",
             AssetType::Mart => "mart",
             AssetType::Code => "code",
+            AssetType::Dashboard => "dashboard",
+            AssetType::Chart => "chart",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
@@ -60,6 +66,8 @@ impl AssetType {
             Self::Routine,
             Self::Mart,
             Self::Code,
+            Self::Dashboard,
+            Self::Chart,
         ]
         .into_iter()
         .find(|t| t.name() == s)
@@ -83,6 +91,8 @@ pub enum Layer {
     Platform,
     /// A dataset another tool reported over OpenLineage that no catalog asset stands for (RFC 0317 §5).
     External,
+    /// Where data is shown: BI dashboards and charts (RFC 0319 P7.10).
+    Bi,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,7 +102,8 @@ pub struct Asset {
     #[serde(rename = "type")]
     pub asset_type: AssetType,
     /// `<system>/<schema>.<table>[.<column>]`, `lakehouse/<layer>/<name>`, `script/<dialect>/<name>`,
-    /// `mart/<name>`, `code/<language>/<symbol>`, or the system's own name.
+    /// `mart/<name>`, `code/<language>/<symbol>`, `bi/<tool>/dashboard/<id>`, `bi/<tool>/chart/<id>`, or the
+    /// system's own name.
     pub qualified_name: String,
     pub name: String,
     pub system: String,
@@ -416,6 +427,36 @@ fn classify(
             "lakehouse".into(),
             Layer::Gold,
         ),
+        // RFC 0319 P7.10: every BI dashboard and chart `lakehouse dashboards sync` read, published by EKOS or not.
+        // Keyed by the tool's own id (titles repeat); one removed from the tool is no longer an asset.
+        "LakehouseDashboard" | "LakehouseChart" => {
+            let removed = o
+                .properties
+                .get("removed")
+                .and_then(serde_json::Value::as_bool)
+                == Some(true);
+            let id = o
+                .properties
+                .get("bi_id")
+                .and_then(serde_json::Value::as_i64);
+            match (removed, id) {
+                (false, Some(id)) => {
+                    let tool = text(o, "tool").unwrap_or("superset");
+                    let (t, what) = if kind == "LakehouseDashboard" {
+                        (AssetType::Dashboard, "dashboard")
+                    } else {
+                        (AssetType::Chart, "chart")
+                    };
+                    Found::Asset(
+                        t,
+                        format!("bi/{tool}/{what}/{id}"),
+                        tool.to_string(),
+                        Layer::Bi,
+                    )
+                }
+                _ => Found::Skip,
+            }
+        }
         k if k.ends_with("Catalog") && text(o, "origin") == Some("live") => {
             Found::Catalog(text(o, "database").unwrap_or(&o.name).to_string())
         }

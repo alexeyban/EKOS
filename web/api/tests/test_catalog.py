@@ -142,6 +142,20 @@ def test_a_reader_opens_the_home_searches_and_opens_an_asset(
 
 
 @_not_on_windows("the fake ekos is a #! script")
+def test_bi_dashboards_and_charts_are_searchable_by_type_and_layer(
+    setup: tuple[TestClient, Path],
+) -> None:
+    """RFC 0319 P7.10: BI dashboards and charts are catalog assets in the `bi` layer."""
+    c, log = setup
+    for t in ("dashboard", "chart"):
+        r = c.get(
+            "/api/workspaces/w/catalog/search", params={"type": t, "layer": "bi"}, headers=R
+        )
+        assert r.status_code == 200, r.text
+    assert _calls(log)[-1][:7] == ["govern", "search", "--json", "--type", "chart", "--layer", "bi"]
+
+
+@_not_on_windows("the fake ekos is a #! script")
 def test_bad_filters_are_refused_before_anything_runs(setup: tuple[TestClient, Path]) -> None:
     c, log = setup
     for params in (

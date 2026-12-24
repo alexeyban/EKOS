@@ -552,6 +552,16 @@ prefixes constantly",
         note: "(source, minute) — RFC 0303; ekos-cdc's position, events per table and lag, at most one a minute, never a row value (written by the ekos-lakehouse extension)",
     },
     CustomKind {
+        name: "LakehouseDashboard",
+        structurally_keyed: true,
+        note: "(BI tool, dashboard id) — EKOS RFC 0319 P7.10; every Superset dashboard as `lakehouse dashboards sync` read it, published by EKOS or not; titles repeat (written by the ekos-lakehouse extension)",
+    },
+    CustomKind {
+        name: "LakehouseChart",
+        structurally_keyed: true,
+        note: "(BI tool, chart id) — EKOS RFC 0319 P7.10; every Superset chart, `ReadsFrom` the tables its dataset reads and `FeedsInto` its dashboards; titles repeat (written by the ekos-lakehouse extension)",
+    },
+    CustomKind {
         name: "LakehouseApproval",
         structurally_keyed: true,
         note: "(change or mart, evidence hash, approver) — RFC 0190; approvals of one item differ only by evidence; also the approved extraction plan, one id per project whose versions are its approvals, RFC 0226, and each approved mart requirement, one id per mart, RFC 0215 (written by the ekos-lakehouse extension)",

@@ -161,8 +161,8 @@ export interface Home {
   labels: { review_state: boolean; per_label: { label: string; own: number; propagated: number }[]; exceptions: number };
 }
 
-export const TYPES = ["table", "view", "column", "routine", "mart", "code", "system", "term", "product"] as const;
-export const LAYERS = ["source", "script", "bronze", "silver", "gold", "application", "platform"] as const;
+export const TYPES = ["table", "view", "column", "routine", "mart", "code", "dashboard", "chart", "system", "term", "product"] as const;
+export const LAYERS = ["source", "script", "bronze", "silver", "gold", "application", "bi", "platform"] as const;
 export const QUALITY = ["good", "warning", "failing", "unverified"] as const;
 
 /** A share as a percentage, or a dash when there is none (no rules is not 0 %). */

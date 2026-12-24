@@ -413,3 +413,92 @@ fn a_routines_statement_counts_as_its_routine() {
         "the statement is its routine, not an object outside"
     );
 }
+
+/// RFC 0319 P7.10: a BI chart reads a gold table and feeds a dashboard, whoever published it. Both are assets in the
+/// BI layer, keyed by the tool's id, downstream of the table; a removed chart is no longer an asset.
+#[test]
+fn charts_and_dashboards_are_downstream_of_the_tables_they_read() {
+    let gold = obj(
+        "gold__contacts",
+        ObjectKind::Table,
+        json!({ "dbt_kind": "model", "source_path": "models/gold/gold__contacts.sql" }),
+    );
+    let chart = obj(
+        "Contacts per month",
+        ObjectKind::Custom("LakehouseChart".into()),
+        json!({ "tool": "superset", "bi_id": 7 }),
+    );
+    let dash = obj(
+        "Sales overview",
+        ObjectKind::Custom("LakehouseDashboard".into()),
+        json!({ "tool": "superset", "bi_id": 3 }),
+    );
+    let gone = obj(
+        "Old chart",
+        ObjectKind::Custom("LakehouseChart".into()),
+        json!({ "tool": "superset", "bi_id": 8, "removed": true }),
+    );
+    let rels = vec![
+        KirRelationship::new(
+            RelationshipKind::Custom("ReadsFrom".into()),
+            chart.id,
+            gold.id,
+        ),
+        KirRelationship::new(
+            RelationshipKind::Custom("FeedsInto".into()),
+            chart.id,
+            dash.id,
+        ),
+        KirRelationship::new(
+            RelationshipKind::Custom("ReadsFrom".into()),
+            gone.id,
+            gold.id,
+        ),
+    ];
+    let objects = vec![gold, chart, dash, gone];
+    // Outside the current compile, as the lakehouse writes them: still assets.
+    let current = std::collections::HashSet::from([objects[0].id]);
+    let idx = build(&objects, &rels, Some(&current), &|_| None);
+    let c = idx
+        .by_qualified_name("bi/superset/chart/7")
+        .expect("chart asset");
+    assert_eq!(c.name, "Contacts per month");
+    assert_eq!(c.layer, ekos_govern::assets::Layer::Bi);
+    assert!(idx.by_qualified_name("bi/superset/dashboard/3").is_some());
+    assert!(
+        idx.by_qualified_name("bi/superset/chart/8").is_none(),
+        "a removed chart is no asset"
+    );
+    let rels_of = |id: &KirId| -> Vec<KirRelationship> {
+        rels.iter()
+            .filter(|r| r.from == *id || r.to == *id)
+            .cloned()
+            .collect()
+    };
+    let none = |_: &str| vec![];
+    let noq = |_: &str| None;
+    let ov = Overlays {
+        labels: &none,
+        quality: &noq,
+    };
+    let gold = idx
+        .by_qualified_name("lakehouse/gold/gold__contacts")
+        .unwrap();
+    let g = tables(
+        &idx,
+        gold,
+        Direction::Down,
+        3,
+        &rels_of,
+        &ov,
+        &Imported::default(),
+    );
+    let n = names(&g);
+    assert!(n.contains(&("bi/superset/chart/7".to_string(), 1)), "{n:?}");
+    assert!(
+        n.contains(&("bi/superset/dashboard/3".to_string(), 2)),
+        "{n:?}"
+    );
+    assert!(!n.iter().any(|(x, _)| x.ends_with("/8")));
+    assert_eq!(g.outside, 1, "the removed chart is counted, never drawn");
+}

@@ -110,7 +110,8 @@ pub struct Graph {
 
 /// What the graph cannot show yet, named rather than left out in silence.
 pub const NOT_YET: &[&str] = &[
-    "measures and charts: the Superset end lives in ekos-lakehouse (`lakehouse trace`)",
+    "measures: one measure's path from a chart lives in ekos-lakehouse (`lakehouse trace`); charts and dashboards \
+     are drawn once `lakehouse dashboards sync` has read them (RFC 0319 P7.10)",
     "unresolved references as open ends (RFC 0233)",
     "edges observed in EKOS's own runs (OpenLineage out from ekos-flow and ekos-cdc, P6.16 slice 2)",
 ];
