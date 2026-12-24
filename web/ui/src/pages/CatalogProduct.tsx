@@ -5,7 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { dashboardPath, useBiStatus } from "./Bi";
+import { dashboardPath, useBiStatus, useConsoleLinks } from "./Bi";
 import { Link, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { api, apiPost } from "../api/client";
 import { Empty, ErrorNote, PageHead, Skeleton } from "../ui";
@@ -356,6 +356,7 @@ function Publish({ workspace, me, p }: { workspace: string; me: Me; p: ProductPa
  * linked to the BI page; the first shown in place when this install has Superset behind the console. */
 function Dashboards({ workspace, p }: { workspace: string; p: ProductPage }) {
   const bi = useBiStatus();
+  const frameRef = useConsoleLinks();
   const ds = p.dashboards ?? [];
   if (ds.length === 0) return null;
   const first = ds.find((d) => d.bi_id !== null && d.bi_id !== undefined);
@@ -375,7 +376,7 @@ function Dashboards({ workspace, p }: { workspace: string; p: ProductPage }) {
         ))}
       </ul>
       {bi.data?.enabled && first?.bi_id != null && (
-        <iframe className="bi-embed" title={`dashboard ${first.name}`} src={dashboardPath(first.bi_id, true)} />
+        <iframe className="bi-embed" title={`dashboard ${first.name}`} src={dashboardPath(first.bi_id, true)} ref={frameRef} />
       )}
     </section>
   );
