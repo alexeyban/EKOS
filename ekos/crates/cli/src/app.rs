@@ -2074,6 +2074,11 @@ enum StudioCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Stop the console when no run is in progress, then Superset (what the desktop app does on quit)
+    Down {
+        #[arg(long)]
+        json: bool,
+    },
     /// Back up the install: the home (with the install and its secrets) and Superset's metadata, with checksums
     Backup {
         #[arg(long)]
@@ -4580,6 +4585,7 @@ fn run_studio(
             studio::run_status(home, &studio::served_modules(extensions), json)
         }
         StudioCommands::Doctor { json } => studio::run_doctor(home, json),
+        StudioCommands::Down { json } => studio::run_down(home, json),
         StudioCommands::Backup { json } => crate::commands::studio_upgrade::run_backup(home, json),
         StudioCommands::Restore { dir, wait, json } => {
             crate::commands::studio_upgrade::run_restore(

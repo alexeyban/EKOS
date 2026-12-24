@@ -1078,6 +1078,8 @@ pub trait StudioEffects {
     fn start_console(&self, home: &Path) -> Result<()>;
     /// Stop the console once its runs in progress have finished (a known position, RFC 0320 §4.6 step 3).
     fn stop_console(&self, home: &Path) -> Result<()>;
+    /// Stop the console only when no run is in progress (RFC 0261 §2.3); whether it stopped.
+    fn stop_console_if_idle(&self, home: &Path) -> Result<bool>;
     fn http_ok(&self, host: &str, port: u16, path: &str) -> bool;
     fn sleep(&self, d: Duration);
 }
@@ -1105,6 +1107,9 @@ impl StudioEffects for RealStudio {
     }
     fn stop_console(&self, home: &Path) -> Result<()> {
         super::console::stop_console(home, super::console::StopMode::Wait).map(|_| ())
+    }
+    fn stop_console_if_idle(&self, home: &Path) -> Result<bool> {
+        super::console::stop_console(home, super::console::StopMode::Ask).map(|o| o.stopped)
     }
     fn http_ok(&self, host: &str, port: u16, path: &str) -> bool {
         super::console::http_ok(host, port, path)
@@ -1173,8 +1178,12 @@ pub fn up(
                 .context("docker compose up")?;
         }
         _ => {
-            if let Some(bi) = &studio.bi {
-                start_superset(home, bi, fx)?;
+            // RFC 0320 §4.7: a laptop without a container runtime gets Studio without BI, a valid install. The
+            // module rows then say Superset does not answer; the console still starts.
+            if let Some(bi) = &studio.bi
+                && let Err(e) = start_superset(home, bi, fx)
+            {
+                eprintln!("Superset did not start ({e:#}); Studio runs without BI");
             }
             if !fx.http_ok(&conf.host, conf.port, "/api/health") {
                 fx.start_console(home)?;
@@ -1257,6 +1266,23 @@ pub fn console_conf(home: &Path, studio: &StudioToml) -> Result<super::console::
         });
     }
     super::console::server_conf(home, &env_of)
+}
+
+/// `down`: stop the console when no run is in progress, then Superset (a laptop's container, or the compose
+/// services). Returns whether everything stopped; with a run in progress nothing is stopped.
+pub fn down(home: &Path, fx: &dyn StudioEffects) -> Result<bool> {
+    let (studio, _) = read_install(home)?;
+    if studio.target == "server" {
+        fx.docker(&compose_args(home, &["stop"]), &[])?;
+        return Ok(true);
+    }
+    if !fx.stop_console_if_idle(home)? {
+        return Ok(false);
+    }
+    if let Some(bi) = &studio.bi {
+        let _ = fx.docker(&["stop".to_string(), bi.container.clone()], &[]);
+    }
+    Ok(true)
 }
 
 /// `docker compose -f <studio>/compose.yaml …`.
@@ -1456,6 +1482,21 @@ pub fn run_up(home: &Path, served: &BTreeSet<String>, wait_secs: u64, json: bool
     }
     if !healthy {
         bail!("not every module is healthy after {wait_secs} s (see `ekos studio doctor`)");
+    }
+    Ok(())
+}
+
+/// `ekos studio down`.
+pub fn run_down(home: &Path, json: bool) -> Result<()> {
+    let stopped = down(home, &RealStudio)?;
+    if json {
+        println!("{}", serde_json::json!({ "stopped": stopped }));
+    } else if stopped {
+        println!("Studio stopped.");
+    } else {
+        println!(
+            "A run is in progress: the console and Superset keep running (`ekos console stop --wait`)."
+        );
     }
     Ok(())
 }
@@ -2087,6 +2128,10 @@ mod tests {
             *self.console.borrow_mut() = false;
             Ok(())
         }
+        fn stop_console_if_idle(&self, _: &Path) -> Result<bool> {
+            *self.console.borrow_mut() = false;
+            Ok(true)
+        }
         fn http_ok(&self, _: &str, port: u16, _: &str) -> bool {
             if port == 58088 {
                 *self.container.borrow() == Some(true)
@@ -2297,5 +2342,53 @@ mod tests {
         let array = "[{\"Service\":\"superset\",\"Health\":\"healthy\"}]";
         assert_eq!(compose_healthy(array, "superset"), Some(true));
         assert_eq!(compose_healthy("", "superset"), None);
+    }
+
+    #[test]
+    fn without_a_container_runtime_up_starts_the_console_and_says_bi_is_missing() {
+        struct NoDocker(RefCell<bool>);
+        impl StudioEffects for NoDocker {
+            fn docker(&self, _: &[String], _: &[(String, String)]) -> Result<String> {
+                bail!("docker: command not found")
+            }
+            fn start_console(&self, _: &Path) -> Result<()> {
+                *self.0.borrow_mut() = true;
+                Ok(())
+            }
+            fn stop_console(&self, _: &Path) -> Result<()> {
+                Ok(())
+            }
+            fn stop_console_if_idle(&self, _: &Path) -> Result<bool> {
+                *self.0.borrow_mut() = false;
+                Ok(true)
+            }
+            fn http_ok(&self, _: &str, port: u16, _: &str) -> bool {
+                port != 58088 && *self.0.borrow()
+            }
+            fn sleep(&self, _: Duration) {}
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let plan = init_plan(
+            &StudioAnswers::default(),
+            BUILT_IN_SET,
+            home,
+            &home.join("control/console.toml"),
+            &Existing::default(),
+        )
+        .unwrap();
+        assert!(apply_init(&plan).unwrap().iter().all(|s| s.ok));
+        let fx = NoDocker(RefCell::new(false));
+        let served: BTreeSet<String> = crate::extension::MODULES
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        let (_, rows) = up(home, &served, &fx, Duration::ZERO).unwrap();
+        assert!(*fx.0.borrow(), "the console started");
+        let bi = rows.iter().find(|r| r.module == "bi").unwrap();
+        assert!(!bi.healthy && bi.reason.contains("/bi/health"));
+        assert!(rows.iter().filter(|r| r.module != "bi").all(|r| r.healthy));
+        assert!(down(home, &fx).unwrap());
+        assert!(!*fx.0.borrow());
     }
 }

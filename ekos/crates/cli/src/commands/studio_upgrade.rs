@@ -672,6 +672,10 @@ mod tests {
             *self.console.borrow_mut() = false;
             Ok(())
         }
+        fn stop_console_if_idle(&self, _: &Path) -> Result<bool> {
+            *self.console.borrow_mut() = false;
+            Ok(true)
+        }
         fn http_ok(&self, _: &str, port: u16, _: &str) -> bool {
             if port == 58088 {
                 *self.running.borrow()
