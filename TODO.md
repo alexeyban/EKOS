@@ -7874,7 +7874,9 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [ ] ekos-lakehouse: the dashboard review's row preview (and terms dashboards) on DuckDB gold — today it reads through Trino
 - [x] P7.12 Superset's MCP behind the gateway: `superset_<tool>`, 15 read / 9 write tools by fixed list, writes per workspace switch (off; `PUT /api/workspaces/<id>/superset-mcp`), query allowance; ekos-superset image with fastmcp (00b2c96). Live: a read tool answered through the gateway; writes refused until on (RFC 0319 §9.7)
 - [ ] P7.12 identity (owner accepted the service user on 6.1.0, 2026-12-24): Superset 6.1.0 runs every MCP tool as `MCP_DEV_USERNAME` (the JWT is checked but never mapped to a user); move to the release that resolves the JWT user (upstream `master` does) and drop the service user
-- [ ] P7.13–P7.24 (lanes B, C, proof)
+- [x] P7.13 modules in the menu: `ConsolePage.module` + `.health`, `GET /api/workspaces/<id>/modules`, the sidebar grouped by module; ekos-lakehouse Capture page (`lakehouse cdc overview|health`, preflight kept). Live: Dolibarr shows Capture with lag, idemsales (no ekos-cdc) none (RFC 0320 §9.1)
+- [ ] P7.13 rest: a Flow page to mount (none built in Phase 5); discovery from the set's manifest (P7.18); capture start/stop through ekos-flow
+- [ ] P7.14–P7.24 (lanes B, C, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 

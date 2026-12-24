@@ -3627,6 +3627,11 @@ a Vite + React app (`web/ui/`).
     bar; clicking a box re-roots the graph there; every edge also as a list. `GET
     /api/workspaces/<id>/catalog/lineage` runs `ekos govern lineage --json … -- <name>`.
 
+- **Modules** (RFC 0320): an extension page names its module (Sources, Capture, Lakehouse, Flow, Govern, BI)
+  and may name a health check, a read command answering `{"ok", "reason"}`. The sidebar groups extension pages
+  by module, and leaves out a page whose check says no in that workspace (`GET /api/workspaces/<id>/modules`,
+  kept a minute). EKOS Lakehouse's **Capture** page (ekos-cdc's sources, lag, streamed tables, last preflight
+  and DBA script) appears only where ekos-cdc is configured, installed and streaming.
 - **Extension pages** (RFC 0198/0207, `…/x/<extension>/<page>`): a page's selections can be given in the address
   bar (`?superset-chart=7`), and choosing one updates it, so a link from elsewhere opens the page already chosen.
   Each panel still sends only the selections it declares, and the console checks them as it checks a click

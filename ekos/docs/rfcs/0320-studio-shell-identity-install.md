@@ -227,3 +227,30 @@ Each is measured for the native and the Trino profile, with Superset and Postgre
 
 What runs inside Superset (Ask, the extension, dataset sync, the MCP service) is RFC 0319. ekos-govern's policy model
 and compiler are RFC 0318 and P6.17–P6.18.
+
+## 9. Log
+
+### 9.1 P7.13, 2026-12-24 (modules in the menu; EKOS d81c9c86, ekos-lakehouse 10f68d5, its devlog_85)
+
+- **Discovery without a manifest yet.** §4.1 names two sources, the set's manifest and each module's health check.
+  The manifest is P7.18, so this slice builds the health half:
+  - an extension page now declares `module` (one of `sources`, `capture`, `lakehouse`, `flow`, `govern`, `bi`)
+    and `health`, a read command printing `{"ok", "reason"}`, held to a panel's rule on both sides;
+  - `GET /api/workspaces/<id>/modules` runs each page's check in the workspace and keeps the answer a minute;
+  - the sidebar groups extension pages by module in menu order, and leaves out a page whose check said no;
+  - until the checks answer, a page with a check stays hidden, so a module that is not installed never appears
+    and disappears.
+- **Capture.** ekos-lakehouse's page shows each source's latest progress (lag, stored position, events), the
+  tables streamed, the last preflight and its DBA script. `lakehouse cdc preflight` now keeps that result. Its
+  check `lakehouse cdc health` is ok only when ekos-cdc is configured, installed and has a table to stream. Start
+  and stop are not on the page: they belong to ekos-flow (§4.1), which has no such control yet.
+- **Live:**
+  - on Dolibarr, the menu had a Capture group, and its page showed `dolibarr_db` 6 ms behind the source at its
+    last progress (2026-12-18; the stack was not running) and its 431 streamed tables;
+  - on `idemsales`, which has a lakehouse and no ekos-cdc, there was no Capture group;
+  - the lakehouse pages moved from "Extensions" to Lakehouse and BI.
+  The exit (a set without ekos-cdc shows no Capture; with it, lag is shown) is met.
+- **Not yet:**
+  - **Flow** has no console page to mount: Phase 5 built the graph and its checks, not a page.
+  - **Govern's** pages are the console's own (Catalog) and stay under Explore.
+  - **Discovery from the manifest** comes with P7.18.
