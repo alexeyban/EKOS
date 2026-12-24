@@ -1345,9 +1345,15 @@ fn policy_row(c: &Catalog, p: &Policy, today: &str) -> Value {
 }
 
 /// `govern_policies`: every policy with its status on `today`, and the note that none is enforced yet.
+/// Where the approved policies are applied (RFC 0318 §5.1).
+pub const ENFORCED_BY: &[&str] = &[
+    "sql-endpoint: lakehouse policies compile, [endpoint] policies",
+    "superset: reads the endpoint as the person's role; lakehouse dashboards access",
+];
+
 pub fn policies(c: &Catalog, today: &str) -> Value {
     let rows: Vec<Value> = c.policies.iter().map(|p| policy_row(c, p, today)).collect();
-    json!({ "total": rows.len(), "policies": rows, "enforced": false, "note": ekos_govern::policies::NOT_ENFORCED })
+    json!({ "total": rows.len(), "policies": rows, "enforced_by": ENFORCED_BY, "note": ekos_govern::policies::NOT_ENFORCED })
 }
 
 /// Every version of a policy, oldest first, with the time it was written.
@@ -1381,7 +1387,7 @@ pub fn policy(c: &Catalog, ledger: &dyn KnowledgeReader, name: &str, today: &str
         "digest": p.digest(),
         "history": history.iter().map(|(at, v)| json!({ "at": at, "author": v.author, "status": v.status(today) })).collect::<Vec<_>>(),
         "events": ekos_govern::policies::policy_events(&history),
-        "enforced": false,
+        "enforced_by": ENFORCED_BY,
         "note": ekos_govern::policies::NOT_ENFORCED,
     }))
 }

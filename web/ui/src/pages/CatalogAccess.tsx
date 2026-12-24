@@ -1,7 +1,7 @@
 // RFC 0318 §5–6 (console P6.15) — access: policies (written by an owner of their target, approved by a second
 // person, withdrawn by an owner with the reason), requests (raised with a purpose and a duration, decided by the
 // target's owner, never by who raised them; an approval writes a time-bound grant) and the audit trail of both.
-// Nothing here is enforced yet: P6.17 compiles approved policies for the SQL endpoint, and every page says so.
+// Approved policies are enforced where compiled (RFC 0318 §5.1): the SQL endpoint, and Superset through it.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
@@ -26,7 +26,7 @@ import { ReviewerField } from "./decide-kit";
 import { loadReviewer, saveReviewer } from "./semantics-shared";
 
 const NOT_ENFORCED =
-  "Not enforced yet: approved policies are compiled for the SQL endpoint (roles, row filters, masks) by a later step. Until then they record who may read what; nothing is granted or denied by them.";
+  "Enforced where compiled: the SQL endpoint applies approved policies (row filters, masks; labelled columns masked unless granted) once `lakehouse policies compile` has written its file, and Superset reads it as each person's role. Not enforced yet: the minimum group size and an audit fact per access decision.";
 
 function NotEnforced() {
   return (
@@ -91,7 +91,7 @@ export function CatalogPolicies() {
       {q.data && q.data.policies.length === 0 && (
         <Empty title="No policy yet" icon="search">
           Without a policy that grants, a label's columns are to be masked and a product's tables not visible (deny
-          by default, once enforced).
+          by default).
         </Empty>
       )}
       {q.data && q.data.policies.length > 0 && (

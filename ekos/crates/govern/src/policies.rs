@@ -19,7 +19,7 @@ pub const POLICY_KIND: &str = "GovernPolicy";
 pub const REQUEST_KIND: &str = "GovernRequest";
 
 /// What enforcing a policy needs, said wherever a policy is shown.
-pub const NOT_ENFORCED: &str = "not enforced yet: policies are compiled for the SQL endpoint (row filters, masks, roles) by P6.17; until then they record who may read what, and nothing is granted or denied by them";
+pub const NOT_ENFORCED: &str = "enforced where compiled: the SQL endpoint applies the approved policies (row filters, column masks, labelled columns masked unless granted) once `lakehouse policies compile` has written its file, Superset reads the endpoint as each person's role and `lakehouse dashboards access` keeps its roles; not enforced yet: min_group_size, an audit fact per access decision, the gold publication check";
 
 /// Masks a policy can ask for (RFC 0318 §5).
 pub const MASKS: &[&str] = &["null", "hash", "partial", "none"];

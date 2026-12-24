@@ -385,7 +385,9 @@ pub fn policy_approve(
         reason: String::new(),
     });
     append(config, cwd, &[v.to_object()])?;
-    println!("policy {name}: approved by {by} (not enforced until P6.17)");
+    println!(
+        "policy {name}: approved by {by} (applied once compiled: `lakehouse policies compile`)"
+    );
     Ok(())
 }
 
@@ -553,7 +555,7 @@ pub fn request_approve(
     r.expires = Some(expires.clone());
     append(config, cwd, &[grant.to_object(), r.to_object()])?;
     println!(
-        "request {id}: approved by {by}; grant {} until {expires} (not enforced until P6.17)",
+        "request {id}: approved by {by}; grant {} until {expires} (applied once compiled: `lakehouse policies compile`)",
         grant.name
     );
     Ok(())

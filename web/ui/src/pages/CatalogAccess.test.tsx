@@ -57,7 +57,7 @@ const page = (over: Partial<PolicyPage> = {}): PolicyPage => ({
   digest: "d",
   history: [],
   events: [{ at: "2026-12-23T09:00:00Z", by: "ann", subject: "policy analysts-read-customers", what: "written" }],
-  enforced: false,
+  enforced_by: ["sql-endpoint", "superset"],
   note: "",
   ...over,
 });
@@ -93,11 +93,11 @@ describe("access helpers", () => {
 });
 
 describe("policies", () => {
-  it("says nothing is enforced and offers no form to a reader", async () => {
+  it("says where policies are enforced and offers no form to a reader", async () => {
     vi.spyOn(client, "api").mockResolvedValue({ total: 0, policies: [] });
     mount("/w/w/catalog/policies", READER);
     expect(await screen.findByText("No policy yet")).toBeTruthy();
-    expect(screen.getByRole("note").textContent).toMatch(/Not enforced yet/);
+    expect(screen.getByRole("note").textContent).toMatch(/Enforced where compiled/);
     expect(screen.queryByRole("button", { name: "Write the draft" })).toBeNull();
   });
 

@@ -60,7 +60,8 @@ export interface PolicyPage {
   digest: string;
   history: { at: string; author: string; status: PolicyStatus }[];
   events: AuditEvent[];
-  enforced: boolean;
+  /** RFC 0318 §5.1: where approved policies are applied (the SQL endpoint, Superset). */
+  enforced_by: string[];
   note: string;
 }
 

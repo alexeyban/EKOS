@@ -1239,7 +1239,10 @@ fn a_policy_is_written_by_the_owner_approved_by_another_and_a_request_is_decided
     let show = |name: &str| json(&ws, &["govern", "policy", "show", name, "--json"]);
     let p = show("analysts-read-customers");
     assert_eq!(p["status"], "draft");
-    assert_eq!(p["enforced"], false);
+    assert!(
+        p["enforced_by"].as_array().is_some_and(|a| a.len() == 2),
+        "{p}"
+    );
     assert_eq!(p["policy"]["mask"]["email"], "hash");
 
     // A second person approves; an edit leaves it changed, and its writer may not approve it.
