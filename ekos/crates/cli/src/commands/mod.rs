@@ -76,6 +76,7 @@ pub mod sql_check;
 pub mod store;
 pub mod studio;
 pub mod studio_deploy;
+pub mod studio_upgrade;
 pub mod talend;
 pub mod testimony;
 pub mod transformation;

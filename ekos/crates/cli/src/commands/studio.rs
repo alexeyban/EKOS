@@ -1076,6 +1076,8 @@ pub trait StudioEffects {
     /// Run `docker` with `args`; `env` holds the variables its child is given (secrets go here, never in `args`).
     fn docker(&self, args: &[String], env: &[(String, String)]) -> Result<String>;
     fn start_console(&self, home: &Path) -> Result<()>;
+    /// Stop the console once its runs in progress have finished (a known position, RFC 0320 §4.6 step 3).
+    fn stop_console(&self, home: &Path) -> Result<()>;
     fn http_ok(&self, host: &str, port: u16, path: &str) -> bool;
     fn sleep(&self, d: Duration);
 }
@@ -1100,6 +1102,9 @@ impl StudioEffects for RealStudio {
     }
     fn start_console(&self, home: &Path) -> Result<()> {
         super::console::start(home)
+    }
+    fn stop_console(&self, home: &Path) -> Result<()> {
+        super::console::stop_console(home, super::console::StopMode::Wait).map(|_| ())
     }
     fn http_ok(&self, host: &str, port: u16, path: &str) -> bool {
         super::console::http_ok(host, port, path)
@@ -1187,7 +1192,7 @@ pub fn up(
     }
 }
 
-fn start_superset(home: &Path, bi: &BiInstall, fx: &dyn StudioEffects) -> Result<()> {
+pub(crate) fn start_superset(home: &Path, bi: &BiInstall, fx: &dyn StudioEffects) -> Result<()> {
     let state = fx
         .docker(
             &[
@@ -2076,6 +2081,10 @@ mod tests {
         }
         fn start_console(&self, _: &Path) -> Result<()> {
             *self.console.borrow_mut() = true;
+            Ok(())
+        }
+        fn stop_console(&self, _: &Path) -> Result<()> {
+            *self.console.borrow_mut() = false;
             Ok(())
         }
         fn http_ok(&self, _: &str, port: u16, _: &str) -> bool {

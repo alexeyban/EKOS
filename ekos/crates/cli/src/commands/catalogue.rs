@@ -52,6 +52,10 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("studio up", Class::Local, false),
     ("studio status", Class::Read, false),
     ("studio doctor", Class::Read, false),
+    // RFC 0320 §4.6 (P7.20): they stop and replace the install, so never from a console page.
+    ("studio backup", Class::Local, false),
+    ("studio restore", Class::Local, false),
+    ("studio upgrade", Class::Local, false),
     ("source add", Class::Write, false),
     ("source list", Class::Read, false),
     ("source remove", Class::Admin, false),

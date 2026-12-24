@@ -2074,6 +2074,34 @@ enum StudioCommands {
         #[arg(long)]
         json: bool,
     },
+    /// Back up the install: the home (with the install and its secrets) and Superset's metadata, with checksums
+    Backup {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Put a backup back (checked against its checksums first), then start every module
+    Restore {
+        /// A directory `ekos studio backup` wrote
+        dir: PathBuf,
+        #[arg(long, default_value_t = 180)]
+        wait: u64,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Move to another set: back up, stop writers, migrate each store in order, start and smoke-test; on any
+    /// failure restore the backup and start the old set
+    Upgrade {
+        /// The set to move to (default: the one this binary was built with)
+        #[arg(long, value_name = "FILE")]
+        to: Option<PathBuf>,
+        /// Fail the smoke test on purpose, to exercise the rollback (every set's end-to-end run does once)
+        #[arg(long)]
+        rehearse_rollback: bool,
+        #[arg(long, default_value_t = 180)]
+        wait: u64,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -4552,6 +4580,29 @@ fn run_studio(
             studio::run_status(home, &studio::served_modules(extensions), json)
         }
         StudioCommands::Doctor { json } => studio::run_doctor(home, json),
+        StudioCommands::Backup { json } => crate::commands::studio_upgrade::run_backup(home, json),
+        StudioCommands::Restore { dir, wait, json } => {
+            crate::commands::studio_upgrade::run_restore(
+                home,
+                &dir,
+                &studio::served_modules(extensions),
+                wait,
+                json,
+            )
+        }
+        StudioCommands::Upgrade {
+            to,
+            rehearse_rollback,
+            wait,
+            json,
+        } => crate::commands::studio_upgrade::run_upgrade(
+            home,
+            to.as_deref(),
+            &studio::served_modules(extensions),
+            rehearse_rollback,
+            wait,
+            json,
+        ),
     }
 }
 
