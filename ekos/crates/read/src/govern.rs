@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 19;
+pub const INDEX_VERSION: u32 = 20;
 
 pub struct Catalog {
     pub index: Index,
@@ -42,6 +42,8 @@ pub struct Catalog {
     /// A draft for every mart with an approved specification, from the ledger as it is now.
     pub product_drafts: Vec<ekos_govern::products::Product>,
     pub descriptions: std::collections::BTreeMap<String, String>,
+    /// RFC 0320 §4.1 (P7.17): the names each BI chart reads (its dataset and tables), for search.
+    pub reads_text: std::collections::BTreeMap<String, String>,
     /// Column-to-column edges, upstream → downstream: bronze copies and dbt `column_lineage` (RFC 0317 §2).
     pub column_edges: ekos_govern::labels::Edges,
     pub policies: Vec<ekos_govern::policies::Policy>,
@@ -85,6 +87,9 @@ pub struct Cached {
     /// Each asset's description, by qualified name, for search (RFC 0315 §6).
     #[serde(default)]
     pub descriptions: std::collections::BTreeMap<String, String>,
+    /// The names each BI chart reads, by qualified name, for search (RFC 0320 §4.1: a table's name finds its charts).
+    #[serde(default)]
+    pub reads_text: std::collections::BTreeMap<String, String>,
     /// Access policies and requests, newest version of each (RFC 0318 §5–6).
     #[serde(default)]
     pub policies: Vec<ekos_govern::policies::Policy>,
@@ -201,6 +206,7 @@ pub fn build_index(
     let rules = ekos_govern::quality::rules(&index, &all, &checks);
     let product_drafts = ekos_govern::products::proposals(&index, &all);
     let descriptions = descriptions(&index, &list);
+    let reads_text = reads_text(&index, &list);
     let (policies, requests) = ekos_govern::policies::latest(&list);
     let ol_runs = ekos_govern::openlineage::latest(&list);
     let imported = ekos_govern::openlineage::import(&index, &ol_runs);
@@ -221,6 +227,7 @@ pub fn build_index(
         products: ekos_govern::products::latest(&list),
         product_drafts,
         descriptions,
+        reads_text,
         policies,
         requests,
         ol_runs,
@@ -258,6 +265,7 @@ pub fn catalog(config: &EkosConfig, workspace: &Path, cached: Cached) -> Catalog
         products: cached.products,
         product_drafts: cached.product_drafts,
         descriptions: cached.descriptions,
+        reads_text: cached.reads_text,
         policies: cached.policies,
         requests: cached.requests,
         ol_runs: cached.ol_runs,
@@ -311,6 +319,39 @@ fn summary(a: &Asset, place: Option<&Place>) -> Value {
 
 /// The description text an asset is searched by: the object's own (`description`, `comment`), or for a column its
 /// entry in the table's column list. Cut to 400 characters.
+/// For each BI chart, the names it reads (`dataset` and `reads`, as P7.10's sync wrote them), joined by spaces.
+fn reads_text(index: &Index, objects: &[KirObject]) -> std::collections::BTreeMap<String, String> {
+    let by_id: HashMap<KirId, &KirObject> = objects.iter().map(|o| (o.id, o)).collect();
+    let mut out = std::collections::BTreeMap::new();
+    for a in index
+        .assets
+        .iter()
+        .filter(|a| a.asset_type == AssetType::Chart)
+    {
+        let Some(o) = by_id.get(&a.object) else {
+            continue;
+        };
+        let mut names: Vec<&str> = o
+            .properties
+            .get("dataset")
+            .and_then(Value::as_str)
+            .into_iter()
+            .collect();
+        names.extend(
+            o.properties
+                .get("reads")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str),
+        );
+        if !names.is_empty() {
+            out.insert(a.qualified_name.clone(), names.join(" "));
+        }
+    }
+    out
+}
+
 fn descriptions(
     index: &Index,
     objects: &[KirObject],
@@ -434,6 +475,10 @@ pub fn entries(c: &Catalog) -> Vec<ekos_govern::search::Entry> {
             if let Some(d) = c.descriptions.get(&a.qualified_name) {
                 text.push(' ');
                 text.push_str(d);
+            }
+            if let Some(r) = c.reads_text.get(&a.qualified_name) {
+                text.push(' ');
+                text.push_str(r);
             }
             Entry {
                 key: a.qualified_name.clone(),

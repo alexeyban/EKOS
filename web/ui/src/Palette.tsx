@@ -10,11 +10,13 @@ import { api } from "./api/client";
 import type { Workspace } from "./api/types";
 import { Icon, type IconName } from "./Icon";
 import { allItems, type Identity, type NavGroup } from "./nav";
+import { useBiStatus } from "./pages/Bi";
+import { resultHref, type SearchItem } from "./pages/catalog-shared";
 import type { CommandEntry } from "./pages/Commands";
 
 export interface PaletteRow {
   key: string;
-  group: "Go to" | "Projects" | "Objects" | "Run a command";
+  group: "Go to" | "Projects" | "Catalog" | "Charts" | "Objects" | "Run a command";
   icon: IconName;
   label: string;
   detail: string;
@@ -53,6 +55,11 @@ export function paletteRows(input: {
   projects: { id: string; name: string }[];
   commands: CommandEntry[];
   objects: { id: string; name: string; kind?: string }[];
+  /** RFC 0320 §4.1 (P7.17): the catalog's answer (assets of every module, products, terms). */
+  catalog?: SearchItem[];
+  /** Charts whose name or reads match (`type=chart`), opened in BI when `bi` is on. */
+  charts?: SearchItem[];
+  bi?: boolean;
 }): PaletteRow[] {
   const { q, workspace } = input;
   const best = <T,>(items: T[], text: (t: T) => string) =>
@@ -94,6 +101,24 @@ export function paletteRows(input: {
           tag: "open in Graph",
           to: `/w/${workspace}/graph?focus=${encodeURIComponent(o.id)}`,
         }));
+  const catalog: PaletteRow[] =
+    workspace === undefined
+      ? []
+      : (input.catalog ?? [])
+          .filter((c) => c.type !== "column" && c.type !== "chart")
+          .slice(0, MAX_PER_GROUP)
+          .flatMap((c) => {
+            const to = resultHref(workspace, c);
+            return to ? [{ key: `catalog:${c.qualified_name ?? c.key ?? c.name}`, group: "Catalog" as const, icon: "catalog" as const, label: c.name, detail: catalogDetail(c), tag: "catalog page", to }] : [];
+          });
+  const charts: PaletteRow[] =
+    workspace === undefined
+      ? []
+      : (input.charts ?? []).slice(0, 3).flatMap((c) => {
+          const id = c.qualified_name?.match(/^bi\/superset\/chart\/(\d+)$/)?.[1];
+          const to = input.bi && id ? `/w/${workspace}/bi?path=${encodeURIComponent(`/bi/explore/?slice_id=${id}`)}` : resultHref(workspace, c);
+          return to ? [{ key: `chart:${c.qualified_name}`, group: "Charts" as const, icon: "dashboard" as const, label: c.name, detail: "chart", tag: input.bi && id ? "open in BI" : "catalog page", to }] : [];
+        });
   const commands: PaletteRow[] =
     workspace === undefined || !q.trim()
       ? []
@@ -110,7 +135,14 @@ export function paletteRows(input: {
           tagClass: c.class === "read" ? "chip" : c.class === "write" ? "chip accent" : "chip warn",
           to: `/w/${workspace}/commands?cmd=${encodeURIComponent(c.path.join(" "))}`,
         }));
-  return [...pages, ...projects, ...objects, ...commands];
+  return [...pages, ...projects, ...catalog, ...charts, ...objects, ...commands];
+}
+
+/** A catalog row's detail: its type and layer — a source table says it is the source's. */
+function catalogDetail(c: SearchItem): string {
+  if (c.type === "product" || c.type === "term") return c.type;
+  const layer = c.layer && c.layer !== c.type ? ` · ${c.layer}` : "";
+  return `${c.type}${layer}${c.system ? ` · ${c.system}` : ""}`;
 }
 
 /** Opens the palette on Ctrl/⌘ K anywhere in the console. */
@@ -164,6 +196,27 @@ export function CommandPalette({
     staleTime: 60_000,
   });
 
+  const bi = useBiStatus();
+  const catalogOn = workspace !== undefined && !restricted && term.length > 1;
+  const catalog = useQuery({
+    queryKey: ["pcatalog", workspace, term],
+    queryFn: () =>
+      api<{ items: SearchItem[] }>(`/workspaces/${workspace}/catalog/search?${new URLSearchParams({ q: term, limit: "20" })}`),
+    enabled: catalogOn,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const charts = useQuery({
+    queryKey: ["pcharts", workspace, term],
+    queryFn: () =>
+      api<{ items: SearchItem[] }>(
+        `/workspaces/${workspace}/catalog/search?${new URLSearchParams({ q: term, type: "chart", limit: "3" })}`,
+      ),
+    enabled: catalogOn,
+    staleTime: 60_000,
+    retry: false,
+  });
+
   const rows = useMemo(
     () =>
       paletteRows({
@@ -173,8 +226,11 @@ export function CommandPalette({
         projects: projects.data ?? [],
         commands: commands.data?.commands ?? [],
         objects: objects.data?.matches ?? [],
+        catalog: catalog.data?.items ?? [],
+        charts: (charts.data?.items ?? []).filter((c) => (c.score ?? 1) > 0),
+        bi: bi.data?.enabled === true,
       }),
-    [q, workspace, groups, projects.data, commands.data, objects.data],
+    [q, workspace, groups, projects.data, commands.data, objects.data, catalog.data, charts.data, bi.data],
   );
 
   useEffect(() => {
@@ -212,8 +268,8 @@ export function CommandPalette({
         <input
           autoFocus
           value={q}
-          placeholder="Search pages, objects and commands"
-          aria-label="Search pages, objects and commands"
+          placeholder="Search pages, the catalog, charts, objects and commands"
+          aria-label="Search pages, the catalog, charts, objects and commands"
           aria-controls="palette-list"
           aria-activedescendant={rows[sel] ? `pr-${sel}` : undefined}
           onChange={(e) => setQ(e.target.value)}

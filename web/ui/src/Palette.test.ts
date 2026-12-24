@@ -69,3 +69,31 @@ describe("palette rows", () => {
     expect(rows.every((r) => r.group === "Go to" || r.group === "Projects")).toBe(true);
   });
 });
+
+describe("search across modules (RFC 0320 P7.17)", () => {
+  const catalog = [
+    { type: "table", qualified_name: "source/doli/llx_societe", name: "llx_societe", layer: "source", system: "doli" },
+    { type: "column", qualified_name: "source/doli/llx_societe.email", name: "email" },
+    { type: "table", qualified_name: "lakehouse/bronze/doli_dolibarr.llx_societe", name: "doli_dolibarr.llx_societe", layer: "bronze" },
+    { type: "product", key: "customers", name: "customers" },
+  ];
+  const charts = [{ type: "chart", qualified_name: "bi/superset/chart/4", name: "Customers per month" }];
+
+  it("a table's name finds its source table, its other layers, its catalog pages and its charts", () => {
+    const rows = paletteRows({ ...base, q: "llx_societe", catalog, charts, bi: true });
+    const cat = rows.filter((r) => r.group === "Catalog");
+    expect(cat.map((r) => r.label)).toEqual(["llx_societe", "doli_dolibarr.llx_societe", "customers"]);
+    expect(cat[0].detail).toBe("table · source · doli");
+    expect(cat[0].to).toBe("/w/erp/catalog/asset?name=source%2Fdoli%2Fllx_societe");
+    expect(cat[2].to).toBe("/w/erp/catalog/product?name=customers");
+    const chart = rows.find((r) => r.group === "Charts");
+    expect(chart?.to).toBe("/w/erp/bi?path=%2Fbi%2Fexplore%2F%3Fslice_id%3D4");
+    expect(chart?.tag).toBe("open in BI");
+    expect(rows.findIndex((r) => r.group === "Catalog")).toBeLessThan(rows.findIndex((r) => r.group === "Objects"));
+  });
+
+  it("without BI, a chart opens its catalog page", () => {
+    const chart = paletteRows({ ...base, q: "x", catalog: [], charts }).find((r) => r.group === "Charts");
+    expect(chart?.to).toBe("/w/erp/catalog/asset?name=bi%2Fsuperset%2Fchart%2F4");
+  });
+});
