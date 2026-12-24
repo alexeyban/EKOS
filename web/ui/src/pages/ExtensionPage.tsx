@@ -4,7 +4,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
-import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { api, apiPost } from "../api/client";
 import { Empty, ErrorNote, PageHead, QueryView, Skeleton } from "../ui";
 import type { Me } from "../WorkspaceShell";
@@ -481,7 +481,11 @@ export function ExtensionPage() {
   const { id = "", ext = "", page: pageId = "" } = useParams();
   const me = useOutletContext<Me>();
   const pages = useExtensionPages();
-  const [chosen, setChosen] = useState<Chosen>({});
+  // RFC 0319 (P7.9): a page's selections can come from the URL (`?superset-chart=7`), so a link
+  // from elsewhere — a Superset chart's description — opens the page already chosen. Panels send
+  // only their own declared params, and the console checks each value as for a click.
+  const [search, setSearch] = useSearchParams();
+  const [chosen, setChosen] = useState<Chosen>(() => Object.fromEntries(search.entries()));
   const cli = useQuery({
     queryKey: ["cli", id],
     queryFn: () => api<{ commands: CliEntry[] }>(`/workspaces/${id}/cli`),
@@ -500,11 +504,10 @@ export function ExtensionPage() {
   const entryFor = (a: ExtAction) =>
     cli.data?.commands.find((c) => c.path.join(" ") === a.command.join(" "));
   const select = (param: ExtParam, value: string) => {
-    setChosen((prev) => {
-      const next = { ...prev, [param.name]: value };
-      for (const d of dependents(page, param.name)) delete next[d];
-      return next;
-    });
+    const next = { ...chosen, [param.name]: value };
+    for (const d of dependents(page, param.name)) delete next[d];
+    setChosen(next);
+    setSearch(next, { replace: true });
   };
   const params = page.params ?? [];
   return (

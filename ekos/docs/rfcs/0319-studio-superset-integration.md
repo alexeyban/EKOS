@@ -308,3 +308,32 @@ was the local Ollama `qwen2.5-coder:3b`, so no call was metered.
 - **Not met: owners.** The estate has no data product, so the catalog names no owner, and the run says so for each
   mart. Naming one is the owner's act. The owner and certification paths are covered by the lakehouse tests.
 
+### 9.4 P7.9, 2026-12-24 (lineage page and glossary in context; ekos-lakehouse 9a1948f, its devlog_82)
+
+- **From a Superset chart to its trace.** `lakehouse dashboards sync` records the column names each chart's SQL
+  uses. For a chart with a bundle it records the mart columns its terms are served by. `lakehouse trace
+  --superset-chart <id>` takes the one mart the chart reads and the measures of it the chart names, and traces each.
+  Reading no mart, several, or naming no measure is an error that says which; nothing is guessed.
+- **The page is an extension page, not `/govern/trace`** (§4.3 named that path). Lakehouse's "Where a number comes
+  from" page is at `…/x/lakehouse/trace`, with the chart as its selection. The one console change is generic:
+  extension pages take their selections from the URL (`?superset-chart=1`) and write them back when one is chosen.
+  Panels still send only their declared params, checked as before. The page's body is the same JSON a stage 2
+  `explore.panel` would show.
+- **The link on the chart.** With `console-trace-url` set, `publish-health` keeps one line, last, in each chart's
+  description: `Where this number comes from: <url>?superset-chart=<id>`. The rest of the description is a
+  person's and is kept.
+- **Glossary in context (§4.4 point 6, stage 1).** An approved term linked to a gold mart's table or column leads
+  that description in the dataset sync as `[Term] `. Drafts, changed and deprecated terms are not shown.
+- **Live on Dolibarr (Superset 6.1.0):**
+  - charts 1, 2 and 3 traced to `llx_facturedet.total_ht`, `llx_facture.total_ttc` and
+    `llx_facture_fourn.total_ht`, each with the PHP methods that write the column;
+  - the mart's reconciliation and bronze's green run are marked verified;
+  - the links were written into all three charts, and the second run left them alone;
+  - a browser on a scratch console (token mode, its own home) opened `?superset-chart=1` straight onto chart 1's
+    chain, and clicking chart 3 moved the URL to `?superset-chart=3`.
+  The exit (from every chart of the demo dashboards, the trace reaches source columns and writing code) is met.
+- **Speed.** A trace read the whole ledger two or three times, about 5 s each on Dolibarr's 83,203 objects. It now
+  reads it once: from a chart it takes 6 s in release, down from 17 s. A console panel's limit is 20 s.
+- **Open:** no approved glossary term is linked to a gold column on the estate, so no `[Term]` shows there yet.
+  Approving one is the owner's act.
+

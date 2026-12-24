@@ -3618,6 +3618,13 @@ a Vite + React app (`web/ui/`).
     bar; clicking a box re-roots the graph there; every edge also as a list. `GET
     /api/workspaces/<id>/catalog/lineage` runs `ekos govern lineage --json … -- <name>`.
 
+- **Extension pages** (RFC 0198/0207, `…/x/<extension>/<page>`): a page's selections can be given in the address
+  bar (`?superset-chart=7`), and choosing one updates it, so a link from elsewhere opens the page already chosen.
+  Each panel still sends only the selections it declares, and the console checks them as it checks a click
+  (RFC 0319). EKOS Lakehouse's **Where a number comes from** page (`…/x/lakehouse/trace`) uses this: a Superset
+  chart's description links to it (`lakehouse dashboards publish-health` with `console-trace-url`), and the page
+  shows each measure of the chart traced to the source column and the code that writes it.
+
 - **Phase 1** (RFC 0129): a persisted workspace registry, a supervisor that spawns and restarts
   one `ekos mcp serve --tcp` per workspace on its own, and a statistics dashboard
   (entry/object/relationship/evidence counts, storage breakdown, objects by kind, a growth

@@ -113,7 +113,7 @@ const REPORT = {
   proposal: "# Pentaho package\n\n| Model | Fidelity |\n|---|---|\n| `gold__x` | exact |\n\n<script>alert(1)</script>",
 };
 
-function renderPage() {
+function renderPage(entry = "/w/ws1/x/lakehouse/pentaho") {
   const calls: string[] = [];
   vi.spyOn(client, "api").mockImplementation(async (path: string) => {
     calls.push(path);
@@ -129,7 +129,7 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={["/w/ws1/x/lakehouse/pentaho"]}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/w/:id" element={<Outlet context={{ mode: "token", email: null, role: "write" } as Me} />}>
             <Route path="x/:ext/:page" element={<ExtensionPage />} />
@@ -190,6 +190,13 @@ describe("RFC 0207 helpers", () => {
 });
 
 describe("ExtensionPage with selections", () => {
+  it("takes a selection from the URL, so a link opens the page already chosen (RFC 0319)", async () => {
+    const calls = renderPage("/w/ws1/x/lakehouse/pentaho?package=etl");
+    expect(await screen.findByRole("cell", { name: "js" })).toBeTruthy();
+    expect(calls).toContain(`${base}/steps?package=etl`);
+    expect(calls.some((c) => c.includes("step="))).toBe(false);
+  });
+
   it("waits for a selection, then drills down by row click", async () => {
     const calls = renderPage();
     expect(await screen.findByRole("cell", { name: "crm" })).toBeTruthy();
