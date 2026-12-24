@@ -134,6 +134,61 @@ pub fn policy_list(config: &EkosConfig, cwd: &Path, json_out: bool) -> Result<()
     Ok(())
 }
 
+/// `ekos govern policy compile` (RFC 0318 §5, P6.17): the document every enforcement point reads.
+pub fn policy_compile(
+    config: &EkosConfig,
+    cwd: &Path,
+    as_of: Option<&str>,
+    json_out: bool,
+) -> Result<()> {
+    let ledger = open(config, cwd)?;
+    let c = catalog(config, cwd, ledger.as_ref())?;
+    let day = as_of.map(str::to_string).unwrap_or_else(today);
+    anyhow::ensure!(
+        day.len() == 10 && day.as_bytes()[4] == b'-' && day.as_bytes()[7] == b'-',
+        "--as-of is a day, YYYY-MM-DD"
+    );
+    let compiled = ekos_govern::compile::compile(
+        &c.policies,
+        &c.labels.labels,
+        &c.index,
+        &c.products,
+        &c.places,
+        &day,
+    );
+    if json_out {
+        return print(&serde_json::to_value(&compiled)?);
+    }
+    let columns: usize = compiled.labelled.values().map(|c| c.len()).sum();
+    println!(
+        "{} grant(s); {} labelled column(s) in {} table(s), masked unless a grant names them; as of {day}",
+        compiled.grants.len(),
+        columns,
+        compiled.labelled.len()
+    );
+    for g in &compiled.grants {
+        println!(
+            "  {:<36} group {:<20} {} table(s){}{}",
+            g.policy,
+            g.group,
+            g.tables.len(),
+            g.row_filter
+                .as_ref()
+                .map(|f| format!(", rows {f}"))
+                .unwrap_or_default(),
+            if g.masks.is_empty() {
+                String::new()
+            } else {
+                format!(", masks {:?}", g.masks)
+            }
+        );
+    }
+    for why in &compiled.skipped {
+        println!("  not compiled: {why}");
+    }
+    Ok(())
+}
+
 pub fn policy_show(config: &EkosConfig, cwd: &Path, name: &str, json_out: bool) -> Result<()> {
     let ledger = open(config, cwd)?;
     let c = catalog(config, cwd, ledger.as_ref())?;

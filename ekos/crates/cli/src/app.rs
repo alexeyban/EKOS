@@ -2617,6 +2617,15 @@ enum PolicyCommands {
         #[arg(long)]
         json: bool,
     },
+    /// RFC 0318 §5 (P6.17): the approved, unexpired policies compiled with the catalog's labels — what each
+    /// enforcement point (the SQL endpoint, Superset) applies. Deny by default for labelled columns. No model call
+    Compile {
+        /// The day expiry is decided against (`YYYY-MM-DD`; default today)
+        #[arg(long)]
+        as_of: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     /// One policy: as written, status, owners, who may approve it, problems, versions, audit trail
     Show {
         name: String,
@@ -5827,6 +5836,9 @@ fn govern_policy(
     };
     match subcommand {
         PolicyCommands::List { json } => policy_list(config, cwd, json),
+        PolicyCommands::Compile { as_of, json } => {
+            crate::commands::govern_access::policy_compile(config, cwd, as_of.as_deref(), json)
+        }
         PolicyCommands::Show { name, json } => policy_show(config, cwd, &name, json),
         PolicyCommands::Add {
             name,

@@ -3,6 +3,7 @@
 //! (possibly scoped) store, so a reader's scope applies to every asset (RFC 0181).
 
 pub mod assets;
+pub mod compile;
 pub mod domains;
 pub mod facets;
 pub mod glossary;

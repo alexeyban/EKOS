@@ -122,6 +122,7 @@ pub const CLASSES: &[(&str, Class, bool)] = &[
     ("govern product add", Class::Write, false),
     ("govern product publish", Class::Review, false),
     ("govern policy list", Class::Read, false),
+    ("govern policy compile", Class::Read, false),
     ("govern policy show", Class::Read, false),
     ("govern policy add", Class::Write, false),
     ("govern policy approve", Class::Review, false),
