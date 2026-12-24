@@ -159,7 +159,11 @@ pub fn policy_compile(
     if json_out {
         return print(&serde_json::to_value(&compiled)?);
     }
-    let columns: usize = compiled.labelled.values().map(|c| c.len()).sum();
+    let columns: usize = compiled
+        .labelled
+        .values()
+        .map(std::collections::BTreeMap::len)
+        .sum();
     println!(
         "{} grant(s); {} labelled column(s) in {} table(s), masked unless a grant names them; as of {day}",
         compiled.grants.len(),
