@@ -3612,6 +3612,11 @@ a Vite + React app (`web/ui/`).
     signed-in person. Without a signed-in identity (token or local mode) a decision is recorded as
     `token:<name>`/`local:<name>`, and the CLI accepts it only when the owner is named that way. Routes
     `GET /api/workspaces/<id>/glossary[/term|/proposals|/domains]`, `POST …/glossary/term[/approve|/deprecate]`.
+  - **BI dashboards and charts** (RFC 0319): every Superset dashboard and chart that `lakehouse dashboards sync`
+    read, published by EKOS or not, is an asset in the `bi` layer (`bi/superset/dashboard/<id>`,
+    `bi/superset/chart/<id>`; types `dashboard` and `chart`). A chart is downstream of the tables its dataset
+    reads, and a dashboard of its charts, so both show in lineage and impact. One deleted in Superset leaves the
+    catalog at the next sync.
   - **Lineage** (`…/catalog/lineage?name=…`, from an asset page's "Follow its lineage"): steps left to right,
     upstream on the left; each box shows its layer, labels and quality, outlined by its band; an edge matched by
     name is dashed and listed as "by name, unconfirmed"; direction, steps and table/column level in the address

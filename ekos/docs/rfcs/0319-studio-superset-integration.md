@@ -337,3 +337,27 @@ was the local Ollama `qwen2.5-coder:3b`, so no call was metered.
 - **Open:** no approved glossary term is linked to a gold column on the estate, so no `[Term]` shows there yet.
   Approving one is the owner's act.
 
+### 9.5 P7.10, 2026-12-24 (Superset assets in the ledger; EKOS f849c567, ekos-lakehouse 99e339c, its devlog_83)
+
+- **What is recorded.** `lakehouse dashboards sync` records every dashboard and chart Superset holds, whoever made
+  them (health still covers only what `select` picks):
+  - objects `LakehouseDashboard` and `LakehouseChart`, keyed by Superset's id;
+  - `ReadsFrom` chart → every ledger object the chart's dataset names: the live table (schema on `owner`), a dbt
+    model of that name, and for a gold mart its `gold__<mart>` model and `LakehouseMart`. Matching is by name
+    only, and an unmatched read is kept as `unresolved`;
+  - `FeedsInto` chart → dashboard.
+  Objects are written only when changed and edges only when new. What left Superset gets one `removed` version.
+- **The catalog.** ekos-govern has asset types `dashboard` and `chart` in a new layer `bi`, qualified
+  `bi/<tool>/dashboard|chart/<id>`. A removed one is not an asset. Lineage draws them through those edges.
+  - The catalog index is version 19, and the console's catalog filters accept the new type and layer.
+  - `lineage::NOT_YET` no longer says charts are missing; it says what is still left to `lakehouse trace`.
+- **Live on Dolibarr:**
+  - a dashboard made by hand (chart over the P7.8 gold dataset) appeared in `govern search --type dashboard`;
+  - it also appeared in the downstream lineage of `lakehouse/gold/gold__sales_by_product_month`, and of
+    `lakehouse/bronze/doli_dolibarr.llx_facturedet` at depth 4;
+  - the first sync wrote 7 objects and 20 edges, and the second sync nothing;
+  - deleted in Superset, the test chart and dashboard were marked removed at the next sync and left the catalog.
+  The exit (a dashboard EKOS did not publish appears in the catalog and in impact lists) is met.
+- **Seen, not changed:** from a live source table, the downstream walk passes through the code that writes it and
+  stops at the 400-node cap before BI.
+

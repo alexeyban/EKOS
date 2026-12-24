@@ -7868,7 +7868,9 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [ ] P7.8 owners on the live estate: the Dolibarr estate has no data products, so no owner to write — naming a product owner is the owner's act (`ekos govern product …`)
 - [x] P7.9 lineage page and glossary in context: `lakehouse trace --superset-chart`, `lakehouse dashboards charts`, console page "Where a number comes from" (`…/x/lakehouse/trace?superset-chart=<id>`; extension pages take selections from the URL), `publish-health` keeps a trace link in each chart's description (`console-trace-url`), approved terms lead dataset/column descriptions as `[Term]` (ekos-lakehouse 9a1948f, devlog_82). Live: all three Dolibarr demo charts reach source column and PHP writers (RFC 0319 §9.4)
 - [ ] P7.9 glossary on the live estate: no approved term is linked to a gold column yet (approving is the owner's act)
-- [ ] P7.10–P7.24 (lanes A, B, C, proof)
+- [x] P7.10 Superset assets in the ledger: `dashboards sync` records every dashboard/chart (`LakehouseDashboard`/`LakehouseChart`, `ReadsFrom`/`FeedsInto`), ekos-govern assets `dashboard`/`chart` in layer `bi` (EKOS f849c567, ekos-lakehouse 99e339c). Live: a hand-made dashboard in catalog search and downstream lineage; removal leaves the catalog (RFC 0319 §9.5)
+- [ ] Lineage from a live source table hits the 400-node cap through the code that writes it before reaching BI (seen in P7.10)
+- [ ] P7.11–P7.24 (lanes A, B, C, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
