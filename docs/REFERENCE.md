@@ -3628,7 +3628,10 @@ a Vite + React app (`web/ui/`).
   Each panel still sends only the selections it declares, and the console checks them as it checks a click
   (RFC 0319). EKOS Lakehouse's **Where a number comes from** page (`…/x/lakehouse/trace`) uses this: a Superset
   chart's description links to it (`lakehouse dashboards publish-health` with `console-trace-url`), and the page
-  shows each measure of the chart traced to the source column and the code that writes it.
+  shows each measure of the chart traced to the source column and the code that writes it. Its **Change a
+  dashboard** page (`…/x/lakehouse/dashboard-change`) is reached from the "ask for a change" link in a dashboard's
+  health header (`console-change-url`). It runs RFC 0258's flow from there: adopt, preview, ask in words, review,
+  request the merge.
 
 - **Phase 1** (RFC 0129): a persisted workspace registry, a supervisor that spawns and restarts
   one `ekos mcp serve --tcp` per workspace on its own, and a statistics dashboard

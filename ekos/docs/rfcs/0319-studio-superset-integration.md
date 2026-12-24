@@ -361,3 +361,27 @@ was the local Ollama `qwen2.5-coder:3b`, so no call was metered.
 - **Seen, not changed:** from a live source table, the downstream walk passes through the code that writes it and
   stops at the 400-node cap before BI.
 
+### 9.6 P7.11, 2026-12-24 (a dashboard change from the dashboard; ekos-lakehouse 748f2a6, its devlog_84)
+
+- **The way in.** The health header `publish-health` writes ends with "ask for a change"
+  (`console-change-url`, `?superset-dashboard=<id>`). It opens the lakehouse console page "Change a dashboard"
+  already on that dashboard. The page holds the dashboards (`lakehouse dashboards list`: each Superset dashboard
+  with its bundle key or "adopt it first"), the changes asked for with their merge requests, and the versions.
+  Its actions are adopt, preview, ask for the change, show the review, request the merge, and merge (class review,
+  so the console sets `--as` to the signed-in person).
+- **By Superset id.** `dashboards change|versions|branches --superset-dashboard <id>` look the key up from the
+  bundles. A dashboard without one is refused with the adopt command to run first.
+- **Found live and fixed:** a change asking for what a chart already showed was published as a copy. `change` now
+  returns `unchanged` and writes nothing.
+- **Live on Dolibarr (Superset 6.1.0, DuckDB gold):**
+  - dashboard 2 (fork-published) was adopted;
+  - a second person asked, in words, "Show sales per month as a bar chart";
+  - with the change model routed to local Ollama, a 3B model gave no valid change in three attempts and nothing
+    changed; a 7B model drafted line → bar plus a grouping nobody asked for, and the preview showed both;
+  - asked for, the change became a copy on a branch, with the original untouched;
+  - the merge request was opened, and the page showed it from the header's link.
+  The exit (a change request started from the dashboard reaches RFC 0258's review) is met. The test objects were
+  removed afterwards, and the pipeline repository was reset to where it was.
+- **Open:** the review's row preview reads through Trino, so on DuckDB gold it shows an error in place of rows.
+  This is the same point as P7.7's terms on DuckDB.
+
