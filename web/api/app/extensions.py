@@ -115,3 +115,23 @@ def panel_argv(
     if any(a["required"] and a.get("long") not in wanted for a in entry["args"]):
         raise PanelError(f"`{catalogue.describe_command(entry)}` needs arguments")
     return argv
+
+
+# RFC 0320 §4.1 (P7.13): the console's modules, in menu order, with their menu labels.
+MODULES: list[tuple[str, str]] = [
+    ("sources", "Sources"),
+    ("capture", "Capture"),
+    ("lakehouse", "Lakehouse"),
+    ("flow", "Flow"),
+    ("govern", "Govern"),
+    ("bi", "BI"),
+]
+
+
+def health_argv(cat: dict[str, Any], page: dict[str, Any]) -> list[str] | None:
+    """The page's health check as argv, held to a panel's rule (a read command and its flags);
+    `None` when the page declares none."""
+    command = page.get("health") or []
+    if not command:
+        return None
+    return panel_argv(cat, {"command": command, "params": []})

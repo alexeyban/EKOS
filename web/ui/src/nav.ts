@@ -77,6 +77,37 @@ export interface ExtensionPage {
   extension: string;
   id: string;
   title: string;
+  /** RFC 0320 §4.1: the module whose menu group holds the page ("" or absent: Extensions). */
+  module?: string;
+  /** RFC 0320 §4.1: a read command saying whether what the page shows is installed and running. */
+  health?: string[];
+  /** From `/workspaces/<id>/modules`: false when the page's health check did not answer ok. */
+  shown?: boolean;
+}
+
+/** RFC 0320 §4.1: the modules, in menu order, with their labels. */
+export const MODULES: [string, string][] = [
+  ["sources", "Sources"],
+  ["capture", "Capture"],
+  ["lakehouse", "Lakehouse"],
+  ["flow", "Flow"],
+  ["govern", "Govern"],
+  ["bi", "BI"],
+];
+
+/** The extension pages to show, each under its module's label, modules in menu order and
+ * pages without one last (Extensions). A page whose health check said no is left out. */
+export function moduleGroups(extensions: ExtensionPage[]): { group: string; page: ExtensionPage }[] {
+  const order = (m: string | undefined) => {
+    const i = MODULES.findIndex(([id]) => id === m);
+    return i < 0 ? MODULES.length : i;
+  };
+  const label = (m: string | undefined) => MODULES.find(([id]) => id === m)?.[1] ?? "Extensions";
+  return extensions
+    .filter((p) => p.shown !== false)
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => order(a.p.module) - order(b.p.module) || a.i - b.i)
+    .map(({ p }) => ({ group: label(p.module), page: p }));
 }
 
 export interface WorkspaceAccess {
@@ -119,8 +150,8 @@ export function workspaceNav(
   const ext =
     access.restricted || readOnly
       ? []
-      : extensions.map((p) => ({
-          group: "Extensions",
+      : moduleGroups(extensions).map(({ group, page: p }) => ({
+          group,
           id: `x/${p.extension}/${p.id}`,
           label: p.title,
           icon: "extension" as const,

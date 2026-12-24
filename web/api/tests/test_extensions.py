@@ -293,3 +293,62 @@ def test_rfc0207_allow_metered_needs_the_tenants_permission(
     r = c.post(f"/api/workspaces/{wid}/cli", json=body, headers=OWNER)
     assert r.status_code == 409, r.text
     assert "metered" in r.json()["detail"]
+
+
+def _modules_spec(health: list[str]) -> dict:
+    spec = _page(["lake", "status", "--json"])
+    lake = spec["extensions"][0]["pages"][0]
+    lake["module"] = "lakehouse"
+    capture = {**lake, "id": "capture", "title": "Capture", "module": "capture", "health": health}
+    spec["extensions"][0]["pages"].append(capture)
+    return spec
+
+
+def test_a_module_page_is_shown_only_when_its_health_check_says_ok(
+    setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RFC 0320 §4.1 (P7.13): a set without ekos-cdc shows no Capture."""
+    from app.routes import extensions as routes
+
+    c, wid, ran = setup
+    monkeypatch.setattr(extensions, "_cached", _modules_spec(["lake", "status", "--json"]))
+    answer = {"ok": False, "reason": "ekos-cdc is not configured"}
+
+    async def fake_read(ekos_bin, path, argv, **_):
+        ran.append(argv)
+        return answer
+
+    monkeypatch.setattr(readproc, "read_checked_json", fake_read)
+    routes._health.clear()
+    r = c.get(f"/api/workspaces/{wid}/modules", headers=READER)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [m["id"] for m in body["modules"]][:3] == ["sources", "capture", "lakehouse"]
+    pages = {p["id"]: p for p in body["pages"]}
+    assert pages["lake"]["shown"] and pages["lake"]["module"] == "lakehouse"
+    assert not pages["capture"]["shown"]
+    assert pages["capture"]["reason"] == "ekos-cdc is not configured"
+    # Cached for a minute; once cleared, a healthy answer shows it.
+    answer = {"ok": True, "reason": ""}
+    c.get(f"/api/workspaces/{wid}/modules", headers=READER)
+    assert ran.count(["lake", "status", "--json"]) == 1
+    routes._health.clear()
+    pages = {
+        p["id"]: p for p in c.get(f"/api/workspaces/{wid}/modules", headers=READER).json()["pages"]
+    }
+    assert pages["capture"]["shown"]
+
+
+def test_a_health_check_that_is_not_a_plain_read_hides_the_page_and_runs_nothing(
+    setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.routes import extensions as routes
+
+    c, wid, ran = setup
+    monkeypatch.setattr(extensions, "_cached", _modules_spec(["lake", "sync", "--json"]))
+    routes._health.clear()
+    pages = {
+        p["id"]: p for p in c.get(f"/api/workspaces/{wid}/modules", headers=READER).json()["pages"]
+    }
+    assert not pages["capture"]["shown"] and "not a read command" in pages["capture"]["reason"]
+    assert ran == []

@@ -205,7 +205,17 @@ pub struct ConsolePage {
     /// RFC 0207: selections the page keeps (a package, then a step), each filled from a source
     /// panel's rows; panels and actions use them.
     pub params: Vec<PageParam>,
+    /// RFC 0320 §4.1 (P7.13): the module the page sits in in the console's menu, one of
+    /// [`MODULES`]; empty: the general Extensions group.
+    pub module: &'static str,
+    /// RFC 0320 §4.1: whether what the page shows is installed and running — a read command with
+    /// its flags that prints `{"ok": bool, "reason": "…"}`. The console shows the page only when
+    /// it answers `ok`; empty: always shown. A module with no page shown is not in the menu.
+    pub health: Vec<&'static str>,
 }
+
+/// RFC 0320 §4.1: the console's modules, in menu order.
+pub const MODULES: &[&str] = &["sources", "capture", "lakehouse", "flow", "govern", "bi"];
 
 /// RFC 0207: a selection on a page, chosen from the rows of `source`'s table.
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize)]

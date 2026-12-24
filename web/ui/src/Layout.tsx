@@ -133,9 +133,19 @@ export function useNav(me: Me, ws: string | undefined): NavGroup[] {
     staleTime: Infinity,
     enabled: ws !== undefined,
   });
-  if (ws === undefined) return homeNav(me);
   const restricted = workspaces.data?.find((w) => w.id === ws)?.restricted === true;
-  return workspaceNav(ws, me, { restricted }, ext.data?.pages ?? []);
+  // RFC 0320 §4.1: which pages this workspace shows (each module's health check). Until it
+  // answers, a page with a check stays hidden, so a module that is not installed never flashes in.
+  const modules = useQuery({
+    queryKey: ["modules", ws],
+    queryFn: () => api<{ pages: ExtensionPage[] }>(`/workspaces/${ws}/modules`),
+    staleTime: 60_000,
+    enabled: ws !== undefined && !restricted,
+  });
+  if (ws === undefined) return homeNav(me);
+  const pages =
+    modules.data?.pages ?? (ext.data?.pages ?? []).filter((p) => (p.health ?? []).length === 0);
+  return workspaceNav(ws, me, { restricted }, pages);
 }
 
 // ── sidebar ──────────────────────────────────────────────────────────────────

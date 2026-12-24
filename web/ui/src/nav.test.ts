@@ -48,6 +48,22 @@ describe("workspace navigation", () => {
     expect(shown).toContain("Graph");
   });
 
+  it("groups extension pages by module, in menu order, and leaves out one whose check said no (RFC 0320)", () => {
+    const pages = [
+      { extension: "lakehouse", id: "trace", title: "Where a number comes from", module: "bi" },
+      { extension: "lakehouse", id: "main", title: "Lakehouse", module: "lakehouse" },
+      { extension: "lakehouse", id: "capture", title: "Capture", module: "capture", shown: true },
+      { extension: "other", id: "misc", title: "Misc" },
+    ];
+    const groups = workspaceNav("erp", writer, { restricted: false }, pages);
+    expect(groups.map((g) => g.label).slice(-4)).toEqual(["Capture", "Lakehouse", "BI", "Extensions"]);
+    const without = workspaceNav("erp", writer, { restricted: false }, [
+      ...pages.slice(0, 2),
+      { ...pages[2], shown: false },
+    ]);
+    expect(without.map((g) => g.label)).not.toContain("Capture");
+  });
+
   it("gives Schedules to writers only", () => {
     expect(labels(workspaceNav("erp", reader, { restricted: false }))).not.toContain("Schedules");
   });

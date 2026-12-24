@@ -37,6 +37,23 @@ pub fn check_page(ext: &str, page: &ConsolePage, catalogue: &[Entry]) -> Result<
         bail!("{at}: an id is lowercase letters, digits and `-`");
     }
     check_params(&at, page)?;
+    if !page.module.is_empty() && !crate::extension::MODULES.contains(&page.module) {
+        bail!(
+            "{at}: module `{}` is not one of {}",
+            page.module,
+            crate::extension::MODULES.join(", ")
+        );
+    }
+    if !page.health.is_empty() {
+        // The health check is held to a panel's rule: a read command with its own flags only.
+        let probe = Panel {
+            id: "health",
+            command: page.health.clone(),
+            view: View::Text { pointer: "/reason" },
+            ..Default::default()
+        };
+        check_panel(&format!("{at}, health"), page, &probe, catalogue)?;
+    }
     let mut seen = std::collections::BTreeSet::new();
     for panel in &page.panels {
         let at = format!("{at}, panel {}", panel.id);
@@ -391,6 +408,29 @@ mod tests {
         assert!(err.to_string().contains("not run from the web"), "{err}");
         let err = check_page("x", &page(read, vec![vec!["x", "draft"]]), &cat).unwrap_err();
         assert!(err.to_string().contains("needs `file`"), "{err}");
+    }
+
+    /// RFC 0320 §4.1: a page names one of the console's modules, and its health check is held to a
+    /// panel's rule — a read command with its own flags.
+    #[test]
+    fn a_module_is_a_known_one_and_its_health_check_only_reads() {
+        let cat = catalogue();
+        let mut p = page(vec!["x", "status", "--json"], vec![]);
+        p.module = "capture";
+        p.health = vec!["x", "status", "--json"];
+        check_page("x", &p, &cat).unwrap();
+        p.module = "attic";
+        let err = check_page("x", &p, &cat).unwrap_err();
+        assert!(err.to_string().contains("not one of"), "{err}");
+        p.module = "bi";
+        p.health = vec!["x", "sync"];
+        let err = check_page("x", &p, &cat).unwrap_err();
+        assert!(
+            err.to_string().contains("health") && err.to_string().contains("read commands"),
+            "{err}"
+        );
+        p.health = vec!["x", "status", "/etc/passwd"];
+        assert!(check_page("x", &p, &cat).is_err());
     }
 
     #[test]

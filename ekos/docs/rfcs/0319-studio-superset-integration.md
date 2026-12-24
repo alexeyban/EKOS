@@ -418,6 +418,8 @@ was the local Ollama `qwen2.5-coder:3b`, so no call was metered.
     turned writes on all 24 were listed, and turned off they were refused again;
   - the token could not flip the switch (403).
   The exit (a read tool answers through the gateway; a write tool is refused until turned on) is met.
+- **Decided by the owner (2026-12-24):** on Superset 6.1.0, agent tools run as one service user. Per-person
+  identity inside Superset follows with the release that resolves the token's user.
 - **Open:** per-person identity inside Superset waits for its next release. Superset's own RBAC for the service
   user decides what the read tools see (`list_dashboards` returned none for the Gamma user).
 
