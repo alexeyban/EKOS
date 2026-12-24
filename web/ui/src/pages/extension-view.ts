@@ -4,6 +4,17 @@ export interface ExtColumn {
   key: string; // a JSON pointer into one row (or into the panel's object, for fields)
   label: string;
   badge: boolean;
+  /** RFC 0320 §4.2: a pointer into the row to a path inside the workspace (`/bi?path=…`). */
+  link?: string;
+}
+
+/** RFC 0320 §4.2 (P7.16): an extension's link target as a console path inside workspace `ws`, or null. Only a
+ * plain absolute path is taken (`/bi?path=…`); a scheme, `//`, a backslash or whitespace is refused, so a panel
+ * cannot link out of the project or the console. */
+export function workspaceHref(ws: string, href: unknown): string | null {
+  if (typeof href !== "string" || !href.startsWith("/") || href.startsWith("//")) return null;
+  if (/[\\\s]/.test(href) || href.includes("://")) return null;
+  return `/w/${encodeURIComponent(ws)}${href}`;
 }
 
 export type ExtView =

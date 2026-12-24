@@ -142,10 +142,16 @@ export function useNav(me: Me, ws: string | undefined): NavGroup[] {
     staleTime: 60_000,
     enabled: ws !== undefined && !restricted,
   });
+  const bi = useQuery({
+    queryKey: ["bi-status"],
+    queryFn: () => api<{ enabled: boolean }>("/bi/status"),
+    staleTime: 60_000,
+    enabled: ws !== undefined,
+  });
   if (ws === undefined) return homeNav(me);
   const pages =
     modules.data?.pages ?? (ext.data?.pages ?? []).filter((p) => (p.health ?? []).length === 0);
-  return workspaceNav(ws, me, { restricted }, pages);
+  return workspaceNav(ws, me, { restricted, bi: bi.data?.enabled === true }, pages);
 }
 
 // ── sidebar ──────────────────────────────────────────────────────────────────

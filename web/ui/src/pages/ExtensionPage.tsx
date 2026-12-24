@@ -3,8 +3,8 @@
 // (a package, then a step) that panels and buttons use, and code / graph / markdown views.
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { type ReactElement, useState } from "react";
-import { useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
+import { createContext, type ReactElement, useContext, useState } from "react";
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { api, apiPost } from "../api/client";
 import { Empty, ErrorNote, PageHead, QueryView, Skeleton } from "../ui";
 import type { Me } from "../WorkspaceShell";
@@ -25,6 +25,7 @@ import {
   type ExtParam,
   type ExtView,
   withInputs,
+  workspaceHref,
 } from "./extension-view";
 import { Markdown } from "./markdown";
 
@@ -56,7 +57,13 @@ function usePanelData(ws: string, page: ExtPage, panel: ExtPanel | undefined, ch
   });
 }
 
-function Value({ col, value }: { col: ExtColumn; value: unknown }) {
+/** The workspace a page is shown in, for its link columns. */
+const Workspace = createContext("");
+
+function Value({ col, value, row }: { col: ExtColumn; value: unknown; row?: unknown }) {
+  const ws = useContext(Workspace);
+  const href = col.link ? workspaceHref(ws, at(row, col.link)) : null;
+  if (href) return <Link to={href}>{show(value)}</Link>;
   if (!col.badge) return <>{show(value)}</>;
   if (value === undefined || value === null || value === "") return <>–</>;
   return <span className={`chip small ${tone(value)}`}>{show(value)}</span>;
@@ -202,7 +209,7 @@ function TableView({
               <tr key={i}>
                 {view.columns.map((c) => (
                   <td key={c.key}>
-                    <Value col={c} value={at(row, c.key)} />
+                    <Value col={c} value={at(row, c.key)} row={row} />
                   </td>
                 ))}
               </tr>
@@ -243,10 +250,10 @@ function SelectableRow({
               title={`choose this ${sel.label.toLowerCase()}`}
               onClick={() => onSelect(sel, value)}
             >
-              <Value col={c} value={at(row, c.key)} />
+              <Value col={c} value={at(row, c.key)} row={row} />
             </button>
           ) : (
-            <Value col={c} value={at(row, c.key)} />
+            <Value col={c} value={at(row, c.key)} row={row} />
           )}
         </td>
       ))}
@@ -263,7 +270,7 @@ function FieldsView({ view, data, empty }: { view: ViewOf<"fields">; data: unkno
         <div key={f.key}>
           <dt className="muted small">{f.label}</dt>
           <dd>
-            <Value col={f} value={at(data, f.key)} />
+            <Value col={f} value={at(data, f.key)} row={data} />
           </dd>
         </div>
       ))}
@@ -511,6 +518,7 @@ export function ExtensionPage() {
   };
   const params = page.params ?? [];
   return (
+    <Workspace.Provider value={id}>
     <div className="ext-page">
       <PageHead title={page.title} sub={page.description || undefined} />
       {(params.length > 0 || page.actions.length > 0) && (
@@ -538,5 +546,6 @@ export function ExtensionPage() {
         <PanelCard key={p.id} ws={id} page={page} panel={p} chosen={chosen} onSelect={select} />
       ))}
     </div>
+    </Workspace.Provider>
   );
 }

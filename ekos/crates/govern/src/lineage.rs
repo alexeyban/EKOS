@@ -597,3 +597,68 @@ fn finish(w: Walk<'_>, root: &str, level: Level, direction: Direction, depth: us
         not_yet: NOT_YET.to_vec(),
     }
 }
+
+/// RFC 0320 §4.2 (P7.16): one BI dashboard reading a set of tables, with the charts that do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DashboardOf {
+    pub qualified_name: String,
+    pub name: String,
+    /// The BI tool's own id (the qualified name's last part).
+    pub bi_id: Option<i64>,
+    pub charts: Vec<String>,
+}
+
+/// The dashboards that read `tables` (qualified names): a chart `ReadsFrom` one of a table asset's objects and
+/// `FeedsInto` a dashboard (RFC 0319 P7.10). Each dashboard once, ordered by qualified name.
+pub fn dashboards_reading(
+    idx: &Index,
+    tables: &[String],
+    rels_of: &dyn Fn(&KirId) -> Vec<KirRelationship>,
+) -> Vec<DashboardOf> {
+    let mut out: BTreeMap<String, DashboardOf> = BTreeMap::new();
+    for t in tables {
+        let Some(a) = idx.by_qualified_name(t) else {
+            continue;
+        };
+        for obj in std::iter::once(a.object).chain(a.also.iter().copied()) {
+            for read in rels_of(&obj)
+                .iter()
+                .filter(|r| is(&r.kind, "ReadsFrom") && r.to == obj)
+            {
+                let chart = read.from;
+                let Some(chart_asset) = idx
+                    .of_object(&chart)
+                    .find(|x| x.asset_type == AssetType::Chart)
+                else {
+                    continue;
+                };
+                for feed in rels_of(&chart)
+                    .iter()
+                    .filter(|r| is(&r.kind, "FeedsInto") && r.from == chart)
+                {
+                    for d in idx
+                        .of_object(&feed.to)
+                        .filter(|x| x.asset_type == AssetType::Dashboard)
+                    {
+                        let e =
+                            out.entry(d.qualified_name.clone())
+                                .or_insert_with(|| DashboardOf {
+                                    qualified_name: d.qualified_name.clone(),
+                                    name: d.name.clone(),
+                                    bi_id: d
+                                        .qualified_name
+                                        .rsplit('/')
+                                        .next()
+                                        .and_then(|x| x.parse().ok()),
+                                    charts: vec![],
+                                });
+                        if !e.charts.contains(&chart_asset.name) {
+                            e.charts.push(chart_asset.name.clone());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.into_values().collect()
+}

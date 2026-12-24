@@ -55,6 +55,7 @@ DYNAMIC = {
     # RFC 0320 §4.3: Superset at /bi/ for any signed-in person (user or local); a token is
     # refused in the handler, and Superset's own roles decide the rest.
     *BI_ROUTES,
+    ("GET", "/api/bi/status"),  # RFC 0320 §4.2: whether /bi/ is there for this caller; no workspace
     ("GET", "/api/chat/model"),  # which chat model is set; no workspace
     # RFC 0253: a person links, lists and unlinks their own channel accounts; no workspace.
     ("POST", "/api/channels/link"),

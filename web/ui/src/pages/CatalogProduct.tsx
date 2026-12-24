@@ -5,6 +5,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { dashboardPath, useBiStatus } from "./Bi";
 import { Link, useOutletContext, useParams, useSearchParams } from "react-router-dom";
 import { api, apiPost } from "../api/client";
 import { Empty, ErrorNote, PageHead, Skeleton } from "../ui";
@@ -176,6 +177,7 @@ function Page({ workspace, me, p }: { workspace: string; me: Me; p: ProductPage 
       <Approvals p={p} />
       {mayOperate(me) && !me.read_only && <Edit workspace={workspace} me={me} p={pr} />}
       <Publish workspace={workspace} me={me} p={p} />
+      <Dashboards workspace={workspace} p={p} />
       {p.history.length > 0 && (
         <section className="card" aria-label="versions">
           <h2 className="card-label">Versions</h2>
@@ -345,6 +347,35 @@ function Publish({ workspace, me, p }: { workspace: string; me: Me; p: ProductPa
           {publish.isError && <ErrorNote error={publish.error} />}
           {publish.isSuccess && <p className="ok-line">Published as {publish.data.by}.</p>}
         </>
+      )}
+    </section>
+  );
+}
+
+/** RFC 0320 §4.2 (P7.16): the dashboards that read the product's tables (the catalog's BI assets), each
+ * linked to the BI page; the first shown in place when this install has Superset behind the console. */
+function Dashboards({ workspace, p }: { workspace: string; p: ProductPage }) {
+  const bi = useBiStatus();
+  const ds = p.dashboards ?? [];
+  if (ds.length === 0) return null;
+  const first = ds.find((d) => d.bi_id !== null && d.bi_id !== undefined);
+  return (
+    <section className="card" aria-label="dashboards">
+      <h2 className="card-label">Dashboards ({ds.length})</h2>
+      <ul>
+        {ds.map((d) => (
+          <li key={d.qualified_name}>
+            {bi.data?.enabled && d.bi_id != null ? (
+              <Link to={`/w/${workspace}/bi?path=${encodeURIComponent(dashboardPath(d.bi_id))}`}>{d.name}</Link>
+            ) : (
+              d.name
+            )}{" "}
+            <span className="muted small">{d.charts.join(", ")}</span>
+          </li>
+        ))}
+      </ul>
+      {bi.data?.enabled && first?.bi_id != null && (
+        <iframe className="bi-embed" title={`dashboard ${first.name}`} src={dashboardPath(first.bi_id, true)} />
       )}
     </section>
   );

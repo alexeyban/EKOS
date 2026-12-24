@@ -164,3 +164,11 @@ def test_a_path_cannot_leave_bi(world, client, superset) -> None:
     r = client.get("/bi/superset/%252e%252e/api", headers=as_person(world["vic"]))
     assert r.status_code == 400
     assert superset.seen == []
+
+
+def test_the_menu_learns_whether_bi_is_there_for_the_caller(world, client, superset) -> None:
+    client.cookies.clear()
+    r = client.get("/api/bi/status", headers=as_person(world["vic"]))
+    assert r.json() == {"enabled": True, "base": "/bi/"}
+    bot, _ = token(world, client, role="operator")
+    assert bot.get("/api/bi/status").json()["enabled"] is False, "a token never opens /bi/"

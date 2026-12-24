@@ -501,4 +501,22 @@ fn charts_and_dashboards_are_downstream_of_the_tables_they_read() {
     );
     assert!(!n.iter().any(|(x, _)| x.ends_with("/8")));
     assert_eq!(g.outside, 1, "the removed chart is counted, never drawn");
+
+    // RFC 0320 §4.2 (P7.16): the product page's dashboards, from the same edges.
+    let d = ekos_govern::lineage::dashboards_reading(
+        &idx,
+        &[
+            "lakehouse/gold/gold__contacts".to_string(),
+            "not/a/table".to_string(),
+        ],
+        &rels_of,
+    );
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].qualified_name, "bi/superset/dashboard/3");
+    assert_eq!(d[0].bi_id, Some(3));
+    assert_eq!(
+        d[0].charts,
+        ["Contacts per month"],
+        "the removed chart is not one"
+    );
 }

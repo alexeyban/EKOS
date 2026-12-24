@@ -993,6 +993,19 @@ pub fn products(c: &Catalog) -> Value {
 
 /// `govern_product`: the product page (RFC 0318 §4) — what it is with its terms' definitions, its contents, its
 /// quality, what it reads, its approvals, freshness as observed, how to get access, and its versions.
+/// RFC 0320 §4.2 (P7.16): the BI dashboards that read `tables`, for the product page.
+pub fn dashboards_reading(
+    c: &Catalog,
+    ledger: &dyn KnowledgeReader,
+    tables: &[String],
+) -> Vec<Value> {
+    let rels = |id: &ekos_kir::KirId| ledger.relationships_for(id).unwrap_or_default();
+    ekos_govern::lineage::dashboards_reading(&c.index, tables, &rels)
+        .into_iter()
+        .map(|d| serde_json::to_value(d).unwrap_or_default())
+        .collect()
+}
+
 pub fn product(c: &Catalog, ledger: &dyn KnowledgeReader, name: &str) -> Result<Value> {
     let (p, written) =
         find_product(c, name).ok_or_else(|| ReadError::NotFound(format!("no product {name}")))?;
@@ -1044,6 +1057,7 @@ pub fn product(c: &Catalog, ledger: &dyn KnowledgeReader, name: &str) -> Result<
         },
         "missing_for_publication": p.missing_for_publication(),
         "history": history,
+        "dashboards": dashboards_reading(c, ledger, &p.tables),
     }))
 }
 

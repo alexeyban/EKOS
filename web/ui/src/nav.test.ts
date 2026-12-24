@@ -64,6 +64,19 @@ describe("workspace navigation", () => {
     expect(without.map((g) => g.label)).not.toContain("Capture");
   });
 
+  it("puts Superset at the head of the BI group, only when the install has it (RFC 0320)", () => {
+    const pages = [
+      { extension: "lakehouse", id: "trace", title: "Where a number comes from", module: "bi" },
+      { extension: "lakehouse", id: "main", title: "Lakehouse", module: "lakehouse" },
+    ];
+    const withBi = workspaceNav("erp", writer, { restricted: false, bi: true }, pages);
+    const bi = withBi.find((g) => g.label === "BI");
+    expect(bi?.items.map((i) => i.label)).toEqual(["Superset", "Where a number comes from"]);
+    expect(bi?.items[0].to).toBe("/w/erp/bi");
+    expect(labels(workspaceNav("erp", writer, { restricted: false }, pages))).not.toContain("Superset");
+    expect(labels(workspaceNav("erp", writer, { restricted: true, bi: true }, pages))).not.toContain("Superset");
+  });
+
   it("gives Schedules to writers only", () => {
     expect(labels(workspaceNav("erp", reader, { restricted: false }))).not.toContain("Schedules");
   });

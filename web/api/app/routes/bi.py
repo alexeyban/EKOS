@@ -160,6 +160,16 @@ def _on_origin(location: str, base: str) -> str:
     return location
 
 
+@router.get("/api/bi/status")
+async def bi_status(
+    principal: Principal = Depends(authz.authenticated),
+    settings: Settings = Depends(get_settings),
+) -> dict:
+    """RFC 0320 §4.2 (P7.16): whether there is a BI module this caller may open (the menu)."""
+    enabled = bool(settings.bi_url and settings.bi_proxy_secret)
+    return {"enabled": enabled and superset_user(principal) is not None, "base": f"{PREFIX}/"}
+
+
 @router.api_route(PREFIX, methods=METHODS, include_in_schema=False)
 @router.api_route(PREFIX + "/{path:path}", methods=METHODS, include_in_schema=False)
 async def bi(

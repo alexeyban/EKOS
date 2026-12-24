@@ -145,6 +145,9 @@ fn check_view(at: &str, view: &View) -> Result<()> {
             check_pointer(rows, at)?;
             for c in columns {
                 check_pointer(c.key, at)?;
+                if !c.link.is_empty() {
+                    check_pointer(c.link, at)?;
+                }
             }
         }
         View::Fields { fields } => {

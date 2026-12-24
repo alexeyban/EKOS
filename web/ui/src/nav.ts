@@ -113,6 +113,8 @@ export function moduleGroups(extensions: ExtensionPage[]): { group: string; page
 export interface WorkspaceAccess {
   /** The caller sees only part of the workspace (RFC 0181). */
   restricted: boolean;
+  /** RFC 0320 §4.2: the install has a BI module this caller may open (`/api/bi/status`). */
+  bi?: boolean;
 }
 
 function groupsOf(items: (NavItem & { group: string })[]): NavGroup[] {
@@ -147,7 +149,7 @@ export function workspaceNav(
     operateEnd < 0 ? [...pages, ...schedules] : [...pages.slice(0, operateEnd), ...schedules, ...pages.slice(operateEnd)];
   // RFC 0198: extension pages; a restricted reader sees none (their commands read the whole
   // workspace), nor does a read-only showcase.
-  const ext =
+  const ext: (NavItem & { group: string })[] =
     access.restricted || readOnly
       ? []
       : moduleGroups(extensions).map(({ group, page: p }) => ({
@@ -157,6 +159,12 @@ export function workspaceNav(
           icon: "extension" as const,
           to: `${base}/x/${p.extension}/${p.id}`,
         }));
+  // RFC 0320 §4.2 (P7.16): Superset itself leads the BI group, after the modules before it.
+  if (access.bi && !access.restricted && !readOnly) {
+    const superset = { group: "BI", id: "bi", label: "Superset", icon: "dashboard" as const, to: `${base}/bi` };
+    const at = ext.findIndex((e) => e.group === "BI" || e.group === "Extensions");
+    ext.splice(at < 0 ? ext.length : at, 0, superset);
+  }
   return groupsOf([...withSchedules, ...ext]);
 }
 

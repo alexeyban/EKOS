@@ -130,6 +130,8 @@ export interface ProductPage {
   };
   missing_for_publication: string[];
   history: { at: string; by: string; status: string; published_by: string | null }[];
+  /** RFC 0320 §4.2 (P7.16): the BI dashboards that read the product's tables. */
+  dashboards?: { qualified_name: string; name: string; bi_id?: number | null; charts: string[] }[];
 }
 
 /** What each list is called on the page, in a reader's words. */

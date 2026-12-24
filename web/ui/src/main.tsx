@@ -195,6 +195,11 @@ const router = createBrowserRouter([
             lazy: () => import("./pages/Commands").then((m) => ({ Component: m.Commands })),
           },
           {
+            // RFC 0320 §4.2 (P7.16): Superset framed in the shell, deep links by `?path=`.
+            path: "bi",
+            lazy: () => import("./pages/Bi").then((m) => ({ Component: m.Bi })),
+          },
+          {
             // RFC 0198: pages declared by the binary's extensions.
             path: "x/:ext/:page",
             lazy: () =>

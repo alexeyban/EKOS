@@ -298,6 +298,10 @@ pub struct Column {
     pub label: &'static str,
     /// Show the value as a status badge (its tone comes from the value, RFC 0198 §1).
     pub badge: bool,
+    /// RFC 0320 §4.2 (P7.16): a pointer into the same row to a path **inside the workspace** (`/bi?path=…`); the
+    /// console prefixes `/w/<id>` and refuses anything else, so a panel can link only within the project.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub link: &'static str,
 }
 
 impl Column {
@@ -306,6 +310,7 @@ impl Column {
             key,
             label,
             badge: false,
+            link: "",
         }
     }
 
@@ -314,6 +319,17 @@ impl Column {
             key,
             label,
             badge: true,
+            link: "",
+        }
+    }
+
+    /// The value as a link to the workspace path at `href` (a pointer into the row).
+    pub fn link(key: &'static str, label: &'static str, href: &'static str) -> Self {
+        Self {
+            key,
+            label,
+            badge: false,
+            link: href,
         }
     }
 }
