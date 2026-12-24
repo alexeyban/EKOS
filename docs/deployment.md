@@ -330,6 +330,31 @@ has a daily allowance: `mcp_metered_per_person_per_day` (default 5) for a signed
 limits its own users (**Settings → Public demo**). The console chat never offers this tool. With
 one `[[databases]]` entry the agent probes that database read-only; it never runs the answer.
 
+### EKOS Studio on one machine: `ekos studio` (RFC 0320)
+
+```bash
+ekos studio init                  # every module of the set; --modules, --profile native|trino, --target laptop|server, --bi-port
+ekos studio doctor                # before: set, ports, memory, disk, docker, the image digest, secrets, cookies
+ekos studio up                    # the console, and Superset as a loopback container; waits for every module
+ekos studio status --json         # per module: component, version, healthy, why not
+```
+
+- **What `init` writes** in `<home>/control/studio/`:
+  - `studio.toml` and a copy of the set it follows;
+  - `superset_config.py`, written once: edit it freely, and `rewrite_superset_config = true` in an answers file
+    writes it again;
+  - `secrets/EKOS_CONSOLE_BI_PROXY_SECRET` and `secrets/SUPERSET_SECRET_KEY` (0600, directory 0700).
+
+  It also sets `bi_url` in `console.toml`, and `mode = "local"` on a laptop. A server keeps the sign-in `ekos setup`
+  gave it.
+- **Secrets** never go on a command line or into the keychain:
+  - the console's launcher reads the `EKOS_CONSOLE_*` files at every start;
+  - Superset gets its key and the proxy secret through `docker run -e` from the environment.
+- **Superset** listens on 127.0.0.1 only. `doctor` fails the install if Superset answers on this machine's outward
+  address.
+- **The set** is a candidate until it is published (`doctor` says which components are not pinned yet). The compose
+  file and the Helm chart are generated from it in P7.19.
+
 ### Superset at /bi/, signed in by the console (RFC 0320)
 
 The console serves Superset on its own origin at `/bi/`, and people sign in once, to the console.

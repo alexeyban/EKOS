@@ -312,3 +312,83 @@ and compiler are RFC 0318 and P6.17–P6.18.
   test objects were removed.
 - **Mapping console groups to these roles** is the deployment's `AUTH_ROLES_MAPPING` (`"analysts": ["Gamma",
   "ekos:analysts"]`), so the console's group claim reaches the role.
+
+### 9.4 P7.16, 2026-12-24 (framing, embedded dashboards, deep links; EKOS a0765ddb, 7774b482; ekos-lakehouse e1a037b, 2ac3e7a)
+
+- **The BI page** (`/w/<id>/bi`, menu item "Superset" at the head of the BI group, shown when `/api/bi/status` says this
+  caller may open BI) frames `?path=`. Only a plain path under `/bi/` is framed: no other origin, `..`, `//` or
+  whitespace.
+- **Deep links, mart → dashboard:** the marts page's panel "Dashboards on this mart" (`lakehouse marts dashboards`)
+  links each dashboard into the BI page. An extension column may link only to a path inside its workspace
+  (`Column::link`; the console prefixes `/w/<id>` and refuses anything else).
+- **Deep links, dashboard → mart:** with `console-pages-url`, the health header gives "in EKOS: <mart>, …" for each
+  gold mart the dashboard's charts read.
+- **Found live: framed Superset does not follow a link out of its frame.** The page shares the console's origin. Once
+  the frame loads, the BI page catches a plain click on a same-origin `/w/…` link and opens that page in the console.
+- **A product page** lists the dashboards that read its tables (`ekos_govern::lineage::dashboards_reading`, over
+  P7.10's edges) and embeds the first with `?standalone=1`, the same way.
+- **Live (Dolibarr):**
+  - from the mart page to dashboard 2, framed with no second sign-in;
+  - from its header's `sales_by_product_month` link back to the mart page, in the console's own window;
+  - the product page embeds the dashboard.
+  The exit is met.
+- **Found live: the panel passed the console's 20-second limit.** `ekos_read::govern::load` rebuilds the catalog on
+  every call, 13 s on 83,210 objects. The lakehouse commands now read the cached catalog (0.9 s). The first read after
+  an `INDEX_VERSION` change still rebuilds it once.
+
+### 9.5 P7.17, 2026-12-24 (search across modules; EKOS a44ac9a4)
+
+- **The palette** adds two groups:
+  - Catalog: the govern search, without columns, covering source tables, every layer, marts, products and terms,
+    each to its catalog page;
+  - Charts: `type=chart`, each opening in the BI page, or on its catalog page without BI.
+- **A chart's search text** now holds the names it reads (P7.10's `dataset` and `reads`), so a table's name finds its
+  charts. `INDEX_VERSION` is 20.
+- **Live (Dolibarr):** `sales_by_product_month` found:
+  - in Catalog, the gold table (layer `source`), the product, the mart and the `gold__` model;
+  - in Charts, "Sales Per Month" first, which opened `/bi/explore/?slice_id=1` framed.
+  The exit is met. The other two charts follow on shared words (`by`, `month`): ranking, not filtering.
+
+### 9.6 P7.18, 2026-12-24 (the set and `ekos studio init | up | status | doctor`; EKOS 516a725d; ekos-lakehouse 760dea0)
+
+- **The set** is `crates/cli/studio/studio-set.toml`, compiled into the binary: `2026.12-rc1`, a candidate.
+  - Superset is pinned by its repo digest (`ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32@sha256:5320b8…`).
+  - The binaries and PostgreSQL are not pinned yet, so the set cannot be published, and `check_set` refuses a
+    published set with an unpinned component.
+  - Modules: ekos provides sources and govern, ekos-lakehouse lakehouse and flow, ekos-cdc capture, superset bi.
+- **The install** is `<home>/control/studio/`: `studio.toml`, a copy of the set followed, `superset_config.py` (written
+  once; the person's to edit) and `secrets/`.
+  - One file per variable (directory 0700, files 0600), as RFC 0232's `EKOS_SECRETS_DIR`.
+  - The console's launcher reads the `EKOS_CONSOLE_*` ones at every start. Superset gets its own through the child's
+    environment (`docker run -e NAME`), never on a command line.
+  - Nothing goes to the keychain: `up` must work for a service account and in tests.
+- **`init`** is answers → a pure plan → files, as `setup`. A laptop's console gets `mode = "local"`. A server keeps the
+  sign-in `ekos setup` configured; init refuses a server that has none.
+  - Targets `laptop` and `server` install on this machine: the console as a process, Superset as a loopback container.
+  - `kubernetes` and `azure` are refused as not built (P7.19, P7.22). The compose file for `server` is P7.19.
+- **`up`** starts what is not running. A new Superset container is migrated and initialised once (`superset db
+  upgrade`, `superset init`). Then `up` waits for every module.
+- **`status`** gives per module: component, version, health, and why not.
+  - "Served" means the running binary has the module's pages. Whether a module is configured stays per project:
+    the console's page health checks (§4.1).
+- **`doctor`** checks:
+  - the set's integrity, the binary checksum and image digest against the set;
+  - ports, memory and disk;
+  - secret permissions and the console's `bi_url`;
+  - Superset not reachable on the machine's outward address: §4.2's trust rests on it. It is checked only while
+    Superset answers, and "not checked" is a warning, never a pass;
+  - Superset's cookie name and path.
+- **Classes, a change to §4.5:**
+  - `init` and `up` are `local`, not admin: a console page that rewrites or starts the install it runs in has no
+    sensible meaning;
+  - `status` and `doctor` are `read`.
+- **The Flow module had no page** (Phase 5 built none). ekos-lakehouse adds `lakehouse graph show | runs | health` and
+  a Flow page: the graph, assets by kind, ekos-flow's runs, and the pipeline's steps.
+- **Live:** on a fresh home with the lakehouse binary, `studio init` → `doctor` → `up` (35 s, with Superset created,
+  migrated and initialised) gave all six modules healthy:
+  - bi, capture, flow, govern, lakehouse, sources;
+  - `doctor` passed with warnings only (a candidate set, unpinned binaries);
+  - one console sign-in reached Superset as the signed-in person;
+  - a forged `X-EKOS-User` sent straight to Superset was refused (401).
+  The exit, "a fresh server from init to every module healthy", is met on one machine. A separate server is P7.19's
+  compose file.

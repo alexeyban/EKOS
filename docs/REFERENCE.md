@@ -3635,6 +3635,15 @@ a Vite + React app (`web/ui/`).
 - **Superset at `/bi/`** (RFC 0320): with `bi_url` and `bi_proxy_secret` set, the console serves Superset on its
   own origin and signs people in once. Superset trusts the console's identity only with the shared secret, an API
   token never gets a Superset session, and signing out of the console ends access (setup in `docs/deployment.md`).
+- **BI in the console** (RFC 0320): the BI page frames Superset (`/w/<id>/bi?path=/bi/…`). A mart page lists the
+  dashboards reading it, a dashboard's health header links back to its marts (`console-pages-url`), and a product page
+  embeds its dashboards. The command palette searches the catalog (assets of every layer, products, terms) and the
+  charts that read what you typed.
+- **`ekos studio`** (RFC 0320): `init` writes an install of the Studio set the binary follows (`studio.toml`, Superset's
+  configuration, shared secrets under `control/studio/secrets`, the console's `bi_url`). `up` starts the console and
+  Superset (a loopback container, initialised once) and waits for every module. `status` reports each module's
+  component, version and health. `doctor` checks the set, ports, memory, disk, secrets, cookies, and that Superset is
+  not exposed.
 - **Modules** (RFC 0320): an extension page names its module (Sources, Capture, Lakehouse, Flow, Govern, BI)
   and may name a health check, a read command answering `{"ok", "reason"}`. The sidebar groups extension pages
   by module, and leaves out a page whose check says no in that workspace (`GET /api/workspaces/<id>/modules`,

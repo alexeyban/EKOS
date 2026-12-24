@@ -7875,12 +7875,17 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [x] P7.12 Superset's MCP behind the gateway: `superset_<tool>`, 15 read / 9 write tools by fixed list, writes per workspace switch (off; `PUT /api/workspaces/<id>/superset-mcp`), query allowance; ekos-superset image with fastmcp (00b2c96). Live: a read tool answered through the gateway; writes refused until on (RFC 0319 §9.7)
 - [ ] P7.12 identity (owner accepted the service user on 6.1.0, 2026-12-24): Superset 6.1.0 runs every MCP tool as `MCP_DEV_USERNAME` (the JWT is checked but never mapped to a user); move to the release that resolves the JWT user (upstream `master` does) and drop the service user
 - [x] P7.13 modules in the menu: `ConsolePage.module` + `.health`, `GET /api/workspaces/<id>/modules`, the sidebar grouped by module; ekos-lakehouse Capture page (`lakehouse cdc overview|health`, preflight kept). Live: Dolibarr shows Capture with lag, idemsales (no ekos-cdc) none (RFC 0320 §9.1)
-- [ ] P7.13 rest: a Flow page to mount (none built in Phase 5); discovery from the set's manifest (P7.18); capture start/stop through ekos-flow
+- [x] P7.13 rest, Flow page: `lakehouse graph show | runs | health` and a Flow page in module `flow` (ekos-lakehouse 760dea0)
+- [ ] P7.13 rest: capture start/stop through ekos-flow; the menu reading the set's manifest (today `studio status` reads it, the menu reads pages + health)
 - [x] P7.14 the /bi/ proxy and one sign-in: console route `/bi` (people only, `X-EKOS-*` stripped and set, no console credentials forwarded, only `ekos_bi_*` cookies back, session bound to its person), shared secret checked by ekos-superset `EkosProxyUser`, groups → roles by `EkosSecurityManager` (aa07c8d). Live: one sign-in reached a framed dashboard; sign-out closes /bi/; a forged header without the secret is no one (RFC 0320 §9.2)
 - [ ] Upstream issues (owner's): Superset 6.1 under SUPERSET_APP_ROOT requests the logo at `/bi/bi/static/…`; `RECAPTCHA_PUBLIC_KEY` KeyError with `AUTH_USER_REGISTRATION` and no recaptcha
-- [ ] P7.14 rest: Dex end-to-end with the BI module (`deploy/e2e/run.sh`); `ekos studio doctor`'s outside-reachability check (P7.18)
+- [ ] P7.14 rest: Dex end-to-end with the BI module (`deploy/e2e/run.sh`)
 - [x] P7.15 policies to Superset: one enforcement point (the endpoint), Superset as the person's role, `ekos:` roles synced with drift put back. Live: a column hashed for an analyst and clear for a steward, at the endpoint and in Superset (RFC 0320 §9.3)
-- [ ] P7.16–P7.24 (lanes B, C, proof)
+- [x] P7.16 framing and deep links: BI page `/w/<id>/bi?path=/bi/…`, `Column::link`, `lakehouse marts dashboards`, health header links back to marts (`console-pages-url`), product pages list and embed their dashboards, same-origin links in the frame open in the console. Live on Dolibarr both ways (RFC 0320 §9.4)
+- [x] P7.17 palette search across modules: Catalog and Charts groups; a chart's search text holds what it reads (INDEX_VERSION 20). Live: a mart's name found its table, product, mart, model and chart (RFC 0320 §9.5)
+- [x] P7.18 set manifest `crates/cli/studio/studio-set.toml` (2026.12-rc1, candidate) and `ekos studio init | up | status | doctor`. Live: fresh home → every module healthy (RFC 0320 §9.6)
+- [ ] P7.18 rest: pin the binaries' checksums and PostgreSQL's digest when the set is published (release step); skip rewriting an unchanged `bi_url`
+- [ ] P7.19–P7.24 (compose and Helm from the manifest, upgrade/backup/restore, desktop, Azure, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
