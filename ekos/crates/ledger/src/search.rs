@@ -255,6 +255,18 @@ fn append_relaxed_band(
     }
 }
 
+/// Tantivy merges segments on background threads that outlive a dropped `IndexWriter` unless
+/// waited for. A merge still writing into the directory made the next writable open's wipe
+/// ([`rebuild_stale_schema`], a content-version change) fail with `DirectoryNotEmpty` — seen as a
+/// flaky test in CI, and possible for two commands run back to back. Closing waits for them.
+impl Drop for SearchIndex {
+    fn drop(&mut self) {
+        if let Some(writer) = self.writer.take() {
+            let _ = writer.wait_merging_threads();
+        }
+    }
+}
+
 impl SearchIndex {
     /// Open (or create) the index under `dir`, acquiring the writer lock.
     /// Returns the index and the last transaction it has seen (`TxId(0)`-
