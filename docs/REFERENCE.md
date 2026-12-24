@@ -3627,6 +3627,11 @@ a Vite + React app (`web/ui/`).
     bar; clicking a box re-roots the graph there; every edge also as a list. `GET
     /api/workspaces/<id>/catalog/lineage` runs `ekos govern lineage --json … -- <name>`.
 
+- **Policies enforced** (RFC 0318 §5.1): `ekos govern policy compile` compiles the approved, unexpired policies with
+  the catalog's labels (deny by default: a labelled column is masked unless a grant names it). EKOS Lakehouse's
+  `lakehouse policies compile` writes the SQL endpoint's file, and the endpoint filters rows and masks columns per
+  role inside the scan. Superset reads the endpoint as each person's role, and `lakehouse dashboards access` keeps
+  its `ekos:<group>` roles.
 - **Superset at `/bi/`** (RFC 0320): with `bi_url` and `bi_proxy_secret` set, the console serves Superset on its
   own origin and signs people in once. Superset trusts the console's identity only with the shared secret, an API
   token never gets a Superset session, and signing out of the console ends access (setup in `docs/deployment.md`).

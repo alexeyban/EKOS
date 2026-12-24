@@ -7879,7 +7879,8 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [x] P7.14 the /bi/ proxy and one sign-in: console route `/bi` (people only, `X-EKOS-*` stripped and set, no console credentials forwarded, only `ekos_bi_*` cookies back, session bound to its person), shared secret checked by ekos-superset `EkosProxyUser`, groups → roles by `EkosSecurityManager` (aa07c8d). Live: one sign-in reached a framed dashboard; sign-out closes /bi/; a forged header without the secret is no one (RFC 0320 §9.2)
 - [ ] Upstream issues (owner's): Superset 6.1 under SUPERSET_APP_ROOT requests the logo at `/bi/bi/static/…`; `RECAPTCHA_PUBLIC_KEY` KeyError with `AUTH_USER_REGISTRATION` and no recaptcha
 - [ ] P7.14 rest: Dex end-to-end with the BI module (`deploy/e2e/run.sh`); `ekos studio doctor`'s outside-reachability check (P7.18)
-- [ ] P7.15–P7.24 (lanes B, C, proof)
+- [x] P7.15 policies to Superset: one enforcement point (the endpoint), Superset as the person's role, `ekos:` roles synced with drift put back. Live: a column hashed for an analyst and clear for a steward, at the endpoint and in Superset (RFC 0320 §9.3)
+- [ ] P7.16–P7.24 (lanes B, C, proof)
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
@@ -7943,8 +7944,9 @@ Development:
 - [ ] P6.15 slice 2: enforcement is P6.17 (compiler, endpoint roles, row filters, masks, `min_group_size`, access-decision audit facts); expiry notifications; a person's own requests on the catalog home; removing a mask in an edit (masks are added or changed today); policy conflicts (two policies on one target with different masks)
 - [x] P6.16 slice 1, OpenLineage in: `ekos import openlineage` + console `POST /api/openlineage/<tenant>/<project>` (operate, rate-limited, ≤ 1 MiB); events redacted, only names and counts kept (dropped facets named, planted values tested); one `OpenLineageRun` per run; datasets matched to one asset or external (`Layer::External`); imported edges on the lineage page at table and column level, contradictions with compiled edges listed; Catalog → OpenLineage runs (devlog_429)
 - [ ] P6.16 slice 2, OpenLineage out: ekos-flow step events (START/terminal, input/output datasets, `columnLineage`, quality assertions) and ekos-cdc (a running job per source, dataset versions per snapshot); HTTP transport with a spool, file per run; events validated against the pinned OpenLineage JSON schema; contradictions as RFC 0172 conflicts in the ledger (today listed on the page only)
-- [ ] P6.17 policy compiler; row filters and column masks at the SQL endpoint; audit (second release step)
-- [ ] P6.18 Superset synchronisation (second release step)
+- [x] P6.17 first slice: policy compiler (`ekos_govern::compile`, `ekos govern policy compile`), row filters and column masks at the SQL endpoint (`lakehouse policies compile`, `[endpoint] policies`), deny by default for labelled columns (RFC 0318 §10.1)
+- [ ] P6.17 rest: `min_group_size`; an audit fact per access decision; the gold publication check; product tables invisible without a grant; expiry notifications
+- [x] P6.18 first slice: Superset reads the endpoint as the person's role (ekos-superset `endpoint_user`); `lakehouse dashboards access` keeps `ekos:<group>` roles, drift put back
 - [ ] P6.19 SKOS, DCAT, data contracts
 - [ ] P6.20 Purview import
 - [ ] P6.21 publishing to OpenMetadata or DataHub (one-day check first)

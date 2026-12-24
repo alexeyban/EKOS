@@ -291,3 +291,24 @@ and compiler are RFC 0318 and P6.17–P6.18.
   (`APP_ICON` prefixed twice). Filing it is the owner's call.
 - **Not yet:** the BI page in the shell and deep links (P7.16); `ekos studio doctor`'s check that Superset is
   unreachable from outside (P7.18); the end-to-end run with Dex (§6).
+
+### 9.3 P7.15, 2026-12-24 (policies to Superset; with RFC 0318's P6.17/P6.18 slice, §10.1 there)
+
+- **One enforcement point.** Superset does not filter rows or mask columns itself. It reads the SQL endpoint as
+  the signed-in person's role (`ekos_superset.endpoint.endpoint_user` as `DB_CONNECTION_MUTATOR`: the first mapped
+  Superset role the person holds picks the endpoint user, else the configured default), and the endpoint applies the
+  compiled policies for every client alike.
+- **Roles.** `lakehouse dashboards access` keeps `ekos:<group>` roles: `database_access` on the endpoint connection
+  and `datasource_access` on the datasets the group's grants reach. A permission changed in Superset's screens is
+  drift, put back at the next run. An `ekos:` role no grant names is emptied.
+- **Live (a scratch copy of the native Dolibarr estate; Lakekeeper and RustFS; the Dolibarr Superset in proxy mode;
+  test persons only):**
+  - at the endpoint, `doli_dolibarr.llx_societe`: no grant gave email and phone `null` over 277 rows; the
+    analysts' grant gave 161 customers with email hashed and phone partial; the stewards' gave email in clear;
+  - in Superset, `/api/v1/chart/data` on a dataset of the endpoint connection gave `test-analyst` the hash and 161
+    rows, and `test-steward` the clear address and 277 rows;
+  - drift: a dataset permission removed by hand was put back.
+  The exit (a classified column is masked for a restricted reader in Superset and at the SQL endpoint) is met. The
+  test objects were removed.
+- **Mapping console groups to these roles** is the deployment's `AUTH_ROLES_MAPPING` (`"analysts": ["Gamma",
+  "ekos:analysts"]`), so the console's group claim reaches the role.

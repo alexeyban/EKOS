@@ -370,6 +370,26 @@ ENABLE_PROXY_FIX = True
 - **Its REST API** keeps its own sign-in (`/bi/api/v1/security/login`), for the lakehouse's automations. Point
   their `superset-url` at `…/bi`.
 
+### Policies in Superset, through the SQL endpoint (RFC 0318 §5.1)
+
+Superset applies no row filter or mask of its own: it reads the EKOS SQL endpoint as the signed-in person's role,
+and the endpoint applies the compiled policies (`lakehouse policies compile`, `[endpoint] policies`).
+
+```python
+from ekos_superset.endpoint import endpoint_user as DB_CONNECTION_MUTATOR
+EKOS_ENDPOINT_ADDRESSES = ["lake-endpoint:5433"]
+EKOS_ENDPOINT_ROLES = {"ekos:stewards": ("stewards", "EKOS_LAKE_STEWARDS_PASSWORD"),
+                       "ekos:analysts": ("analysts", "EKOS_LAKE_ANALYSTS_PASSWORD")}
+EKOS_ENDPOINT_DEFAULT = ("bi", "EKOS_LAKE_BI_PASSWORD")   # anyone else: the most restricted role
+AUTH_ROLES_MAPPING = {"analysts": ["Gamma", "ekos:analysts"], "stewards": ["Gamma", "ekos:stewards"]}
+```
+
+- The first role of `EKOS_ENDPOINT_ROLES` the person holds picks the endpoint user. A missing password refuses the
+  query rather than falling back to another user.
+- `lakehouse dashboards access` (with `superset-endpoint-database-id` and `superset-access = true`) keeps the
+  `ekos:<group>` roles: access to the endpoint connection and to the datasets the grants reach. A change in
+  Superset's screens is put back.
+
 ### Superset's MCP tools through the gateway (RFC 0319)
 
 The gateway can also offer Superset's own MCP service (`superset mcp run`, in the EKOS Superset

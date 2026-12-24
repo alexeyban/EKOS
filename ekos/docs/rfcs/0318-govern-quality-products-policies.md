@@ -189,3 +189,31 @@ holds by construction. Each item has its action: assign an owner, approve a term
 1. **Step one:** rules, scores, products, health, DCAT and data contracts.
 2. **Step two:** policies, enforcement and requests. They are released only when the query-shape tests pass at the
    endpoint and in Superset.
+
+## 10. Log
+
+### 10.1 P6.17 and P6.18, first slice, 2026-12-24 (EKOS 33530560, f99721bd; ekos-lakehouse c6fccf4; ekos-superset 8f24f36)
+
+- **The compiler** (`ekos_govern::compile`, `ekos govern policy compile`) reads approved, unexpired policies with the
+  catalog's labels:
+  - each grant goes to a group, over the tables its target reaches (product, asset, label, domain);
+  - drafts, changed, expired and withdrawn policies, and grants to a person, are listed as not compiled;
+  - `resolve` is the one rule every enforcement point applies. Rows: those any grant admits (`(f1) OR (f2)`).
+    Columns: a labelled column is `null` unless a grant names it, or one of its labels, with a kinder mask (§5:
+    deny by default).
+- **The SQL endpoint** (ekos-lakehouse `lake-endpoint`, `[endpoint] policies`; the file from
+  `lakehouse policies compile`, tables named as the lake serves them):
+  - a role's table with a rule is served through a guarded table, whose scan filters the rows and puts each masked
+    column's expression in its place before anything above sees it (§5.1's plan rewrite at the scan);
+  - `hash` is SHA-256 in hex and `partial` the first two characters plus `***`; a missing value stays missing.
+- **Superset** (§5.1, P6.18):
+  - it reads the endpoint as the person's role, through ekos-superset's `endpoint_user` (`DB_CONNECTION_MUTATOR`);
+  - `lakehouse dashboards access` keeps `ekos:<group>` roles: endpoint connection access and the datasets the
+    grants reach. A hand change is drift, put back. Row-level security is not mirrored into Superset, because the
+    endpoint applies it for every client.
+- **The query-shape tests (§9 step two)** pass at the endpoint (a filter on the clear value matches nothing; an
+  aggregate sees only the mask) and through Superset (a scratch copy of the native Dolibarr estate: the same column
+  hashed for an analyst and clear for a steward, a row filter giving 161 of 277 rows). RFC 0320 §9.3 has the run.
+- **Not yet:** `min_group_size`; an audit fact per access decision (the endpoint logs the role and the policies
+  that applied); the gold publication check; a product's tables invisible without a grant (schemas still decide
+  visibility); expiry notifications.
