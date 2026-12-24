@@ -88,6 +88,18 @@ locals {
   }
 }
 
+# EKOS Studio (RFC 0320 §4.7): the set's generated values, and secrets made here (they live in Terraform state, as
+# the module's other generated secrets do). EKOS_FLOW_STATE names the chart's PostgreSQL Service of release `ekos`.
+locals {
+  studio_values = var.studio ? yamldecode(file("${path.module}/../../../studio/values-studio.yaml")).studio : null
+}
+
+resource "random_password" "studio" {
+  for_each = var.studio ? toset(["SUPERSET_SECRET_KEY", "EKOS_CONSOLE_BI_PROXY_SECRET", "POSTGRES_PASSWORD"]) : toset([])
+  length   = 48
+  special  = false
+}
+
 resource "helm_release" "ekos" {
   count            = local.aks
   name             = "ekos"
@@ -124,7 +136,14 @@ resource "helm_release" "ekos" {
       enabled = var.domain != ""
       host    = var.domain
     }
-  })], var.helm_values)
+    })], var.studio ? [yamlencode({
+    studio = merge(local.studio_values, {
+      secrets = merge(
+        { for k, p in random_password.studio : k => p.result },
+        { EKOS_FLOW_STATE = "postgres://ekos:${random_password.studio["POSTGRES_PASSWORD"].result}@ekos-postgres:5432/ekos?options=-csearch_path%3Dflow" },
+      )
+    })
+  })] : [], var.helm_values)
 
   lifecycle {
     # A domain makes the console's address (and the OIDC redirect) https://<domain>; what serves

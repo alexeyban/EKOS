@@ -368,3 +368,39 @@ run "external_secret_names_are_checked" {
   }
   expect_failures = [var.external_secrets]
 }
+
+# RFC 0320 §4.7 (P7.22): the Studio set on AKS — the chart's Studio part on, its secrets generated here.
+run "studio_on_kubernetes_turns_the_charts_studio_part_on" {
+  command = plan
+  variables {
+    compute = "kubernetes"
+    studio  = true
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.ekos[0].values[1]).studio.enabled == true
+    error_message = "the chart's Studio part is on."
+  }
+  assert {
+    condition     = length(yamldecode(helm_release.ekos[0].values[1]).studio.superset.image.tag) > 0
+    error_message = "Superset's image comes from the set's values."
+  }
+  assert {
+    condition = alltrue([for k in ["SUPERSET_SECRET_KEY", "EKOS_CONSOLE_BI_PROXY_SECRET", "POSTGRES_PASSWORD", "EKOS_FLOW_STATE"] :
+    contains(keys(yamldecode(helm_release.ekos[0].values[1]).studio.secrets), k)])
+    error_message = "every Studio secret is generated."
+  }
+  assert {
+    condition     = yamldecode(helm_release.ekos[0].values[0]).image.repository != yamldecode(helm_release.ekos[0].values[1]).studio.superset.image.repository
+    error_message = "the console image stays the module's own."
+  }
+}
+
+run "studio_is_refused_off_kubernetes" {
+  command = plan
+  variables {
+    compute = "vm"
+    studio  = true
+  }
+  expect_failures = [var.studio]
+}

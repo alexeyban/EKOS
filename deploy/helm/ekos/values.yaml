@@ -118,6 +118,9 @@ studio:
   enabled: false
   set: ""
   secretName: ekos-studio
+  # SUPERSET_SECRET_KEY, EKOS_CONSOLE_BI_PROXY_SECRET, POSTGRES_PASSWORD, EKOS_FLOW_STATE: the chart creates the Secret
+  # from these when given (a deployer that generates them, e.g. the Azure module); empty: the Secret exists already.
+  secrets: {}
   superset:
     image:
       repository: ghcr.io/alexeyban/ekos-superset

@@ -228,3 +228,13 @@ variable "helm_values" {
   type        = list(string)
   default     = []
 }
+
+variable "studio" {
+  description = "EKOS Studio (RFC 0320 §4.7): Superset under the console's /bi/ and one PostgreSQL, from the set's generated Helm values (deploy/studio/values-studio.yaml). Kubernetes only for now."
+  type        = bool
+  default     = false
+  validation {
+    condition     = !var.studio || var.compute == "kubernetes"
+    error_message = "studio = true needs compute = \"kubernetes\" (the chart's Studio part); the VM and Container Apps forms of the Studio set are not built yet."
+  }
+}
