@@ -107,13 +107,48 @@ impl Ekos {
         }
     }
 
+    /// Runs `ekos studio <args>`: its exit success and standard output.
+    fn studio(&self, args: &[&str]) -> Result<(bool, String)> {
+        let mut cmd = Command::new(&self.program);
+        cmd.arg("studio").args(args).stdin(Stdio::null());
+        no_window(&mut cmd);
+        let out = cmd
+            .output()
+            .with_context(|| format!("running {}", self.program.display()))?;
+        Ok((
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        ))
+    }
+
+    /// Whether the home is an EKOS Studio install (RFC 0320 §4.4): `ekos studio status` answers. An `ekos`
+    /// from before Studio has no such command, and the home is the console alone.
+    pub fn is_studio(&self) -> bool {
+        self.studio(&["status", "--json"]).is_ok_and(|(ok, _)| ok)
+    }
+
+    /// Start the console; in a Studio install `ekos studio up`, which also starts Superset on this laptop
+    /// (RFC 0320 §4.7). Superset failing to start (no container runtime) leaves Studio without BI, a valid
+    /// install: only a console that does not answer is an error.
     pub fn start(&self) -> Result<()> {
+        if self.is_studio() {
+            let _ = self.studio(&["up", "--json", "--wait", "180"])?;
+            if self.status()?.running() {
+                return Ok(());
+            }
+            bail!("`ekos studio up` did not start the console (see `ekos studio doctor`)");
+        }
         self.console(&["start"]).map(drop)
     }
 
     /// `ekos console stop --json`: stops only when no run is in progress (RFC 0261 §2.3). Returns
     /// whether it stopped; a refusal is not an error, the console just keeps running.
     pub fn stop_if_idle(&self) -> Result<bool> {
+        // A Studio install stops Superset too, after the console (`ekos studio down`, the same refusal).
+        if self.is_studio() {
+            let (ok, out) = self.studio(&["down", "--json"])?;
+            return Ok(stopped_from(&out, ok));
+        }
         let mut cmd = Command::new(&self.program);
         cmd.args(["console", "stop", "--json"]).stdin(Stdio::null());
         no_window(&mut cmd);
