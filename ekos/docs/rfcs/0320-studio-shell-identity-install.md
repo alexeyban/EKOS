@@ -129,6 +129,24 @@ Only a set that passed the end-to-end run of the plan's section 7 is published.
 profile (native, or Trino), and the target (laptop, server, Kubernetes, Azure). `init` is written over RFC 0185's
 `setup`: same answers file, same pure plan and `Effects` apply, so tests start no services.
 
+#### 4.4.1 Amendment, 2026-12-25: a checksum per target, and where a published set lives
+
+Found when EKOS 1.9.0 was released and the set's binaries were to be pinned:
+
+- **One checksum cannot pin a component built for six targets.** A binary component may carry `sha256_targets`, a
+  table from release target to checksum, beside the single `sha256`. `ekos studio doctor` compares the running
+  program with its own target's entry and falls back to `sha256`. A target the table does not list is not pinned.
+- **The checksum is the program's, not its archive's.** `doctor` hashes the running program, so `SHA256SUMS`
+  (archives) is not the source. `scripts/studio-set-checksums.sh <repository> <tag> <program>` checks each plain
+  archive against `SHA256SUMS`, opens it and prints the table.
+- **The built-in set never pins its own `ekos` component.** A program cannot hold its own checksum, and the console
+  image holds that program, so it cannot hold its own digest either. A stale digest under a new version would make
+  compose pull the old image under the new tag, so both stay empty in `crates/cli/studio/studio-set.toml`.
+- **A published set is therefore a file of the release**, read with `ekos studio init --set` and
+  `ekos studio upgrade --set`. The built-in set stays a candidate.
+- **A set with `sha256_targets` is not read by EKOS 1.9.0** (unknown keys are refused), so the first published set
+  needs the release after it.
+
 ### 4.5 Commands
 
 | Command | What it does | Built on |
@@ -498,3 +516,17 @@ and compiler are RFC 0318 and P6.17–P6.18.
   - the final demo video. Its files are made here when asked; posting is the owner's.
 - **Also:** `ekos console start`'s messages now go through `start_reporting`, so `ekos studio up --json` prints one
   JSON document. Found while measuring.
+
+### 9.12 After the 1.9.0 release, 2026-12-25 (pinning the set: what is done, what waits)
+
+- **EKOS 1.9.0 is published** (GitHub release, `ekos` and `ekos-bin` on PyPI, image `ghcr.io/alexeyban/ekos:1.9.0`,
+  index digest `sha256:1e40980c6a4b5df12f4207c279c6bcc9dac69a16223e5ea124ed82954b114f05`).
+- **Built:** `sha256_targets` and `host_target` (§4.4.1), `scripts/studio-set-checksums.sh`. Run on 1.9.0 it gives
+  six checksums for `ekos`; on ekos-lakehouse 0.2.0, one (musl — its glibc build ships only as a full package).
+- **The set cannot be published yet.** Three things are missing:
+  - ekos-cdc has no release, so `capture` has nothing to pin;
+  - ekos-lakehouse 0.2.0 predates the Studio pages (Flow, marts ↔ dashboards); the set needs its next release;
+  - the release that reads `sha256_targets` (1.9.0 does not).
+- **PostgreSQL was already pinned** in §9.7; the open item named it by mistake.
+- **Found on the way:** `SHA256SUMS` in 1.8.3 and 1.9.0 has CR LF on the two lines the Windows jobs wrote, so
+  `sha256sum -c` cannot find those files. `release.yml` now strips the CR; the published files are unchanged.

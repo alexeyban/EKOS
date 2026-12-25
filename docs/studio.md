@@ -17,8 +17,26 @@ A Studio **set** names the exact version of every component, and the binary is b
 | `postgres` | (compose and Kubernetes) | image digest |
 
 A set is published only after the end-to-end run passes on it. Until then it is a **candidate**, and
-`ekos studio doctor` says which components are not pinned yet. The current set is `2026.12-rc1`, a candidate: the
-binaries are pinned at release.
+`ekos studio doctor` says which components are not pinned yet. The current set is `2026.12-rc1`, a candidate.
+
+A binary is pinned by one checksum per release target, the checksum of the program itself:
+
+```toml
+[components.ekos.sha256_targets]
+x86_64-unknown-linux-gnu = "6410a772…"
+aarch64-apple-darwin = "3f1f32eb…"
+```
+
+`ekos studio doctor` compares the running program with the entry for its own target. The set built into a binary
+never pins that binary or its image (a program cannot hold its own checksum), so a published set comes as a file
+with the release and is given with `--set`:
+
+```bash
+scripts/studio-set-checksums.sh alexeyban/EKOS v1.9.0 ekos   # the table, from a published release
+ekos studio init --set studio-set.toml
+```
+
+Not published yet: ekos-cdc has no release, and the set needs the next ekos-lakehouse release.
 
 ## One machine (a laptop or a server)
 

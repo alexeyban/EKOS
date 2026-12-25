@@ -1161,7 +1161,9 @@ jobs:
 
           # `sort` rather than `cat`: the glob order is locale-dependent, so this keeps SHA256SUMS
           # byte-identical when the same tag is rebuilt.
-          sort "${sums[@]}" > SHA256SUMS
+          # The Windows jobs write their lines with PowerShell, which ends them CR LF; `sha256sum -c` then
+          # looks for a file named "….zip\r" (1.8.3 and 1.9.0 shipped two such lines).
+          sort "${sums[@]}" | tr -d '\r' > SHA256SUMS
           rm -f "${sums[@]}"
 
           echo "Release contains ${#archives[@]} archives:"

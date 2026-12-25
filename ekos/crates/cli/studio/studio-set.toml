@@ -9,7 +9,10 @@ migrations = ["console", "flow", "catalog", "superset"]
 # The two earlier sets this one upgrades from. The first set has none.
 upgrade_from = []
 
-# The console: the release that carries /bi/ and `ekos studio` (1.8.3 has neither). Pinned when it is published.
+# The console: the release that carries /bi/ and `ekos studio` (1.8.3 has neither). Never pinned here: a program
+# cannot hold its own checksum, nor the image that holds it its own digest (RFC 0320 §4.4.1). The published set, a
+# file of the release, pins both — the binary per target in `[components.ekos.sha256_targets]`
+# (`scripts/studio-set-checksums.sh`).
 [components.ekos]
 version = "1.9.0"
 modules = ["sources", "govern"]

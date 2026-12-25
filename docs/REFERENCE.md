@@ -3646,7 +3646,9 @@ a Vite + React app (`web/ui/`).
   not exposed. `init --target server` writes a compose file (console, Superset, one PostgreSQL), and
   `--target kubernetes` writes values for the chart's Studio part. `backup`, `restore` and `upgrade` keep and move an
   install: checksummed backups; upgrades in a fixed order, rolled back on any failure (`--rehearse-rollback` tries
-  it). `down` stops the console (when idle) and Superset. The guide is `docs/studio.md`.
+  it). `down` stops the console (when idle) and Superset. A set pins a binary by one checksum per release target
+  (`sha256_targets`; `scripts/studio-set-checksums.sh` prints the table from a published release), and a published
+  set is a file of the release, given with `--set`. The guide is `docs/studio.md`.
 - **Modules** (RFC 0320): an extension page names its module (Sources, Capture, Lakehouse, Flow, Govern, BI)
   and may name a health check, a read command answering `{"ok", "reason"}`. The sidebar groups extension pages
   by module, and leaves out a page whose check says no in that workspace (`GET /api/workspaces/<id>/modules`,

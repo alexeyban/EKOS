@@ -60,9 +60,12 @@ pub struct Component {
     pub version: String,
     /// The console modules this component provides (`extension::MODULES`).
     pub modules: Vec<String>,
-    /// A binary, pinned by `sha256`. A component may also be an image.
+    /// A binary, pinned by `sha256` (one build) or by `sha256_targets` (a checksum per target triple, of the
+    /// program itself and not of its archive). A component may also be an image.
     pub binary: bool,
     pub sha256: String,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub sha256_targets: BTreeMap<String, String>,
     /// An image (`registry/name:tag`), pinned by `digest`.
     pub image: String,
     pub digest: String,
@@ -76,6 +79,49 @@ impl Component {
         } else {
             format!("{}@{}", self.image, self.digest)
         }
+    }
+
+    /// The checksum the set pins for a build of this component for `target`: its target's entry, else the one
+    /// `sha256`; empty when the set pins none for it.
+    pub fn checksum_for(&self, target: &str) -> &str {
+        self.sha256_targets
+            .get(target)
+            .map_or(self.sha256.as_str(), String::as_str)
+    }
+
+    /// Whether the binary is pinned: one checksum, or one per target for at least one target, all well formed.
+    fn binary_pinned(&self) -> bool {
+        if self.sha256_targets.is_empty() {
+            is_hex64(&self.sha256)
+        } else {
+            self.sha256_targets.values().all(|v| is_hex64(v))
+                && (self.sha256.is_empty() || is_hex64(&self.sha256))
+        }
+    }
+}
+
+/// The targets a release is built for (`.github/workflows/release.yml`): the names `sha256_targets` may use.
+pub const RELEASE_TARGETS: [&str; 6] = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+];
+
+/// The release target this program was built for; empty for any other build.
+pub fn host_target() -> &'static str {
+    use std::env::consts::{ARCH, OS};
+    let musl = cfg!(target_env = "musl");
+    match (ARCH, OS, musl) {
+        ("x86_64", "linux", false) => "x86_64-unknown-linux-gnu",
+        ("x86_64", "linux", true) => "x86_64-unknown-linux-musl",
+        ("aarch64", "linux", false) => "aarch64-unknown-linux-gnu",
+        ("x86_64", "macos", _) => "x86_64-apple-darwin",
+        ("aarch64", "macos", _) => "aarch64-apple-darwin",
+        ("x86_64", "windows", _) => "x86_64-pc-windows-msvc",
+        _ => "",
     }
 }
 
@@ -100,7 +146,7 @@ impl StudioSet {
         self.components
             .iter()
             .filter(|(_, c)| {
-                (c.binary && !is_hex64(&c.sha256))
+                (c.binary && !c.binary_pinned())
                     || (!c.image.is_empty()
                         && !c.digest.strip_prefix("sha256:").is_some_and(is_hex64))
             })
@@ -111,6 +157,36 @@ impl StudioSet {
 
 fn is_hex64(s: &str) -> bool {
     s.len() == 64 && s.as_bytes().iter().all(u8::is_ascii_hexdigit)
+}
+
+/// What is wrong with how a component is pinned.
+fn check_pins(name: &str, c: &Component, out: &mut Vec<String>) {
+    if !c.binary && !c.sha256.is_empty() {
+        out.push(format!(
+            "{name}: `sha256` pins a binary; set `binary = true` or pin the image by `digest`"
+        ));
+    }
+    if !c.binary && !c.sha256_targets.is_empty() {
+        out.push(format!(
+            "{name}: `sha256_targets` pins a binary; set `binary = true`"
+        ));
+    }
+    for (target, sum) in &c.sha256_targets {
+        if !RELEASE_TARGETS.contains(&target.as_str()) {
+            out.push(format!(
+                "{name}: `{target}` is not a release target (one of {})",
+                RELEASE_TARGETS.join(", ")
+            ));
+        }
+        if !is_hex64(sum) {
+            out.push(format!(
+                "{name}: the checksum for {target} is not 64 hex digits"
+            ));
+        }
+    }
+    if !c.binary && c.image.is_empty() {
+        out.push(format!("{name}: neither a binary nor an image"));
+    }
 }
 
 /// What is wrong with a set, in words; empty when it is well formed.
@@ -144,14 +220,7 @@ pub fn check_set(s: &StudioSet) -> Vec<String> {
                 ));
             }
         }
-        if !c.binary && !c.sha256.is_empty() {
-            out.push(format!(
-                "{name}: `sha256` pins a binary; set `binary = true` or pin the image by `digest`"
-            ));
-        }
-        if !c.binary && c.image.is_empty() {
-            out.push(format!("{name}: neither a binary nor an image"));
-        }
+        check_pins(name, c, &mut out);
     }
     let mut last = None;
     for m in &s.migrations {
@@ -1706,7 +1775,7 @@ pub fn doctor_facts(home: &Path, fx: &dyn StudioEffects) -> Result<DoctorFacts> 
         set_problems: check_set(&set),
         published: set.published,
         unpinned: set.unpinned(),
-        ekos_pin: ekos.sha256,
+        ekos_pin: ekos.checksum_for(host_target()).to_string(),
         binary_sha256: exe.as_deref().and_then(file_sha256),
         with_bi: studio.bi.is_some(),
         console_port: conf.port,
@@ -1829,6 +1898,63 @@ mod tests {
         assert!(!open.contains(&"postgres".to_string()));
         let sup = &s.components["superset"];
         assert_eq!(sup.pinned_image(), format!("{}@{}", sup.image, sup.digest));
+    }
+
+    #[test]
+    fn a_binary_is_pinned_by_one_checksum_or_by_one_per_target() {
+        let sum = "ab".repeat(32);
+        let mut s = set();
+        let ekos = s.components.get_mut("ekos").unwrap();
+        ekos.digest = format!("sha256:{sum}");
+        assert!(s.unpinned().contains(&"ekos".to_string()));
+
+        let ekos = s.components.get_mut("ekos").unwrap();
+        ekos.sha256_targets
+            .insert("x86_64-unknown-linux-gnu".into(), sum.clone());
+        ekos.sha256_targets
+            .insert("aarch64-apple-darwin".into(), "cd".repeat(32));
+        assert!(check_set(&s).is_empty(), "{:?}", check_set(&s));
+        assert!(!s.unpinned().contains(&"ekos".to_string()));
+        let ekos = &s.components["ekos"];
+        assert_eq!(ekos.checksum_for("x86_64-unknown-linux-gnu"), sum);
+        assert_eq!(ekos.checksum_for("aarch64-apple-darwin"), "cd".repeat(32));
+        assert_eq!(
+            ekos.checksum_for("x86_64-pc-windows-msvc"),
+            "",
+            "a target the set does not list is not pinned"
+        );
+
+        // The text form, and that a set without the table reads and writes as before.
+        let text = toml::to_string(&s).unwrap();
+        assert!(text.contains("[components.ekos.sha256_targets]"), "{text}");
+        assert_eq!(StudioSet::parse(&text).unwrap(), s);
+        assert!(!toml::to_string(&set()).unwrap().contains("sha256_targets"));
+
+        let ekos = s.components.get_mut("ekos").unwrap();
+        ekos.sha256_targets
+            .insert("riscv64-linux".into(), "x".into());
+        s.components
+            .get_mut("superset")
+            .unwrap()
+            .sha256_targets
+            .insert("x86_64-unknown-linux-gnu".into(), sum);
+        let p = check_set(&s).join("\n");
+        for want in [
+            "`riscv64-linux` is not a release target",
+            "the checksum for riscv64-linux is not 64 hex digits",
+            "superset: `sha256_targets` pins a binary",
+        ] {
+            assert!(p.contains(want), "{want} missing in:\n{p}");
+        }
+        assert!(s.unpinned().contains(&"ekos".to_string()));
+    }
+
+    #[test]
+    fn this_build_is_a_release_target_or_names_none() {
+        let t = host_target();
+        assert!(t.is_empty() || RELEASE_TARGETS.contains(&t), "{t}");
+        #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+        assert_eq!(t, "x86_64-unknown-linux-gnu");
     }
 
     #[test]
