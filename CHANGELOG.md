@@ -2,6 +2,77 @@
 
 ## Unreleased
 
+## v1.9.0 — 2026-12-25
+
+Everything built since v1.8.3: 167 commits. Each RFC's own document says what was measured.
+
+**EKOS Studio** (RFC 0319, 0320)
+- `ekos studio init | up | status | doctor | down | backup | restore | upgrade`: the console, the lakehouse
+  modules and Apache Superset 6.1.0, installed and started together from one release set
+  (`studio-set.toml`). Secrets are files that only their owner can read.
+  - On a laptop, Superset runs as a local container. Without a container runtime, Studio starts without BI.
+  - `init --target server | kubernetes` writes Docker Compose files or Helm values. These use one
+    PostgreSQL, with a schema for each store, and publish only the console.
+  - `upgrade` takes a backup first, applies migrations in order, and rolls back if the smoke test fails.
+- Console: Superset at `/bi/` behind the console, signed in once. A BI page with deep links. Dashboards on data
+  product pages. A palette that searches every module. An extension page names its module and hides a module
+  that is not installed or not running.
+- Console MCP gateway: Superset's own tools as `superset_<tool>`. Reads need the read right; writes need the
+  owner to turn them on.
+- Helm chart: `studio.*` values. Azure Terraform module: `studio = true` on AKS.
+- Desktop app: starts and stops through `ekos studio up | down` when the home has a Studio install.
+- Guide: `docs/studio.md`.
+
+**ekos-govern, the governance catalog** (RFC 0315–0318, first slices)
+- `ekos govern search | asset | home | lineage | health`, and MCP `ekos_govern_search | asset | lineage`.
+  Assets have stable ids across source, script, bronze, silver, gold and BI.
+- Catalog contents:
+  - domains, owners and stewards;
+  - a glossary with versioned terms;
+  - sensitivity labels from the PII review, propagated through lineage;
+  - quality scores from the pipeline's own checks;
+  - data products from approved mart specifications.
+- Access policies and requests with a two-person rule. `ekos govern policy compile` turns approved policies
+  into grants, which ekos-lakehouse's SQL endpoint and Superset enforce.
+- `ekos import openlineage`: other tools' run events become imported lineage.
+- Approvals and confirmations are human-only.
+- Console pages: Catalog, Glossary, lineage, quality, products, health and access.
+
+**Sources and languages**
+- T-SQL scripts and routines, statement by statement; SQL Server DDL and `MS_Description` (RFC 0321).
+- MySQL and MariaDB (RFC 0323):
+  - scripts, stored programs and schema history;
+  - a live catalog, probes and profiling;
+  - the table model ekos-cdc replays (`ddl-replay`).
+- PHP: classes, methods, the SQL they run, and Dolibarr's model (RFC 0324).
+- PostgreSQL 18 catalogs. An extension's own objects belong to the extension.
+
+**Documentation** (RFC 0292–0298)
+- `ekos docs generate --layout data-project`: one documentation tree for a data project. It holds:
+  - data models at three levels and a data dictionary;
+  - governance and decision records;
+  - solution architecture and operations;
+  - a machine-readable twin.
+- `ekos docs check`, with `--readability` rules R1–R15. Optional narration, checked against its sources.
+
+**Text-to-SQL and evaluation**
+- `ekos eval critic`: the BIRD-CRITIC benchmark (RFC 0274).
+- A sourced reference of each dialect's functions, with lint rule L015 (RFC 0275).
+- Data conventions measured from the data, query shapes and verified queries (RFC 0276, 0277).
+
+**ETL migration** (RFC 0278–0291, in ekos-lakehouse; the kinds and the Talend reader here)
+- Talend: generic JDBC components are database components, and job items outside `process/` are read.
+- `VerificationRun` and `TalendTranslation` kinds.
+
+**Fixes**
+- Closing a search index waits for its merge threads.
+- A live database that is back in an earlier state is read as the latest build saw it.
+- One Oracle connection is made at a time.
+- dbt models and sources are never identity candidates.
+- The console marks a chained run "succeeded" when every stage succeeded.
+- `/bi/` paths cannot leave `/bi/`.
+- `calamine` 0.39 and `serde_json` 1.0.157 (RUSTSEC-2026-0628, -0649, -0650).
+
 ## v1.8.3 — 2026-12-02
 
 - Prompt caching for text-to-SQL (RFC 0273). With `[llm] prompt-cache = true`, the Anthropic

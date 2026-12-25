@@ -7895,7 +7895,9 @@ Spike notes: `docs/plans/ekos-studio-spikes.md`.
 - [x] P7.22 Azure module `studio = true` on AKS (chart's Studio part, generated secrets, `studio.secrets` in the chart); files only (RFC 0320 §9.10)
 - [ ] P7.22 rest: Studio on Container Apps and on a VM; deploy the offer (owner's approval)
 - [x] P7.24 footprint on a laptop (cold 36 s, warm 7.8 s, console 141 MiB, Superset 235 MiB idle) and `docs/studio.md` (RFC 0320 §9.11)
-- [ ] P7.23 section-7 run from the published installer on three targets; P7.24 rest: pipeline-run memory, Trino profile, the final demo video; release 1.9.0 and publish the set (owner's consent)
+- [x] Desktop app starts/stops through `ekos studio up|down` (89ba9204, built in a container; devlog_443)
+- [x] v1.9.0 (2026-12-25): released (devlog_443)
+- [ ] P7.23 section-7 run from the published installer on three targets; P7.24 rest: pipeline-run memory, Trino profile, the final demo video; pin the set to 1.9.0 and publish it
 
 ## Development and documentation plan (2026-12-23, `~/Pictures/EKOS development and documentation plan.md`)
 
