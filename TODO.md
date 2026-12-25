@@ -8012,7 +8012,7 @@ Stage A (one host, three containers) is done: evidence in ekos-lakehouse `spikes
 - [x] P8.3, stage A: one Iceberg table per engine (Sail through the REST catalog; Ballista by "cluster computes, client commits"), read back by iceberg-rust, pyiceberg and the other cluster
 - [x] P8.4, stage A: TPC-H scale factor 10, 22 of 22 on both, 21 answers equal (query 1: last digit of two decimal averages)
 - [x] P8.5, stage A: `FINDINGS.md` with a go-on for both; RFC 0327 (`distributed` profile) drafted
-- [ ] Article 1 and the demo video, "first run" (the plan's accuracy rules: one host, not a benchmark, not a profile yet)
+- [x] Article 1 and the demo video, "first run": drafted and recorded 2026-12-25, **not published** — article `~/PycharmProjects/ekos-article-distributed-first-run.md` (+ `-teaser.md`); video `~/PycharmProjects/ekos-distributed-demo/video/` (8 min 28 s, `.srt`, thumbnail, `descriptions.md`) and `short/video/` (1 min 12 s)
 - [ ] P8.2 rest: the generated dbt tests on a cluster; V1–V3 on Sail (needs a canonical form for Spark SQL)
 - [ ] P8.3 in full (stage B): the matrix, delete files in the executors, two writers, a killed executor, Trino as reader
 - [ ] P8.4 in full (stage C): three machines, scale factor 100, four configurations, `native` and `trino` as base lines
