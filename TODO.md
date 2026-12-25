@@ -8002,3 +8002,19 @@ Development:
 - [ ] P5.21 conformance against Dagster on iDempiere and Dolibarr
 - [ ] P5.22 failure and recovery suite; a week of simulated schedule
 - [ ] P5.23 measurements, docs, migration guide, demo
+
+## Phase 8, the distributed engine profile (plan `~/Pictures/Distributed engine profile Phase 8 plan.md`, 2026-12-23; RFC 0327 draft, RFC 0328 to come)
+
+Stage A (one host, three containers) is done: evidence in ekos-lakehouse `spikes/distributed` (`README.md`, `FINDINGS.md`), devlog_445. After it the lane returns to Oracle CDC; stages B to D are scheduled between CDC milestones.
+
+- [x] P8.1 bring-up: Ballista 56.0.0 (Compose) and Sail 0.8.0 (kind, three nodes) over Lakekeeper and RustFS; versions pinned, manual steps listed
+- [x] P8.2, stage A: the iDempiere demo's 853 native-profile models on both; upstream Ballista 848 as written, Sail 0 (quoted names); Ballista 54.1.0 built with `lakehouse-engine`'s functions 853 as written, rows equal, V1–V3 853 of 853, planted change 468 of 468
+- [x] P8.3, stage A: one Iceberg table per engine (Sail through the REST catalog; Ballista by "cluster computes, client commits"), read back by iceberg-rust, pyiceberg and the other cluster
+- [x] P8.4, stage A: TPC-H scale factor 10, 22 of 22 on both, 21 answers equal (query 1: last digit of two decimal averages)
+- [x] P8.5, stage A: `FINDINGS.md` with a go-on for both; RFC 0327 (`distributed` profile) drafted
+- [ ] Article 1 and the demo video, "first run" (the plan's accuracy rules: one host, not a benchmark, not a profile yet)
+- [ ] P8.2 rest: the generated dbt tests on a cluster; V1–V3 on Sail (needs a canonical form for Spark SQL)
+- [ ] P8.3 in full (stage B): the matrix, delete files in the executors, two writers, a killed executor, Trino as reader
+- [ ] P8.4 in full (stage C): three machines, scale factor 100, four configurations, `native` and `trino` as base lines
+- [ ] P8.5 rest: RFC 0327 accepted or refused after stages B and C; RFC 0328 (Spark SQL source dialect)
+- [ ] P8.6–P8.10 the profile; P8.11–P8.14 the Spark SQL dialect; P8.15 the full demo
