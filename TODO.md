@@ -8018,3 +8018,17 @@ Stage A (one host, three containers) is done: evidence in ekos-lakehouse `spikes
 - [ ] P8.4 in full (stage C): three machines, scale factor 100, four configurations, `native` and `trino` as base lines
 - [ ] P8.5 rest: RFC 0327 accepted or refused after stages B and C; RFC 0328 (Spark SQL source dialect)
 - [ ] P8.6–P8.10 the profile; P8.11–P8.14 the Spark SQL dialect; P8.15 the full demo
+
+## Demo video "One number" (plan `~/Pictures/ekos-one-number-video-plan.md`; devlog_446)
+
+- [x] V1–V10: recorded 2026-12-26 on the Dolibarr estate with EKOS Witness; animated cut 6 min 5 s, plain cut, 67 s trailer, thumbnail, descriptions, evidence bundle in `~/PycharmProjects/ekos-one-number/video/` — **not published**
+- [ ] Owner: watch it and give timestamps for scenes to redo; publish
+- [ ] ekos-superset: push `6af273b772` (Ask page under `SUPERSET_APP_ROOT`) and publish the next image; add a check that asks a question through the `/bi` proxy
+- [ ] `dashboards sync`: say why a dashboard is not covered (a chart on a dataset Ask did not publish) instead of "no longer in Superset"
+- [ ] `dashboards sync` / `trace --superset-chart`: record the columns of a chart on a physical dataset (a saved metric), so it can be traced
+- [ ] `dashboards adopt`: keep the charts traceable (the bundle's measure alias against the mart's measure name)
+- [ ] `dashboards change` on DuckDB gold: reconcile a change to what a chart counts without Trino (with P7.7's open point)
+- [ ] `dashboards change --text`: the 7B local model fails on plain wording; a retry returns the cached failure
+- [ ] Console: the Extraction page's plan panel overflows at 1280 px
+- [ ] Dolibarr estate: the review sign-off and the plan's approval by a person (C4) are still open; the video shows them waiting
+
