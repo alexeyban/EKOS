@@ -100,6 +100,32 @@ passed. Against `6.1.0-ekos.32` under `/bi` the check fails on every request. 20
   the console image with the defect. `deploy/studio/*` regenerated, `deploy/helm/ekos/values.yaml` moved.
 - `studio_upgrade.rs` tests: `.32` meant "the built-in set's image" everywhere and is now `.33`; `.31` and
   `.30` are the earlier sets of the fixtures and stay.
+- Published 2026-12-29: tag `v1.9.1` on `76063403`, 16 assets + `SHA256SUMS` (every checksum checked after
+  download), `ekos` and `ekos-bin` 1.9.1 on PyPI, image `ghcr.io/alexeyban/ekos:1.9.1`
+  (`sha256:7362995a5652d84fb96f2d794865c081ce6044b56aeaa48aa4b2b3d1776c93d8`). The macOS jobs were cancelled
+  three times for lack of a runner ("not acquired by Runner of type hosted"); `gh run rerun <id> --failed`
+  four attempts in all, no job failed for a real reason.
+
+---
+
+## Known issues
+
+### v1.9.0 and earlier — fixed in v1.9.1
+
+- **The PII name rule** gave no class to a column whose name runs `SSN` or `DOB` together with another word
+  (`CustomerSSN`, `EMPLOYEESSN`, `PATIENTDOB`, `ssn1`). For a number or date column with such a name, a profile
+  of a live database could keep the column's smallest and largest value in the artifacts, the compiled model
+  and the ledger, and the PII review did not list the column. What to do: the v1.9.1 section of
+  `CHANGELOG.md` (upgrade, re-open the PII review, rebuild a workspace that profiled such a column).
+- **Ask (AI) under `/bi`** in EKOS Studio: every question ended in "Request failed" with image
+  `6.1.0-ekos.32`. Fixed in `6.1.0-ekos.33`, which the 1.9.1 set pins.
+
+### v1.9.1 — open
+
+- `ShipAddress` and similar names are labelled as an IP address (`ip` + `address` across a word boundary).
+- A lower-cased camelCase name with the fragment in a middle word (`customerssnhash`) has no class.
+  Both are `TODO.md` item 1a.
+- Under `/bi` the Superset logo image is broken (seen in the Ask check, not investigated).
 
 ---
 
