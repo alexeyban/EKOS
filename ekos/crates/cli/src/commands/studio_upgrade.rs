@@ -690,9 +690,9 @@ mod tests {
     fn earlier(name: &str, image: &str) -> String {
         studio::BUILT_IN_SET
             .replace("set = \"2026.12-rc1\"", &format!("set = \"{name}\""))
-            .replace("ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32", image)
+            .replace("ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.33", image)
             .replace(
-                "digest = \"sha256:5320b81a36229f0e7ca3e082eda316e93cf5d5df28173e6ad1aa4ab47fff58b1\"",
+                "digest = \"sha256:1189cd165dc2a342463f6b8c67d553a4600dba54f170009bff33710290fdc0a8\"",
                 "digest = \"\"",
             )
     }
@@ -796,7 +796,7 @@ mod tests {
             );
             assert_eq!(
                 fx.runs(),
-                ["ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32"],
+                ["ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.33"],
                 "{name}: the new image"
             );
             let (st, set) = read_install(dir.path()).unwrap();
@@ -839,7 +839,7 @@ mod tests {
         assert_eq!(
             fx.runs(),
             [
-                "ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32",
+                "ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.33",
                 "ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.31"
             ],
             "the new image, then the old one again"

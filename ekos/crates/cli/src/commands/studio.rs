@@ -2122,7 +2122,7 @@ mod tests {
                 || rows[1].reason.contains("ekos-cdc build")
         );
         assert!(rows[2].healthy);
-        assert_eq!(rows[2].version, "1.9.0");
+        assert_eq!(rows[2].version, "1.9.1");
         let ok = module_rows(
             &st,
             &s,

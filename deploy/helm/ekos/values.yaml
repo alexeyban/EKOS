@@ -124,7 +124,7 @@ studio:
   superset:
     image:
       repository: ghcr.io/alexeyban/ekos-superset
-      tag: "6.1.0-ekos.32"
+      tag: "6.1.0-ekos.33"
       pullPolicy: IfNotPresent
     resources:
       requests: {cpu: 500m, memory: 1Gi}

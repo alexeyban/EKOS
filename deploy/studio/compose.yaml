@@ -5,7 +5,7 @@
 name: ekos-studio
 services:
   console:
-    image: ghcr.io/alexeyban/ekos:1.9.0
+    image: ghcr.io/alexeyban/ekos:1.9.1
     restart: unless-stopped
     ports:
       - "127.0.0.1:${EKOS_PORT:-8000}:8000"
@@ -25,7 +25,7 @@ services:
       superset:
         condition: service_healthy
   superset:
-    image: ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32@sha256:5320b81a36229f0e7ca3e082eda316e93cf5d5df28173e6ad1aa4ab47fff58b1
+    image: ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.33@sha256:1189cd165dc2a342463f6b8c67d553a4600dba54f170009bff33710290fdc0a8
     restart: unless-stopped
     environment:
       SUPERSET_APP_ROOT: /bi

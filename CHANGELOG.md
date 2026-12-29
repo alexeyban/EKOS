@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## v1.9.1 — 2026-12-29
+
+**Security: columns the PII name rule missed**
+- Up to 1.9.0 the rule that classifies a column by its name gave `ssn` and `dob` a class only as a whole word
+  between separators (`customer_ssn`, `SSN`). Names in camelCase or run together had no class: `CustomerSSN`,
+  `EMPLOYEESSN`, `SSNNumber`, `EmployeeDOB`, `PATIENTDOB`, `ssn1`, `dob2`.
+- What that meant: for a number or date column with such a name, a profile of a live database
+  (`[[databases]] profile`, and `ekos migrate profile`) could keep the column's smallest and largest value. Those are real values, and they were written into the artifacts, the compiled model and the
+  ledger. The PII review, the sensitivity labels and the masks built from them did not list the column. Text
+  values were never kept, for any column.
+- Now a short fragment matches a word that starts or ends with it, and the words of a name are split at
+  camelCase boundaries too. No name that had a class lost it. Other rules are unchanged. Some names that are not
+  personal now have a class (`ISSN`); a person can downgrade a label.
+- **Who is affected:** anyone who, with 1.9.0 or earlier, profiled a live database, or built policies or masks
+  from the PII review, where a column name runs `SSN` or `DOB` together with another word.
+- **What to do:**
+  1. Upgrade, then open the PII review (`ekos review show pii`): the review cache and the governance index are
+     rebuilt, and the missed columns appear as new items. A signed PII review becomes outdated when they do.
+  2. If such a column was profiled, its bounds are in that workspace's ledger. The ledger is append-only and
+     has no delete: build a new workspace from the sources with 1.9.1, then delete the old one together with its
+     backups, and with the exports and documents published from it (estate pages, RDF and Ossie exports, the
+     documentation twin).
+  3. Check the policies and masks that were compiled from the old review.
+
+**EKOS Studio**
+- Ask (AI) under `/bi`: every question ended in "Request failed", and the "Open dashboard" link left Superset.
+  The Ask page now builds its requests and that link under the app root. The set pins the image with the fix,
+  `ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.33`.
+- A Studio set pins a binary by one checksum per release target (`sha256_targets`), so one published set serves
+  every platform. `SHA256SUMS` has no carriage returns.
+
 ## v1.9.0 — 2026-12-25
 
 Everything built since v1.8.3: 167 commits. Each RFC's own document says what was measured.

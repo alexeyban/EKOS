@@ -7914,7 +7914,8 @@ Documentation (ekos.dev, site repository e36fec9, 02969e3, 2d71d1f; **deployed 2
 
 Development:
 
-- [ ] 1. PII name rule: split camelCase, match `SSN`/`DOB` at the end of all-caps names (`common/src/pii.rs`): `CustomerSSN`, `EMPLOYEESSN`, `PATIENTDOB`, `ssn1` classified, `ss_net_profit` not
+- [x] 1. PII name rule: `ssn`/`dob` at a word edge, camelCase split (`common/src/pii.rs`): `CustomerSSN`, `EMPLOYEESSN`, `SSNNUMBER`, `PATIENTDOB`, `ssn1` classified, `ss_net_profit` not; 1.9.0 measured writing such bounds on PostgreSQL (v1.9.1, devlog_447)
+- [ ] 1a. PII name rule: `ShipAddress` is labelled an IP address (`ipaddr` in `shipaddress`); a lower-cased camelCase name with the fragment in a middle word (`customerssnhash`) is not matched
 - [ ] 2. Equivalence in CI on Pagila; every estate before a release (ekos-lakehouse `tools/equivalence`)
 - [ ] 3. Differential query test, Trino against native: casts and `NOT (… AND …)` filters over real tables (the two lost-row cases)
 - [x] 4. Upstream faults: all three already reported and fixed upstream — DataFusion #23095 (released in 56.0.0), apache/datafusion-iceberg #36 (casts) and #44 (`NOT (… AND …)`) on `main`, unreleased (0.12.0: #85). Nothing filed (duplicates); links on the compatibility page and in `session.rs` / `casts.rs` (lakehouse 4173baf)
@@ -8023,7 +8024,7 @@ Stage A (one host, three containers) is done: evidence in ekos-lakehouse `spikes
 
 - [x] V1–V10: recorded 2026-12-26 on the Dolibarr estate with EKOS Witness; animated cut 6 min 5 s, plain cut, 67 s trailer, thumbnail, descriptions, evidence bundle in `~/PycharmProjects/ekos-one-number/video/` — **not published**
 - [ ] Owner: watch it and give timestamps for scenes to redo; publish
-- [ ] ekos-superset: push `6af273b772` (Ask page under `SUPERSET_APP_ROOT`) and publish the next image; add a check that asks a question through the `/bi` proxy
+- [x] ekos-superset: `6af273b772` + `63de53c48f` (the dashboard link too) pushed, image `6.1.0-ekos.33` published and pinned; `scripts/ask-check.py` asks through the `/bi` proxy and at the root (devlog_447)
 - [ ] `dashboards sync`: say why a dashboard is not covered (a chart on a dataset Ask did not publish) instead of "no longer in Superset"
 - [ ] `dashboards sync` / `trace --superset-chart`: record the columns of a chart on a physical dataset (a saved metric), so it can be traced
 - [ ] `dashboards adopt`: keep the charts traceable (the bundle's measure alias against the mart's measure name)

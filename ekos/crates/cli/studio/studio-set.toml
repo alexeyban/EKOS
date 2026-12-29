@@ -14,11 +14,11 @@ upgrade_from = []
 # file of the release, pins both — the binary per target in `[components.ekos.sha256_targets]`
 # (`scripts/studio-set-checksums.sh`).
 [components.ekos]
-version = "1.9.0"
+version = "1.9.1"
 modules = ["sources", "govern"]
 binary = true
 sha256 = ""
-image = "ghcr.io/alexeyban/ekos:1.9.0"
+image = "ghcr.io/alexeyban/ekos:1.9.1"
 digest = ""
 
 [components.ekos-lakehouse]
@@ -34,10 +34,10 @@ binary = true
 sha256 = ""
 
 [components.superset]
-version = "6.1.0-ekos.32"
+version = "6.1.0-ekos.33"
 modules = ["bi"]
-image = "ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.32"
-digest = "sha256:5320b81a36229f0e7ca3e082eda316e93cf5d5df28173e6ad1aa4ab47fff58b1"
+image = "ghcr.io/alexeyban/ekos-superset:6.1.0-ekos.33"
+digest = "sha256:1189cd165dc2a342463f6b8c67d553a4600dba54f170009bff33710290fdc0a8"
 
 # One PostgreSQL with a schema per store that can use it — Superset's metadata, ekos-flow's state — on the compose and
 # Helm targets (P7.19). The console's own database stays SQLite in the home. A laptop keeps SQLite throughout.
