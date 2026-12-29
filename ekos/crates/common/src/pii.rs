@@ -104,16 +104,56 @@ const NAME_RULES: &[(&str, PiiClass)] = &[
     ("birth", PiiClass::DateOfBirth),
 ];
 
-/// Whether a rule's fragment names this column. A short fragment (`ssn`, `dob`) must be a whole word: inside a
-/// longer one it is a coincidence (`ss_net_profit` run together is `ssnetprofit`). A multi-word fragment also
+/// Whether a rule's fragment names this column. A short fragment (`ssn`, `dob`) must start or end a word of
+/// the name ([`words_of`]: `CustomerSSN`, `EMPLOYEESSN`, `SSNNUMBER`, `ssn1`): in the middle of a word, or across
+/// two words, it is a coincidence (`ss_net_profit` run together is `ssnetprofit`, `adobe` holds `dob`). This
+/// accepts some names that are not personal (`ISSN`); a miss is the costly direction. A multi-word fragment also
 /// matches the name run together (`CREDITCARDNUMBER`); a single word matches anywhere (`CustomerEmail`).
-fn fragment_matches(frag: &str, lower: &str, joined: &str) -> bool {
+fn fragment_matches(frag: &str, lower: &str, joined: &str, words: &[String]) -> bool {
     if frag.len() <= 3 {
-        return lower
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .any(|w| w == frag);
+        // The whole-word test on the lower-cased name is the rule up to 1.9.0. It stays, so that no name
+        // that had a class loses it (`sSN` splits as `s`, `sn`).
+        return words
+            .iter()
+            .any(|w| w.starts_with(frag) || w.ends_with(frag))
+            || lower
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|w| w == frag);
     }
     lower.contains(frag) || (frag.contains('_') && joined.contains(&frag.replace('_', "")))
+}
+
+/// The words of a column name as written, lower-cased: split at every character that is not a letter or a digit
+/// and at camelCase boundaries (`CustomerSSN` is `customer`, `ssn`; `SSNNumber` is `ssn`, `number`), with digits
+/// trimmed from both ends of each word (`ssn1` is `ssn`). A name in one case is one word per separator.
+fn words_of(column: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    for part in column.split(|c: char| !c.is_ascii_alphanumeric()) {
+        let chars: Vec<char> = part.chars().collect();
+        let mut start = 0;
+        for i in 1..chars.len() {
+            let (prev, cur) = (chars[i - 1], chars[i]);
+            let next_is_lower = chars.get(i + 1).is_some_and(char::is_ascii_lowercase);
+            let boundary = cur.is_ascii_uppercase()
+                && (prev.is_ascii_lowercase() || (prev.is_ascii_uppercase() && next_is_lower));
+            if boundary {
+                words.push(word(&chars[start..i]));
+                start = i;
+            }
+        }
+        words.push(word(&chars[start..]));
+    }
+    words.retain(|w| !w.is_empty());
+    words
+}
+
+/// One word of [`words_of`]: lower case, digits trimmed from both ends.
+fn word(chars: &[char]) -> String {
+    chars
+        .iter()
+        .collect::<String>()
+        .trim_matches(|c: char| c.is_ascii_digit())
+        .to_ascii_lowercase()
 }
 
 /// Classify by column name alone.
@@ -122,9 +162,10 @@ pub fn classify_name(column: &str) -> Option<Classification> {
     // Applications that run words together (`CREDITCARDNUMBER`, iDempiere's convention) must match
     // the same rules as snake_case ones; over-suppressing is the safe direction (RFC 0211).
     let joined = lower.replace('_', "");
+    let words = words_of(column);
     NAME_RULES
         .iter()
-        .find(|(frag, _)| fragment_matches(frag, &lower, &joined))
+        .find(|(frag, _)| fragment_matches(frag, &lower, &joined, &words))
         .map(|(_, class)| Classification {
             class: *class,
             method: Method::ColumnName,
@@ -300,6 +341,66 @@ mod tests {
             Some(PiiClass::DateOfBirth)
         );
         assert!(classify_name("adobe_asset_id").is_none());
+    }
+
+    /// 1.9.1: a short fragment at the start or end of a word, where words are split on camelCase too. 1.9.0 gave
+    /// none of the first two groups a class, so a profile could record their bounds.
+    #[test]
+    fn a_short_fragment_matches_at_a_word_edge_in_camel_case_and_run_together_names() {
+        for name in [
+            "CustomerSSN",
+            "EMPLOYEESSN",
+            "ssn1",
+            "SSNNumber",
+            "SSNNUMBER",
+        ] {
+            assert_eq!(
+                classify_name(name).map(|c| c.class),
+                Some(PiiClass::NationalId),
+                "{name}"
+            );
+        }
+        for name in ["EmployeeDOB", "PATIENTDOB", "dob2"] {
+            assert_eq!(
+                classify_name(name).map(|c| c.class),
+                Some(PiiClass::DateOfBirth),
+                "{name}"
+            );
+        }
+        for (name, class) in [
+            ("customer_ssn", PiiClass::NationalId),
+            ("SSN", PiiClass::NationalId),
+            ("person_dob", PiiClass::DateOfBirth),
+        ] {
+            assert_eq!(classify_name(name).map(|c| c.class), Some(class), "{name}");
+        }
+        for name in [
+            "ss_net_profit",
+            "ssNetProfit",
+            "adobe_asset_id",
+            "AdobeAssetId",
+            "ADDRESSNO",
+            "BUSINESSNAME",
+            "PROCESSNO",
+        ] {
+            let class = classify_name(name).map(|c| c.class);
+            assert!(
+                !matches!(class, Some(PiiClass::NationalId | PiiClass::DateOfBirth)),
+                "{name}: {class:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn words_split_on_separators_and_camel_case_with_digits_trimmed() {
+        let words = |name: &str| words_of(name);
+        assert_eq!(words("CustomerSSN"), ["customer", "ssn"]);
+        assert_eq!(words("SSNNumber"), ["ssn", "number"]);
+        assert_eq!(words("ssNetProfit"), ["ss", "net", "profit"]);
+        assert_eq!(words("EMPLOYEESSN"), ["employeessn"]);
+        assert_eq!(words("patient_dob2"), ["patient", "dob"]);
+        assert_eq!(words("1ssn1"), ["ssn"]);
+        assert_eq!(words("a__42__b"), ["a", "b"]);
     }
 
     #[test]

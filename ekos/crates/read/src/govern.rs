@@ -20,7 +20,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Bumped when the index's shape or rules change: a cache under another version is rebuilt.
-pub const INDEX_VERSION: u32 = 20;
+/// 21: the PII name rule of 1.9.1 (labels come from the review's PII items).
+pub const INDEX_VERSION: u32 = 21;
 
 pub struct Catalog {
     pub index: Index,

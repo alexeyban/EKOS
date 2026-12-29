@@ -118,7 +118,8 @@ fn status(s: Subject, items: &[Item], signoff: SignState) -> SubjectStatus {
 
 /// Version of the cache's layout, and of the rules its items come from; part of its key. 5: the PII name rules
 /// (`ekos_common::pii`) no longer read `email_address` as postal or `ss_net_profit` as a national id.
-const CACHE_VERSION: u32 = 5;
+/// 6: `ssn` / `dob` at a word edge of camelCase and run-together names (`CustomerSSN`, `PATIENTDOB`), 1.9.1.
+const CACHE_VERSION: u32 = 6;
 
 /// Every subject's items and status, as computed from one state of the ledger.
 #[derive(serde::Serialize, serde::Deserialize)]
