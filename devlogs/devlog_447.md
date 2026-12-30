@@ -126,6 +126,11 @@ passed. Against `6.1.0-ekos.32` under `/bi` the check fails on every request. 20
 - A lower-cased camelCase name with the fragment in a middle word (`customerssnhash`) has no class.
   Both are `TODO.md` item 1a.
 - Under `/bi` the Superset logo image is broken (seen in the Ask check, not investigated).
+- **RUSTSEC-2026-0736, `html2text` 0.17.1** ("unfiltered terminal output", fixed in 0.17.5). The advisory was
+  published on 2026-12-30, a day after the release, so the v1.9.1 binaries, wheels and image carry 0.17.1. The
+  crate is used only by the `localdocs` connector, to turn an HTML document into text. `main` has 0.17.5 since
+  the commit after this devlog (lock files only: `ekos/Cargo.lock`, `tests/integration/Cargo.lock`); the fix
+  reaches users with the next release.
 
 ---
 
@@ -143,6 +148,10 @@ passed. Against `6.1.0-ekos.32` under `/bi` the check fails on every request. 20
 - **`mcp.sh start … | tail` never returns**: the server's wrapper keeps the pipe open. Redirect to a file.
 - **`uv run pytest` in ekos-superset creates `uv.lock` and `.venv`**; its tests run in the built image.
 - The image's digest in the set is the one `docker image inspect` shows after a pull (`RepoDigests`).
+- **A markdown-only push can turn Audit red**: `audit.yml` reads the advisory database of the day. Look at
+  the advisory's date before looking for a cause in the commit.
+- **A full `/mnt/discd` shows as rustc crashes** ("IO failure on output stream", `core.*` files in `ekos/`),
+  not as a clear error. The debug cache in `ekos-target` had grown to 259 GB; `cargo clean` there.
 
 ---
 
