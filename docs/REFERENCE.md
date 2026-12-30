@@ -394,6 +394,7 @@ ekos init --detect     # writes an ekos.toml that matches what's actually in thi
 ekos doctor
 ekos build && ekos recover && ekos resolve && ekos compile && ekos commit
 ekos coverage          # confirms every input kind actually produced objects
+ekos coverage --loss   # confirms everything observed can be read back whole
 ekos ask "what does this system do?"
 ```
 

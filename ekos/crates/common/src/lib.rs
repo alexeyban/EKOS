@@ -62,7 +62,10 @@ use sha2::{Digest, Sha256};
 ///   before it kept its cached build, so its PHP code was never observed (found on Dolibarr).
 /// - **v13** (RFC 0329, 2026-12-30): `File` objects carry `content_sha256`, the reference
 ///   `ekos_source` reads a file by.
-pub const PIPELINE_LOGIC_VERSION: u32 = 13;
+/// - **v14** (RFC 0329, 2026-12-30): redaction catches a quoted secret behind a type
+///   (`API_KEY: &str = "…"`), stored as written by earlier versions, and leaves a declaration's type
+///   alone, which made whole files unparsable.
+pub const PIPELINE_LOGIC_VERSION: u32 = 14;
 
 /// SHA-256 content hash used to address artifacts and ledger entries.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

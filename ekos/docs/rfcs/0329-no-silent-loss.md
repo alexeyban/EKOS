@@ -1,6 +1,6 @@
 # RFC 0329: no silent loss — source text is read by reference, and every cut says so
 
-**Status:** draft (2026-12-30). Parts A and B are implemented with this RFC; parts C–F are proposals.
+**Status:** draft (2026-12-30). Parts A, B and D are implemented with this RFC; parts C, E and F are proposals.
 **Builds on:** RFC 0043 (redaction), RFC 0140 (source evidence), RFC 0152 (coverage), RFC 0171 (freshness),
 RFC 0177 (what search indexes), RFC 0181 (read scope).
 **Number:** 0328 is reserved for the Spark SQL dialect (TODO, Phase 8).
@@ -94,7 +94,7 @@ describes.
 - *No file access by argument.* `path` finds a `File` object; it is not opened as given.
 
 Measured on typst: 6,241 of 6,241 symbols and 564 of 564 files read back, 105,922 symbol lines equal to the source,
-about 3 ms a symbol. One file differs from the disk because redaction changed it (part D). Fact segments grow
+about 3 ms a symbol. One file differed from the disk because redaction changed it (see Redaction). Fact segments grow
 16.34 → 16.66 MB. Index size went 9.9 → 23.0 MB, which is not the cost of this change: the base ledger ended 45 KB
 under the 8 MB seal that flushes a second index run.
 
@@ -109,20 +109,41 @@ needs a copy: `[ledger] keep-source = true`, off by default, is left for a later
 - SQL routines, views, Confluence, GitHub and documents get a reference like files and symbols have. A database
   routine's source is the live catalog; a page's is its API.
 
-### Part D — loss is a number
+### Part D — loss is a number (implemented)
 
-`ekos coverage` gains a loss section: per kind of input, bytes observed, bytes readable from the ledger, texts cut,
-files unparsed, files excluded, values redacted.
-"Readable" includes what a reference reaches; the report counts it apart from what the ledger holds. One record shape, `cut: {kept, total, unit, where}`, replaces
-`…`, `text_truncated` and silence. `clip` returns it, so a new caller cannot drop it by accident.
+`ekos coverage --loss [--json]` reads every observed file and every cut text back and reports what cannot be. It fails
+under `--fail-on-loss` for two things: an observed file that cannot be read back, and a cut text whose source cannot.
+Beside them it lists files that did not parse, files with a redacted value, excluded files, and objects by kind that
+have no observed file behind them (pages, issues, a live catalog): for those there is no reference yet, so the report
+says "not measured" and not "fine".
 
-Gate: `ekos coverage --fail-on-loss` exits non-zero when bytes readable ≠ bytes observed minus redacted. CI runs it on
-a fixture with a 1,000-line function, a file that does not parse, a macro-only file and a 5,000-character section.
+| | typst | EKOS |
+|---|---|---|
+| files readable | 564 of 564 | 2,247 of 2,247 |
+| cut texts, whole by reference | 588 of 588 | 1,436 of 1,436 |
+| time | 3 s | 48 s |
 
-A value redaction removed by mistake is a loss as well. In `typst-html/src/attr.rs` the line
-`pub const accesskey: HtmlAttr = …` matches `generic-assigned-secret`; the type becomes a placeholder, the file no
-longer parses, and none of its symbols is recovered. A file that parses before redaction and not after it should be
-reported as that. The pattern itself is a security rule and is not changed here.
+Still open: one record shape (`cut: {kept, total, unit, where}`) in place of `…` and `text_truncated`; property texts
+cut without any mark (600-character bodies) are not seen by the report.
+
+### Redaction (implemented; RFC 0043)
+
+A value redaction removes by mistake is a loss as well, and one it misses is worse. Both were found here.
+
+- **Missed.** `API_KEY: &str = "…"`, `password: str = "…"`: the pattern read the type as the value and never reached
+  the literal. Such secrets are in ledgers compiled before this change, as written. A new pattern takes them.
+- **By mistake.** `pub const accesskey: HtmlAttr = …` became `accesskey: [REDACTED:…] = …`, which does not parse, and
+  every symbol of the file was lost. Of 21,241 Rust files (EKOS, typst, the crates registry) 75 parsed before
+  redaction and not after it; now none.
+
+What is left alone now: an unquoted name after `let` / `const` / `static` / `pub`, in `name: Type = …`, and the types
+that exist to hold a secret (`SecretString`, …), never inside a string literal or a comment. Everything else unquoted
+is redacted as before, `password: Something` included, because in YAML that is a password. Where the removed value
+could be a name, the placeholder is a name (`REDACTED_generic_assigned_secret`), so the file still parses.
+
+`PIPELINE_LOGIC_VERSION` is raised, so the next build observes everything again. The ledger is append-only: an old
+version of an object keeps the text it was written with. A ledger that may hold such a secret has to be compiled anew
+from an empty workspace, and the secret changed.
 
 ### Part E — text outside symbols is findable
 
@@ -137,7 +158,7 @@ values and exit codes should become objects with evidence. Separate RFC; measure
 
 ## 5. Order
 
-A, B (done) → D → C → E → F.
+A, B, D (done) → C → E → F.
 
 ## 6. Open questions
 

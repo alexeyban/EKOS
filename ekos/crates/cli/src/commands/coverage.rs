@@ -89,6 +89,25 @@ pub fn run(config: &EkosConfig, cwd: &Path, json: bool, strict: bool, all: bool)
     Ok(())
 }
 
+/// `ekos coverage --loss` (RFC 0329).
+pub fn run_loss(config: &EkosConfig, cwd: &Path, json: bool, fail: bool) -> Result<()> {
+    let ledger = super::store::open_store_read_only(config, cwd)?;
+    let report = crate::loss::measure(config, cwd, &*ledger)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        print!("{}", report.render());
+    }
+    if fail && !report.ok {
+        anyhow::bail!(
+            "loss: {} file(s) and {} cut text(s) cannot be read back",
+            report.files_unreadable.len(),
+            report.cut_texts_unreachable.len()
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

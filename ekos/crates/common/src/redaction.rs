@@ -118,6 +118,14 @@ const BUILTIN_SECRET_PATTERNS: &[SecretPattern] = &[
         regex_src: r"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}",
         skip_dotted_identifier_refs: false,
     },
+    // The same assignment with a type between the name and a quoted value: `API_KEY: &str = "…"`,
+    // `password: str = "…"`, `secret: string = '…'`. The next pattern reads the type as the value
+    // and never reaches the literal, so these went into the ledger as written (RFC 0329).
+    SecretPattern {
+        label: "generic-assigned-secret",
+        regex_src: r#"(?i)\b(?:[A-Za-z0-9]+[_-])*(?:api[_-]?key|secret|passwd|password|access[_-]?key|auth[_-]?token)\b\s*:(?:[^=\n"'`;{}]|'[a-z_]+\s){1,80}=\s*(?:"(?P<value_dq>[A-Za-z0-9/+_\-.]{8,})"|'(?P<value_sq>[A-Za-z0-9/+_\-.]{8,})')"#,
+        skip_dotted_identifier_refs: true,
+    },
     // Generic "key/secret/password/token = value" assignment — catches project-specific secrets
     // that don't match a known vendor prefix. The whole match (including the key name) is
     // replaced; we don't need to preserve "password:" text, and over-redacting here is safer
@@ -241,6 +249,66 @@ fn looks_like_code_reference(value: &str) -> bool {
             matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
                 && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
         })
+}
+
+/// True when `text` holds a placeholder [`redact`] wrote, in either form.
+pub fn is_redacted(text: &str) -> bool {
+    text.contains("[REDACTED") || text.contains("REDACTED_generic_assigned_secret")
+}
+
+fn is_identifier(value: &str) -> bool {
+    !value.starts_with(|c: char| c.is_ascii_digit())
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Types that exist to hold a secret. As a value none of them is one.
+const SECRET_TYPES: &[&str] = &[
+    "SecretString",
+    "SecretStr",
+    "SecretBytes",
+    "SecretVec",
+    "SecretBox",
+];
+
+/// True when the unquoted `value` is a type or a variable by the grammar of the line it is on, so
+/// it cannot be a literal secret. `name` is where the secret-sounding name starts.
+///
+/// Three forms, each one that a configuration file, a connection string or prose does not have:
+/// - `name: Type = …` — a typed declaration, the type written with a capital or `_`;
+/// - `let` / `const` / `static` / `pub` directly before the name. A language that has these writes
+///   a literal in quotes, and a quoted value never gets here;
+/// - `name: SecretString` and the other [`SECRET_TYPES`].
+///
+/// Text inside a string literal or a comment is never a declaration (`let url = "…;password=…"`). Everything
+/// else that is unquoted, `password: Something` above all, is still redacted: in YAML it is one.
+fn is_declaration(content: &str, name: usize, value: &regex::Match) -> bool {
+    if !is_identifier(value.as_str()) {
+        return false;
+    }
+    let line_start = content[..name].rfind('\n').map_or(0, |i| i + 1);
+    let before = &content[line_start..name];
+    if before.contains(['"', '\'', '`', '#']) || before.contains("//") || before.contains("--") {
+        return false;
+    }
+    let typed = content[name..value.start()].trim_end().ends_with(':');
+    let after = content[value.end()..].trim_start_matches([' ', '\t']);
+    let named_as_type = value
+        .as_str()
+        .starts_with(|c: char| c.is_ascii_uppercase() || c == '_');
+    if typed && named_as_type && after.starts_with('=') && !after.starts_with("==") {
+        return true;
+    }
+    if typed && SECRET_TYPES.contains(&value.as_str()) {
+        return true;
+    }
+    static KEYWORD: OnceLock<Regex> = OnceLock::new();
+    KEYWORD
+        .get_or_init(|| {
+            Regex::new(r"^\s*(?:pub(?:\([a-z: ]+\))?\s+)?(?:(?:let|const|static)\s+(?:mut\s+)?)?$")
+                .expect("valid declaration regex")
+        })
+        .is_match(before)
+        && !before.trim().is_empty()
 }
 
 /// Additive-only extension of the built-in baseline (RFC 0043's `[security]` `ekos.toml`
@@ -446,8 +514,27 @@ fn redact_with_pattern(
                 // a regex-shape assumption) — fall back to the old whole-match behavior.
                 return format!("[REDACTED:{label}]");
             };
-            if skip_dotted_identifier_refs && looks_like_code_reference(value.as_str()) {
+            if skip_dotted_identifier_refs
+                && (looks_like_code_reference(value.as_str())
+                    || (caps.name("value_bare").is_some()
+                        && is_declaration(content, whole.start(), &value)))
+            {
                 return whole.as_str().to_string();
+            }
+            // An unquoted value that could be a name stands where code has a type or a variable,
+            // and `[REDACTED:…]` is an array there: one such line made a whole file unparsable
+            // and every symbol in it was lost (RFC 0329). A placeholder that is a name keeps the
+            // file readable and hides as much.
+            if skip_dotted_identifier_refs
+                && caps.name("value_bare").is_some()
+                && is_identifier(value.as_str())
+            {
+                return format!(
+                    "{}REDACTED_{}{}",
+                    &content[whole.start()..value.start()],
+                    label.replace('-', "_"),
+                    &content[value.end()..whole.end()]
+                );
             }
             // A real, third bug in this same pattern's blast radius, found live in the same run
             // (EKOS's own `crates/marketing/src/oauth1.rs` test fixtures): replacing the *whole*
@@ -842,6 +929,78 @@ mod tests {
         // narrowly for genuine code references, not "any value containing a dot".
         let out = redact("api_key=1.2.3.4-not-an-identifier", &cfg());
         assert!(out.contains("[REDACTED:generic-assigned-secret]"));
+    }
+
+    #[test]
+    fn a_declaration_keeps_its_type_or_variable() {
+        for code in [
+            // typst-html/src/attr.rs: this line lost the whole file.
+            r#"pub const accesskey: HtmlAttr = HtmlAttr::constant("accesskey");"#,
+            "pub const DEVCONF_STABLE_SECRET: _bindgen_ty_3 = _bindgen_ty_3::X;",
+            "    let secret = OkmBlock::new(SECRET);",
+            "    let mut derived_secret = DEFAULT_SECRET_RAW;",
+            "    pub password: RawBytes<'a, U8Bytes>,",
+            "    pub(crate) client_secret: ClientSecret,",
+            "    password: SecretString,",
+        ] {
+            assert_eq!(redact(code, &cfg()), code);
+        }
+    }
+
+    #[test]
+    fn a_real_secret_is_still_redacted_wherever_it_stands() {
+        for (text, secret) in [
+            (r#"let password = "hunter2hunter2";"#, "hunter2hunter2"),
+            (
+                r#"pub const API_KEY: &str = "abcd1234efgh";"#,
+                "abcd1234efgh",
+            ),
+            (
+                r#"const password: string = "hunter2hunter2";"#,
+                "hunter2hunter2",
+            ),
+            (
+                r##"let url = r#"jdbc:sqlserver://h;user=SA;password=Pr1sm4_Pr1sm4;x=1"#;"##,
+                "Pr1sm4_Pr1sm4",
+            ),
+            (
+                r#"let c = "host=h password=adempiere dbname=x";"#,
+                "adempiere",
+            ),
+            ("let c = 'user=u password=adempiere';", "adempiere"),
+            (r#"    password: str = "hunter2hunter2","#, "hunter2hunter2"),
+            (
+                "db_password: Optional[str] = 'hunter2hunter2'",
+                "hunter2hunter2",
+            ),
+            (
+                r#"static API_KEY: &'static str = "abcd1234efgh";"#,
+                "abcd1234efgh",
+            ),
+            ("password: swordfish", "swordfish"),
+            ("  root_password: Swordfish  # comment", "Swordfish"),
+            ("password=swordfish", "swordfish"),
+            ("PASSWORD = swordfish", "swordfish"),
+            ("export DB_PASSWORD=swordfish", "swordfish"),
+            ("DATABASE_PASSWORD=hunter2fake\n", "hunter2fake"),
+            ("password: Zm9vYmFyYmF6==", "Zm9vYmFyYmF6"),
+            ("the final password: swordfish", "swordfish"),
+            ("// password: swordfish = old one", "swordfish"),
+            ("# password: Swordfish = old one", "Swordfish"),
+            ("password: swordfish = old one", "swordfish"),
+        ] {
+            let out = redact(text, &cfg());
+            assert!(!out.contains(secret), "{text} -> {out}");
+            assert!(out.contains("REDACTED"), "{text} -> {out}");
+        }
+    }
+
+    #[test]
+    fn a_placeholder_for_a_bare_name_is_a_name_and_redacting_twice_changes_nothing() {
+        let once = redact("self.password = new_password\n", &cfg());
+        assert_eq!(once, "self.password = REDACTED_generic_assigned_secret\n");
+        assert_eq!(redact(&once, &cfg()), once);
+        assert!(is_redacted(&once) && !is_redacted("self.password = password"));
     }
 
     #[test]

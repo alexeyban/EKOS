@@ -244,6 +244,13 @@ enum Commands {
         /// Include kinds with no inputs in this workspace
         #[arg(long)]
         all: bool,
+        /// Instead: how much of the observed source can be read back through the ledger (RFC 0329).
+        /// Reads every observed file
+        #[arg(long, conflicts_with_all = ["strict", "all"])]
+        loss: bool,
+        /// With --loss: exit non-zero when anything observed can no longer be read back
+        #[arg(long, requires = "loss")]
+        fail_on_loss: bool,
     },
     /// LLM routes per task, recorded usage and cost, and which models a key reaches (RFC 0197)
     Llm {
@@ -3964,9 +3971,15 @@ where
                 force,
             },
         ),
-        Commands::Coverage { json, strict, all } => {
-            crate::commands::coverage::run(&config, &cwd, json, strict, all)
-        }
+        Commands::Coverage {
+            json,
+            loss: true,
+            fail_on_loss,
+            ..
+        } => crate::commands::coverage::run_loss(&config, &cwd, json, fail_on_loss),
+        Commands::Coverage {
+            json, strict, all, ..
+        } => crate::commands::coverage::run(&config, &cwd, json, strict, all),
         Commands::Govern {
             subcommand:
                 GovernCommands::Search {

@@ -27,6 +27,23 @@ fn compiled_commit(config: &EkosConfig, workspace: &Path) -> Option<String> {
     manifest["git_head"].as_str().map(str::to_string)
 }
 
+/// The reader for this project's sources.
+pub fn reader<'a>(
+    config: &EkosConfig,
+    workspace: &Path,
+    redaction: &'a ekos_common::redaction::RedactionConfig,
+) -> SourceReader<'a> {
+    SourceReader {
+        bases: config
+            .observe_bases(workspace)
+            .into_iter()
+            .map(|b| b.path)
+            .collect(),
+        redaction,
+        git_head: compiled_commit(config, workspace),
+    }
+}
+
 fn object_for(
     config: &EkosConfig,
     workspace: &Path,
@@ -68,15 +85,7 @@ pub fn source(
         .get("source_span")
         .and_then(|s| Some((s.get("start_line")?.as_u64()?, s.get("end_line")?.as_u64()?)));
     let redaction = config.redaction_config();
-    let reader = SourceReader {
-        bases: config
-            .observe_bases(workspace)
-            .into_iter()
-            .map(|b| b.path)
-            .collect(),
-        redaction: &redaction,
-        git_head: compiled_commit(config, workspace),
-    };
+    let reader = reader(config, workspace, &redaction);
 
     let mut path = property("path").unwrap_or_default().to_string();
     let found = if let (Some((start, end)), Some(hash)) = (span, property(SPAN_HASH)) {
