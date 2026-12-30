@@ -44,7 +44,7 @@ pub const DOLIBARR_FAMILY: &str = "dolibarr";
 const DOLIBARR_BASE: &str = "commonobject";
 
 /// Bump when the output changes for unchanged input.
-pub const LOGIC_VERSION: &str = "php-analyzer/4";
+pub const LOGIC_VERSION: &str = "php-analyzer/5";
 
 /// What one run read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -128,7 +128,7 @@ impl CompilerPass for PhpAnalyzerPass {
 
     fn version(&self) -> &str {
         // RFC 0170 predicates are part of the output; a test holds the literal to both versions.
-        "php-analyzer/4+predicates/8"
+        "php-analyzer/5+predicates/8"
     }
 
     fn cache_inputs(&self) -> Vec<String> {

@@ -119,6 +119,9 @@ pub const SCOPED_TOOLS: &[&str] = &[
     "ekos_ekl",
     "ekos_neighborhood",
     "ekos_state",
+    // RFC 0329: the object is loaded through the scoped store before its file is opened, and the
+    // text must have the hash that object records.
+    "ekos_source",
     "ekos_dependents",
     "ekos_impact",
     "ekos_diff",
@@ -1890,6 +1893,19 @@ fn base_tool_definitions() -> Vec<Value> {
             }
         },
         {
+            "name": "ekos_source",
+            "description": "The source text of an object, read from the source itself: a whole function, type or file, not the short fragment ekos_state shows (`source_cut` there means there is more). Text is returned only if it is what the ledger was compiled from; otherwise `available` is false with the reason. Long texts come in pages: pass `next_from_line` as `from_line`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "Object id (UUID) of a symbol or a File" },
+                    "path": { "type": "string", "description": "Instead of `id`: a file's path as the ledger names it" },
+                    "from_line": { "type": "integer", "description": "First line to return (default: the start of the text)" },
+                    "max_lines": { "type": "integer", "description": "Lines per page (default 400, max 2000)" }
+                }
+            }
+        },
+        {
             "name": "ekos_dependents",
             "description": "Impact analysis: objects with a relationship pointing AT the given object (incoming edges) — 'what depends on this / what breaks if it changes'. Outgoing edges (what the object itself depends on) are listed separately.",
             "inputSchema": {
@@ -2455,6 +2471,9 @@ fn call_tool(
         "ekos_neighborhood" => Ok(tools::neighborhood(&runtime, args)?),
         "ekos_audit" => Ok(tools::audit(ledger, args)?),
         "ekos_state" => Ok(tools::state(config, workspace, ledger, &runtime, args)?),
+        "ekos_source" => Ok(ekos_read::source::source(
+            config, workspace, &runtime, args,
+        )?),
         "ekos_dependents" => Ok(tools::dependents(&runtime, args)?),
         "ekos_impact" => Ok(tools::impact(&runtime, args)?),
         "ekos_graph_export" => Ok(tools::graph_export(workspace, ledger, args)?),
@@ -3602,7 +3621,7 @@ mod tests {
             );
             compared += 1;
         }
-        assert_eq!(compared, 13);
+        assert_eq!(compared, 14);
     }
 
     /// RFC 0181: a tool is either one a restricted reader may call (it reads only through the
@@ -3694,6 +3713,7 @@ mod tests {
                 "ekos_neighborhood",
                 "ekos_audit",
                 "ekos_state",
+                "ekos_source",
                 "ekos_dependents",
                 "ekos_impact",
                 "ekos_graph_export",

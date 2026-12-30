@@ -208,6 +208,11 @@ pub fn state(
         .map(|s| serde_json::to_value(&s))
         .transpose()?
         .ok_or_else(|| ReadError::NotFound(format!("object not found: {id}")))?;
+    if let Some(cut) = cut_source(&value)
+        && let Some(obj) = value.as_object_mut()
+    {
+        obj.insert("source_cut".into(), cut);
+    }
     // RFC 0172 — sources that disagree about this object, unresolved.
     if config.conflicts.enabled
         && let Some(obj) = value.as_object_mut()
@@ -218,6 +223,27 @@ pub fn state(
         }
     }
     Ok(value)
+}
+
+/// RFC 0329 — set when the fragment that holds a symbol's own source is shorter than the
+/// `source_span` it was cut from, so a reader never takes part of a function for the whole.
+fn cut_source(state: &Value) -> Option<Value> {
+    let span = &state["object"]["properties"]["source_span"];
+    let (start, end) = (span["start_line"].as_u64()?, span["end_line"].as_u64()?);
+    let own = state["evidence"]
+        .as_array()?
+        .iter()
+        .find(|e| e["location"]["line"].as_u64() == Some(start))?;
+    let shown = own["fragment"].as_str()?.split('\n').count() as u64;
+    let total = end.checked_sub(start)? + 1;
+    (shown < total).then(|| {
+        json!({
+            "lines_shown": shown,
+            "lines_total": total,
+            "missing": format!("{}:{}-{end}", own["location"]["path"].as_str().unwrap_or_default(), start + shown),
+            "read_with": "ekos_source",
+        })
+    })
 }
 
 /// The `ekos_dependents` tool.
@@ -464,4 +490,30 @@ pub fn status(ledger: &dyn KnowledgeStore, ledger_path: &str) -> Result<Value> {
         "relationships": ledger.relationship_count()?,
         "ledger_path": ledger_path,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state_of(fragment: &str) -> Value {
+        json!({
+            "object": {"properties": {"source_span": {"start_line": 10, "end_line": 12}}},
+            "evidence": [{"location": {"path": "a.rs", "line": 10}, "fragment": fragment}],
+        })
+    }
+
+    #[test]
+    fn a_fragment_shorter_than_its_span_is_reported_and_a_whole_one_is_not() {
+        let cut = cut_source(&state_of("fn f() {\n    1")).unwrap();
+        assert_eq!(
+            (&cut["lines_shown"], &cut["lines_total"]),
+            (&json!(2), &json!(3))
+        );
+        assert_eq!(cut["missing"], "a.rs:12-12");
+        assert!(cut_source(&state_of("fn f() {\n    1\n}")).is_none());
+        // A blank last line is still a line of the span.
+        assert!(cut_source(&state_of("fn f() {\n}\n")).is_none());
+        assert!(cut_source(&json!({"object": {"properties": {}}, "evidence": []})).is_none());
+    }
 }

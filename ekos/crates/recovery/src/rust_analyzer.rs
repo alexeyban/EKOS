@@ -98,7 +98,7 @@ impl CompilerPass for RustAnalyzerPass {
     /// `v5` = RFC 0177 (`fields` on struct and enum symbols).
     /// `v6` = issue #12 follow-up (evidence on `Contains`/`Calls`/`DependsOn` and `RustModule`).
     fn version(&self) -> &str {
-        "v6"
+        "v7"
     }
 
     fn cache_inputs(&self) -> Vec<String> {

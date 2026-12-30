@@ -117,7 +117,7 @@ impl CompilerPass for JavaAnalyzerPass {
 
     /// Bump on any change to this pass's output shape (see `rust_analyzer`'s `version`).
     fn version(&self) -> &str {
-        "v1"
+        "v2"
     }
 
     fn cache_inputs(&self) -> Vec<String> {

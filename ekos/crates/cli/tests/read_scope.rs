@@ -299,6 +299,7 @@ fn calls(hidden: &[String], visible: &[String]) -> Vec<(&'static str, Value)> {
     }
     for id in hidden.iter().chain(visible) {
         out.push(("ekos_state", json!({"id": id})));
+        out.push(("ekos_source", json!({"id": id})));
         out.push((
             "ekos_state",
             json!({"id": id, "at": "2099-01-01T00:00:00Z"}),
@@ -313,6 +314,10 @@ fn calls(hidden: &[String], visible: &[String]) -> Vec<(&'static str, Value)> {
             "ekos_impact",
             json!({"id": id, "direction": "dependencies", "max_hops": 4}),
         ));
+    }
+    // RFC 0329: hidden files asked for by their own path.
+    for path in ["secrets/payroll.sql", "secrets/vault.py", "hr/pay.md"] {
+        out.push(("ekos_source", json!({"path": path})));
     }
     out.push(("ekos_diff", json!({"from": "2020-01-01T00:00:00Z"})));
     out.push(("ekos_graph_export", json!({})));

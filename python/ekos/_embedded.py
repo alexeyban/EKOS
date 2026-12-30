@@ -173,6 +173,24 @@ class Knowledge:
         )
         return [ImpactHop(**hop) for hop in self._call("impact", arguments)["hops"]]
 
+    def source(
+        self,
+        object_id: str | None = None,
+        *,
+        path: str | None = None,
+        from_line: int | None = None,
+        max_lines: int | None = None,
+    ) -> JsonDict:
+        """The source text of a symbol or a file, read from the source when asked for.
+
+        The ledger keeps a reference, not a copy. ``available`` is ``False``, with a ``reason``,
+        when the source is not reachable or is not what the ledger was compiled from. A long text
+        comes in pages: pass ``next_from_line`` as ``from_line``.
+        """
+        arguments = _present(id=object_id, path=path, from_line=from_line, max_lines=max_lines)
+        raw: JsonDict = self._call("source", arguments)
+        return raw
+
     # -- the whole ledger, and time ----------------------------------------------------------
 
     def graph(self, **options: Any) -> JsonDict:

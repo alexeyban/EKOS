@@ -18,6 +18,7 @@ SCOPED_TOOLS = frozenset(
         "ekos_ekl",
         "ekos_neighborhood",
         "ekos_state",
+        "ekos_source",
         "ekos_dependents",
         "ekos_impact",
         "ekos_diff",

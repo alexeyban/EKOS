@@ -19,9 +19,9 @@
 
 use ekos_kir::{KirEvidence, KirGraph, KirObject, SourceLocation};
 
-/// Cap on a persisted fragment. The span itself still records the true range, so a consumer that
-/// wants the whole body can go and read it — this only stops one enormous item from dominating the
-/// ledger.
+/// Cap on a persisted fragment. The ledger does not hold a copy of the source: a longer symbol is
+/// read by reference (RFC 0329), from its span and the hash of its whole text that [`attach`]
+/// records, and `ekos_state` says that the fragment is a part.
 const MAX_FRAGMENT_LINES: u64 = 40;
 
 /// The `(start, end)` lines RFC 0088's `source_span` recorded for this object, if any.
@@ -48,6 +48,11 @@ pub(crate) fn attach(obj: &mut KirObject, source: &str, path: &str, graph: &mut 
     let Some((start, end)) = span_lines(obj) else {
         return;
     };
+    let whole = ekos_common::source_ref::lines_of(source, start, end);
+    obj.properties.insert(
+        ekos_common::source_ref::SPAN_HASH.into(),
+        ekos_common::source_ref::text_hash(&whole).into(),
+    );
     let ev = KirEvidence::new(
         SourceLocation::at(path, start as u32),
         slice_lines(source, start, end),
@@ -160,12 +165,14 @@ mod tests {
         let python = crate::python_analyzer::PythonAnalyzerPass::new("w", vec![]);
         let elixir = crate::elixir_analyzer::ElixirAnalyzerPass::new("w", vec![]);
         let js = crate::javascript_analyzer::JavaScriptAnalyzerPass::new("w", vec![]);
+        let java = crate::java_analyzer::JavaAnalyzerPass::new("w", vec![]);
 
         for pass in [
             &rust as &dyn CompilerPass,
             &python as &dyn CompilerPass,
             &elixir as &dyn CompilerPass,
             &js as &dyn CompilerPass,
+            &java as &dyn CompilerPass,
         ] {
             assert_ne!(
                 pass.version(),
@@ -176,6 +183,20 @@ mod tests {
                 pass.name(),
             );
         }
+    }
+
+    #[test]
+    fn a_long_symbol_keeps_a_part_and_the_hash_of_the_whole() {
+        let src: String = (1..=500).map(|i| format!("line{i}\n")).collect();
+        let mut g = KirGraph::default();
+        let mut obj = symbol_with_span(10, 400);
+        attach(&mut obj, &src, "a.rs", &mut g);
+        let whole = ekos_common::source_ref::lines_of(&src, 10, 400);
+        assert_eq!(whole.lines().count(), 391);
+        assert_eq!(
+            obj.properties["source_sha256"],
+            ekos_common::source_ref::text_hash(&whole)
+        );
     }
 
     #[test]

@@ -101,7 +101,7 @@ impl CompilerPass for PythonAnalyzerPass {
     /// `v6` = evidence on the `DependsOn` / `Contains` / `Extends` edges.
     /// `v7` = evidence on `PythonModule` objects (the imports that name them).
     fn version(&self) -> &str {
-        "v7"
+        "v8"
     }
 
     fn cache_inputs(&self) -> Vec<String> {

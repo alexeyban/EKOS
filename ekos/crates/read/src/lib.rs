@@ -10,6 +10,7 @@ pub mod conflicts;
 pub mod govern;
 pub mod kinds;
 pub mod rdf;
+pub mod source;
 pub mod tools;
 
 /// Why a read failed, by who can fix it.

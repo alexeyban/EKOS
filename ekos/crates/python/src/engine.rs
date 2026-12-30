@@ -100,6 +100,11 @@ pub const READS: &[Read] = &[
         scoped: true,
     },
     Read {
+        name: "source",
+        mcp_tool: Some("ekos_source"),
+        scoped: true,
+    },
+    Read {
         name: "dependents",
         mcp_tool: Some("ekos_dependents"),
         scoped: true,
@@ -327,6 +332,7 @@ impl Engine {
                 "ekl" => tools::ekl(runtime, args)?,
                 "neighborhood" => tools::neighborhood(runtime, args)?,
                 "state" => tools::state(config, cwd, store, runtime, args)?,
+                "source" => ekos_read::source::source(config, cwd, runtime, args)?,
                 "dependents" => tools::dependents(runtime, args)?,
                 "impact" => tools::impact(runtime, args)?,
                 "diff" => tools::diff(store, runtime, args)?,
@@ -484,6 +490,8 @@ mod tests {
             "orders"
         );
         assert_eq!(call("state", id(&orders))["object"]["name"], "orders");
+        // RFC 0329: a table has no source reference yet, and the answer says so.
+        assert_eq!(call("source", id(&orders))["available"], false);
         assert_eq!(call("facts", id(&orders))["facts"][0]["value"], "orders");
         assert_eq!(
             call("history", id(&orders))["versions"]
@@ -535,7 +543,7 @@ mod tests {
         let served: Vec<&str> = READS.iter().map(|r| r.name).collect();
         assert_eq!(
             served.len(),
-            15,
+            16,
             "a new read needs a line in this test: {served:?}"
         );
     }

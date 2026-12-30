@@ -100,7 +100,7 @@ impl CompilerPass for ElixirAnalyzerPass {
     /// `v3` = RFC 0141 §4 (`properties.kind` renamed to `symbol_kind`).
     /// `v4` = RFC 0141 §1 (`signature` on function symbols).
     fn version(&self) -> &str {
-        "v4"
+        "v5"
     }
 
     fn cache_inputs(&self) -> Vec<String> {

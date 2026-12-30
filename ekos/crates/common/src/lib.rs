@@ -3,6 +3,7 @@ pub mod pii;
 pub mod project;
 pub mod redaction;
 pub mod run_log;
+pub mod source_ref;
 pub mod tickets;
 
 use sha2::{Digest, Sha256};
@@ -59,7 +60,9 @@ use sha2::{Digest, Sha256};
 ///   `documentations/generated/` (pages Studio renders from the job items).
 /// - **v12** (RFC 0324, 2026-12-18): the `php` observer captures every `.php` file. A workspace built
 ///   before it kept its cached build, so its PHP code was never observed (found on Dolibarr).
-pub const PIPELINE_LOGIC_VERSION: u32 = 12;
+/// - **v13** (RFC 0329, 2026-12-30): `File` objects carry `content_sha256`, the reference
+///   `ekos_source` reads a file by.
+pub const PIPELINE_LOGIC_VERSION: u32 = 13;
 
 /// SHA-256 content hash used to address artifacts and ledger entries.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

@@ -655,6 +655,10 @@ fn write_file_object(
             serde_json::Value::String(artifact.id.to_string()),
         )
         .with_evidence(ev_id);
+    // RFC 0329: what `ekos_source` checks a file against before it returns its text.
+    if let Some(hash) = artifact.content.data["content_sha256"].as_str() {
+        obj = obj.with_property(ekos_common::source_ref::FILE_HASH, hash.into());
+    }
     // RFC 0044 Phase 1: lets a future rollup/grouping pass (or any query) filter
     // or group by originating project in a multi-project estate; absent entirely
     // for the common single-path workspace, matching `project_key`'s emptiness.
