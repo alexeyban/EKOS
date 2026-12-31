@@ -95,7 +95,8 @@ echo "── examples (installed wheel)"
 example() {
   local script="$1" expect="$2"
   shift 2
-  "$py" -m coverage run --rcfile="$rc" -p "$repo/python/examples/$script" "$@" | grep -q -- "$expect"
+  # Not `grep -q`: it stops at the first match, and the script then dies on a closed pipe.
+  "$py" -m coverage run --rcfile="$rc" -p "$repo/python/examples/$script" "$@" | grep -- "$expect" > /dev/null
 }
 (
   cd "$work"

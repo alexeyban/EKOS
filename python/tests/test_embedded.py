@@ -226,6 +226,20 @@ def test_time(kb: ekos.Knowledge, tables: dict[str, str]) -> None:
 
 
 @needs_ledger
+def test_source_text_is_read_by_reference(kb: ekos.Knowledge) -> None:
+    whole = kb.source(path="schema.sql")
+    assert whole["available"] is True
+    assert whole["text"].startswith("CREATE TABLE customers")
+
+    page = kb.source(path="schema.sql", max_lines=1)
+    assert page["text"].rstrip("\n") == whole["text"].splitlines()[0]
+    rest = kb.source(path="schema.sql", from_line=page["next_from_line"])
+    assert rest["text"].startswith("CREATE TABLE orders")
+
+    with pytest.raises(ekos.NotFound):
+        kb.source(path="../outside.sql")
+
+
 def test_rdf(kb: ekos.Knowledge, tables: dict[str, str]) -> None:
     export = kb.rdf(kinds=["Table"], include=["none"])
     assert export.format == "nquads"

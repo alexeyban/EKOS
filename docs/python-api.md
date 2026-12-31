@@ -184,6 +184,24 @@ Everything reachable from one object, hop by hop.
 `direction="dependents"` is what would be affected by a change to it;
 `"dependencies"` is what it relies on. `kinds` limits the relationship kinds followed.
 
+#### `Knowledge.source`
+
+```python
+source(
+    object_id: str | None = None,
+    *,
+    path: str | None = None,
+    from_line: int | None = None,
+    max_lines: int | None = None,
+) -> JsonDict
+```
+
+The source text of a symbol or a file, read from the source when asked for.
+
+The ledger keeps a reference, not a copy. `available` is `False`, with a `reason`,
+when the source is not reachable or is not what the ledger was compiled from. A long text
+comes in pages: pass `next_from_line` as `from_line`.
+
 #### `Knowledge.graph`
 
 ```python
