@@ -4,7 +4,7 @@
 # The release name `ekos` is what EKOS_FLOW_STATE's host (`ekos-postgres`) assumes.
 image:
   repository: ghcr.io/alexeyban/ekos
-  tag: "1.9.1"
+  tag: "1.10.0"
 studio:
   enabled: true
   set: "2026.12-rc1"

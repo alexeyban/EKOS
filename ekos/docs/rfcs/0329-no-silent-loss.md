@@ -1,6 +1,6 @@
 # RFC 0329: no silent loss — source text is read by reference, and every cut says so
 
-**Status:** draft (2026-12-30). Parts A, B and D are implemented with this RFC; parts C, E and F are proposals.
+**Status:** accepted for parts A, B and D (2026-12-30, v1.10.0); draft for the rest. Parts A, B and D are implemented with this RFC; parts C, E and F are proposals.
 **Builds on:** RFC 0043 (redaction), RFC 0140 (source evidence), RFC 0152 (coverage), RFC 0171 (freshness),
 RFC 0177 (what search indexes), RFC 0181 (read scope).
 **Number:** 0328 is reserved for the Spark SQL dialect (TODO, Phase 8).

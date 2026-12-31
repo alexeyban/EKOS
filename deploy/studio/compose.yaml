@@ -5,7 +5,7 @@
 name: ekos-studio
 services:
   console:
-    image: ghcr.io/alexeyban/ekos:1.9.1
+    image: ghcr.io/alexeyban/ekos:1.10.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:${EKOS_PORT:-8000}:8000"

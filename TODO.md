@@ -8033,3 +8033,14 @@ Stage A (one host, three containers) is done: evidence in ekos-lakehouse `spikes
 - [ ] Console: the Extraction page's plan panel overflows at 1280 px
 - [ ] Dolibarr estate: the review sign-off and the plan's approval by a person (C4) are still open; the video shows them waiting
 
+## No silent loss (RFC 0329; devlog_448)
+
+- [x] A, B: references (`source_sha256`, `content_sha256`), `ekos_source`, `source_cut` (v1.10.0)
+- [x] D: `ekos coverage --loss`, `--fail-on-loss` (v1.10.0)
+- [x] Redaction: typed secrets, declarations keep their type, placeholders that parse (v1.10.0)
+- [ ] C: `ekos ask` reads sources through `source_ref` (measure on the eval set first: longer prompts); references for database routines, Confluence, GitHub and documents
+- [ ] D rest: one record shape for a cut text; 600-character bodies are cut without a mark
+- [ ] E: search over text outside symbols (an index is a copy of a kind: needs a decision)
+- [ ] F: behaviour as facts — error messages with their condition, default values, argument parsing
+- [ ] `ekos ask` / MCP search over cited fragments: branch measured on typst, retrieval 38 → 130 of 132, answers not better (23.4 against 27.0 of 30, five runs each); not merged, needs a larger run
+- [ ] Calls between files and crates are not linked for Rust (RFC 0041)

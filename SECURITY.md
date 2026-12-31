@@ -39,6 +39,18 @@ initial assessment (severity, expected timeline) within 7 days. Fix timelines de
 severity and complexity, but critical issues (see Scope below) are prioritized above all other
 work.
 
+## Published Fixes
+
+What each one means and what to do is in [`CHANGELOG.md`](CHANGELOG.md).
+
+| Fixed in | Affected | Issue |
+| -------- | -------- | ----- |
+| 1.10.0 | 1.0.0 – 1.9.1 | A quoted secret behind a type annotation (`API_KEY: &str = "…"`, `password: str = "…"`) was not redacted and was stored in the ledger |
+| 1.9.1 | up to 1.9.0 | A profile of a live database could keep the bounds of a column whose name runs `SSN` or `DOB` together with another word |
+
+The ledger is append-only: an upgrade does not remove a value it already holds. Compile a new workspace, delete the
+old one with its backups and exports, and change the secret.
+
 ## Disclosure Policy
 
 EKOS follows coordinated disclosure:

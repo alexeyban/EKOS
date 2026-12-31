@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+## v1.10.0 — 2026-12-31
+
+**Security: secrets behind a type were stored as written**
+- Up to 1.9.1 the rule for `password = "…"` and the like (RFC 0043) missed a quoted value when a type stood
+  between the name and the value: `API_KEY: &str = "…"` (Rust), `password: str = "…"` (Python),
+  `const secret: string = '…'` (TypeScript). It read the type as the value and never reached the literal.
+- What that meant: the literal was written into the artifacts, the compiled model and the ledger, and could be
+  returned by an MCP tool or written into an export or a generated document.
+- Not affected: the same assignment without a type, secrets with a shape of their own (AWS, GitHub, Slack, Google
+  and Stripe tokens, private keys, JWTs), and files that are excluded (`.env`, `*.pem`, …).
+- **Who is affected:** anyone who compiled source code with such a line with 1.0.0 to 1.9.1.
+- **What to do:**
+  1. Upgrade, and change the secret. It was in the source code as well.
+  2. The ledger is append-only and has no delete: a rebuild in the same workspace keeps the old versions. Build a
+     new workspace from the sources with 1.10.0, then delete the old one together with its backups, and with the
+     exports and documents published from it.
+- `html2text` is 0.17.5 (RUSTSEC-2026-0736, unfiltered terminal output); it reads HTML in `localdocs`.
+
+**No silent loss** (RFC 0329)
+- The ledger kept the first 40 lines of a symbol and did not say so. Now `ekos_state` returns `source_cut` with the
+  lines shown, the lines in total and what is missing.
+- New MCP tool `ekos_source`, and `Knowledge.source()` in Python: the whole text of a symbol or a file, read from
+  the source when asked for, in pages. The ledger keeps a reference (path, lines, hash), not a copy. Text is returned
+  only if its hash is the recorded one: from the file, from where the code moved to, or from git at the compiled
+  commit. Otherwise `available` is false, with the reason. Redaction, exclusions and read scopes apply.
+- `ekos coverage --loss [--json] [--fail-on-loss]`: how much of what was observed can be read back.
+- Redaction no longer makes source files unparsable. `accesskey: HtmlAttr = …` lost its type, the file did not parse,
+  and every symbol in it was missing. Of 21,241 Rust files 75 were affected; now none.
+- Not covered yet: `ekos ask` does not read sources this way, and database routines, Confluence and GitHub items have
+  no reference; the loss report lists them as not measured.
+
+**After the upgrade** the next `ekos build` observes everything again, and symbols and files get a new version with
+their reference. `ekos_source` answers for them after build, recover, resolve, compile and commit.
+
 ## v1.9.1 — 2026-12-29
 
 **Security: columns the PII name rule missed**

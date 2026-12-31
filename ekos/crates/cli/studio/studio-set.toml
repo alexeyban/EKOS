@@ -14,11 +14,11 @@ upgrade_from = []
 # file of the release, pins both — the binary per target in `[components.ekos.sha256_targets]`
 # (`scripts/studio-set-checksums.sh`).
 [components.ekos]
-version = "1.9.1"
+version = "1.10.0"
 modules = ["sources", "govern"]
 binary = true
 sha256 = ""
-image = "ghcr.io/alexeyban/ekos:1.9.1"
+image = "ghcr.io/alexeyban/ekos:1.10.0"
 digest = ""
 
 [components.ekos-lakehouse]

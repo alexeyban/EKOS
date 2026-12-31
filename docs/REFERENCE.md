@@ -81,7 +81,7 @@ Every semantic conclusion is supported by evidence. Every change is auditable.
 - Every artifact is **content-addressable** (id + checksum + metadata + dependencies + version).
 - **Secrets and PII are never observed or stored** (RFC 0043) — a built-in baseline redacts known
   secret shapes (AWS/GitHub/Slack/Google/Stripe tokens, private keys, JWTs, generic
-  key/password assignments) from all observed content, and excludes files like `.env`/`*.pem`/
+  key/password assignments, with or without a type between name and value) from all observed content, and excludes files like `.env`/`*.pem`/
   `id_rsa` entirely. The same rule covers every later re-read of a workspace file for a model or
   the ledger (symbol source, crate doc comments, view definitions: one shared `read_redacted`)
   and the `git blame` commit subjects recorded as rationale. `ekos.toml`'s `[security]` section
@@ -330,7 +330,7 @@ step only applies if you clicked the link in a browser.
 #### Windows
 
 ```powershell
-$Version = "v1.9.1"
+$Version = "v1.10.0"
 $Asset   = "ekos-$($Version -replace '^v','')-x86_64-pc-windows-msvc.zip"
 $Base    = "https://github.com/alexeyban/EKOS/releases/download/$Version"
 
@@ -719,7 +719,7 @@ ekos --project shop --read-scope scope.json ekl "FIND Object WHERE kind = 'Table
 
 Under a restricting scope the MCP server offers the tools that read only through the ledger
 (`ekos_search`, `ekos_query`, `ekos_retrieve`, `ekos_ekl`, `ekos_neighborhood`, `ekos_state`,
-`ekos_dependents`, `ekos_impact`, `ekos_diff`, `ekos_graph_export`) and refuses the rest. Any
+`ekos_source`, `ekos_dependents`, `ekos_impact`, `ekos_diff`, `ekos_graph_export`) and refuses the rest. Any
 other command refuses `--read-scope`. A local `ekos` run without a scope is unrestricted: that
 user already has the files. See [RFC 0181](../ekos/docs/rfcs/0181-read-scope.md).
 
@@ -3103,7 +3103,9 @@ LLM — RFC 0124), `ekos_ekl` (EKL filters on built-in columns and on any proper
 `COUNT`/`GROUP BY` aggregation — RFC 0096, and `SEMANTIC 'text'` retrieval candidate sets — RFC
 0124), `ekos_neighborhood` (`depth` 0-3, stops at `max_objects` — default 500, at most
 5,000 — and says so with `truncated: true`),
-`ekos_state`, `ekos_dependents` (single-hop impact analysis; each entry shows the other end's
+`ekos_state` (`source_cut` says when a symbol's fragment is only its first lines), `ekos_source` (the whole text of a
+symbol or a file, read from the source when asked for and returned only if it is what the ledger was compiled from;
+the ledger keeps a reference, not a copy — RFC 0329), `ekos_dependents` (single-hop impact analysis; each entry shows the other end's
 `status`), `ekos_impact` (directed, kind-filtered, multi-hop impact tracing — RFC 0018; like the
 neighbourhood, it never steps onto an unconfirmed hypothesis or proposal), `ekos_graph_export` (the whole compiled
 graph as nodes + edges in one call — filtered, optionally collapsed to super-nodes, truncation

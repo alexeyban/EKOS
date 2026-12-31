@@ -430,7 +430,7 @@ if kb.refresh():           # another process ran `ekos commit`
 ## The same answers as MCP
 
 Each read is the same Rust function the MCP server runs for the tool of the same name
-(`kb.search` ↔ `ekos_search`, `kb.get` ↔ `ekos_state`, `kb.impact` ↔ `ekos_impact`, …), in the
+(`kb.search` ↔ `ekos_search`, `kb.get` ↔ `ekos_state`, `kb.source` ↔ `ekos_source`, `kb.impact` ↔ `ekos_impact`, …), in the
 crate `ekos-read`. A test compares the two on one ledger, so a program and an agent see the same
 thing.
 
