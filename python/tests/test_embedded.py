@@ -240,6 +240,7 @@ def test_source_text_is_read_by_reference(kb: ekos.Knowledge) -> None:
         kb.source(path="../outside.sql")
 
 
+@needs_ledger
 def test_rdf(kb: ekos.Knowledge, tables: dict[str, str]) -> None:
     export = kb.rdf(kinds=["Table"], include=["none"])
     assert export.format == "nquads"
