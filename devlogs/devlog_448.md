@@ -88,6 +88,10 @@ points). No cause found. It stays on a branch until a larger run.
 - **`ekos ask` never reads source text.** RFC 0140 §3 reads it from an artifact store that no CLI command passes in.
 - **Index size jumps at a segment seal.** 9.9 → 23.0 MB was a second index run after 16.4 MB of facts, not new data.
 - **An analyzer on the default pass version `v1` replays old output.** The Java one was; the guard test covers it now.
+- **SonarCloud's `secrets:S2068` reads test fixtures.** Passwords invented for the filter's tests turned the gate red
+  (security rating C). Test code is now excluded from the analysis, and those tests are a file of their own
+  (`redaction/tests.rs`): a module inside a source file cannot be excluded by path. The scan runs only on `main`, so
+  a pull request does not show this.
 - **A newer clippy than the pinned 1.98 fails on untouched files** (`needless_range_loop` in `schema_history.rs`).
 
 ---
@@ -101,5 +105,6 @@ points). No cause found. It stays on a branch until a larger run.
 | `ekos/crates/cli/src/loss.rs`, `commands/coverage.rs`, `app.rs` | the loss report |
 | `ekos/crates/recovery/src/*_analyzer.rs`, `source_evidence.rs` | span hashes, pass versions |
 | `ekos/docs/rfcs/0329-no-silent-loss.md` | the RFC |
+| `sonar-project.properties`, `ekos/crates/common/src/{redaction,source_ref}/tests.rs` | test code left out of SonarCloud |
 | `CHANGELOG.md`, `SECURITY.md`, `TODO.md`, `CLAUDE.md`, `docs/*` | the release's notes |
 | version files, four `Cargo.lock` | 1.10.0 |

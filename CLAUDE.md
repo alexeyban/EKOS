@@ -401,6 +401,9 @@ only), no public API break, compiler diagnostics, logging, examples.
 
 ## SonarCloud after every push to main
 
+Test code is excluded (`sonar.exclusions`); a Rust test module with credential-shaped text goes in its own
+`<module>/tests.rs`, because an inline one is analysed with its file.
+
 **Before pushing, run `scripts/sonar-local.sh` and fix everything it reports.**
 - **What it covers:** local stand-ins for the rules that have turned the gate red, on the lines the
   change touched (Sonar's new code):
