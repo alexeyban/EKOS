@@ -510,7 +510,7 @@ fn compare_columns(out: &mut Out, model: &KirObject, table: &KirObject) {
     let table_lc = table.name.to_lowercase();
     let table_path = live_path(table, "table");
     for (lower, (written, facts)) in model_columns(model) {
-        if ekos_common::redaction::is_redacted(&written) {
+        if ekos_common::redaction::is_redacted(written) {
             out.stats.redacted_names += 1;
             continue;
         }

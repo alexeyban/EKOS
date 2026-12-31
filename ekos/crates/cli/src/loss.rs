@@ -15,7 +15,7 @@ use anyhow::Result;
 use ekos_common::redaction::{is_excluded_path, is_redacted};
 use ekos_common::source_ref::{FILE_HASH, SPAN_HASH, SourceReader};
 use ekos_compiler_core::EkosConfig;
-use ekos_kir::{KirObject, ObjectKind};
+use ekos_kir::{KirEvidence, KirObject, ObjectKind};
 use ekos_ledger::KnowledgeStore;
 use serde::Serialize;
 use serde_json::Value;
@@ -87,43 +87,33 @@ fn unparsed(log: &str) -> Vec<Item> {
     out
 }
 
-pub fn measure(config: &EkosConfig, cwd: &Path, ledger: &dyn KnowledgeStore) -> Result<LossReport> {
-    let redaction = config.redaction_config();
-    let reader: SourceReader = ekos_read::source::reader(config, cwd, &redaction);
-    let mut r = LossReport {
-        schema_version: 1,
-        ..Default::default()
-    };
+/// What the last commit compiled. The ledger keeps the objects of files that are gone; only these
+/// count as observed. `None` (no manifest) counts everything.
+struct Compiled(Option<BTreeSet<String>>);
 
-    // The ledger keeps the objects of files that are gone; only what the last commit compiled
-    // counts as observed.
-    let compiled: Option<BTreeSet<String>> =
-        freshness::committed_manifest(config, cwd).map(|m| m.files.into_keys().collect());
-    let still_observed = |path: &str| {
-        compiled.as_ref().is_none_or(|files| {
+impl Compiled {
+    fn has(&self, path: &str) -> bool {
+        self.0.as_ref().is_none_or(|files| {
             files.contains(path) || {
                 let tail = format!("/{path}");
                 files.iter().any(|f| f.ends_with(&tail))
             }
         })
-    };
-    if let Some(files) = &compiled {
-        r.files_excluded = files
-            .iter()
-            .filter(|f| is_excluded_path(f, &redaction))
-            .cloned()
-            .collect();
     }
+}
 
-    let objects = ledger.all_objects()?;
-    let mut readable: HashMap<String, bool> = HashMap::new();
-    for o in objects.iter().filter(|o| o.kind == ObjectKind::File) {
-        let Some(path) = text(o, "path").filter(|p| still_observed(p)) else {
-            continue;
-        };
-        if is_excluded_path(path, &redaction) {
-            continue;
-        }
+/// One pass over the ledger, filling a report.
+struct Measure<'a> {
+    reader: SourceReader<'a>,
+    compiled: Compiled,
+    /// Observed files, and whether at least one copy reads back.
+    readable: HashMap<String, bool>,
+    report: LossReport,
+}
+
+impl Measure<'_> {
+    fn file(&mut self, o: &KirObject, path: &str) {
+        let r = &mut self.report;
         let bytes = o
             .properties
             .get("size_bytes")
@@ -132,11 +122,11 @@ pub fn measure(config: &EkosConfig, cwd: &Path, ledger: &dyn KnowledgeStore) -> 
         r.files_observed += 1;
         r.bytes_observed += bytes;
         let outcome = match text(o, FILE_HASH) {
-            Some(hash) => reader.file(path, hash).map_err(|e| e.to_string()),
+            Some(hash) => self.reader.file(path, hash).map_err(|e| e.to_string()),
             None => Err("no reference: compiled before RFC 0329".to_string()),
         };
         // Two sources may hold the same path: one unreadable copy does not hide a readable one.
-        *readable.entry(path.to_string()).or_default() |= outcome.is_ok();
+        *self.readable.entry(path.to_string()).or_default() |= outcome.is_ok();
         match outcome {
             Ok(found) => {
                 r.files_readable += 1;
@@ -152,53 +142,91 @@ pub fn measure(config: &EkosConfig, cwd: &Path, ledger: &dyn KnowledgeStore) -> 
         }
     }
 
+    /// Counts one evidence of `o`; `false` when it is not in an observed file.
+    fn evidence(&mut self, o: &KirObject, ev: &KirEvidence) -> bool {
+        let path = ev.location.path.as_str();
+        if !self.compiled.has(path) {
+            return false;
+        }
+        let Some(&file_readable) = self.readable.get(path) else {
+            return false;
+        };
+        let own_span = span(o).filter(|(start, _)| ev.location.line.map(u64::from) == Some(*start));
+        if !is_cut(&ev.fragment, own_span) {
+            return true;
+        }
+        let r = &mut self.report;
+        r.cut_texts += 1;
+        let by_reference = match (own_span, text(o, SPAN_HASH)) {
+            (Some(lines), Some(hash)) => {
+                let first = ev.fragment.lines().next().unwrap_or_default();
+                self.reader.span(path, lines, hash, first).is_ok()
+            }
+            _ => false,
+        };
+        if by_reference {
+            r.cut_texts_by_reference += 1;
+        } else if file_readable {
+            r.cut_texts_by_file += 1;
+        } else {
+            r.cut_texts_unreachable.push(Item {
+                what: format!("{} {}", o.kind, o.name),
+                reason: format!("{path} cannot be read back"),
+            });
+        }
+        true
+    }
+}
+
+fn is_cut(fragment: &str, own_span: Option<(u64, u64)>) -> bool {
+    fragment.ends_with(CLIP_MARK)
+        || own_span.is_some_and(|(start, end)| {
+            (fragment.split('\n').count() as u64) < end.saturating_sub(start) + 1
+        })
+}
+
+pub fn measure(config: &EkosConfig, cwd: &Path, ledger: &dyn KnowledgeStore) -> Result<LossReport> {
+    let redaction = config.redaction_config();
+    let compiled: Option<BTreeSet<String>> =
+        freshness::committed_manifest(config, cwd).map(|m| m.files.into_keys().collect());
+    let mut m = Measure {
+        reader: ekos_read::source::reader(config, cwd, &redaction),
+        report: LossReport {
+            schema_version: 1,
+            files_excluded: compiled
+                .iter()
+                .flatten()
+                .filter(|f| is_excluded_path(f, &redaction))
+                .cloned()
+                .collect(),
+            ..Default::default()
+        },
+        compiled: Compiled(compiled),
+        readable: HashMap::new(),
+    };
+
+    let objects = ledger.all_objects()?;
+    for o in objects.iter().filter(|o| o.kind == ObjectKind::File) {
+        if let Some(path) = text(o, "path")
+            && m.compiled.has(path)
+            && !is_excluded_path(path, &redaction)
+        {
+            m.file(o, path);
+        }
+    }
     for o in objects.iter().filter(|o| o.kind != ObjectKind::File) {
         let mut in_file = false;
         for id in &o.evidence {
-            let Some(ev) = ledger.get_evidence(id)? else {
-                continue;
-            };
-            let path = ev.location.path.as_str();
-            if !still_observed(path) {
-                continue;
-            }
-            let Some(&file_readable) = readable.get(path) else {
-                continue;
-            };
-            in_file = true;
-            let own_span =
-                span(o).filter(|(start, _)| ev.location.line.map(u64::from) == Some(*start));
-            let cut = ev.fragment.ends_with(CLIP_MARK)
-                || own_span.is_some_and(|(start, end)| {
-                    (ev.fragment.split('\n').count() as u64) < end.saturating_sub(start) + 1
-                });
-            if !cut {
-                continue;
-            }
-            r.cut_texts += 1;
-            let by_reference = match (own_span, text(o, SPAN_HASH)) {
-                (Some(lines), Some(hash)) => {
-                    let first = ev.fragment.lines().next().unwrap_or_default();
-                    reader.span(path, lines, hash, first).is_ok()
-                }
-                _ => false,
-            };
-            if by_reference {
-                r.cut_texts_by_reference += 1;
-            } else if file_readable {
-                r.cut_texts_by_file += 1;
-            } else {
-                r.cut_texts_unreachable.push(Item {
-                    what: format!("{} {}", o.kind, o.name),
-                    reason: format!("{path} cannot be read back"),
-                });
+            if let Some(ev) = ledger.get_evidence(id)? {
+                in_file |= m.evidence(o, &ev);
             }
         }
         if !in_file {
-            *r.not_measured.entry(o.kind.to_string()).or_default() += 1;
+            *m.report.not_measured.entry(o.kind.to_string()).or_default() += 1;
         }
     }
 
+    let mut r = m.report;
     let log = config.ekos_dir(cwd).join("diagnostics/recover.log");
     r.files_unparsed = unparsed(&std::fs::read_to_string(log).unwrap_or_default());
     r.files_unreadable.sort_by(|a, b| a.what.cmp(&b.what));

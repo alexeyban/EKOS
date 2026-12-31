@@ -179,7 +179,7 @@ impl SourceReader<'_> {
 
 /// `path` (relative to `base`) as it was at `commit`.
 fn git_show(base: &Path, commit: &str, path: &str) -> Option<Vec<u8>> {
-    if commit.is_empty() || !commit.bytes().all(|b| b.is_ascii_hexdigit()) || !base.is_dir() {
+    if commit.is_empty() || !commit.as_bytes().iter().all(u8::is_ascii_hexdigit) || !base.is_dir() {
         return None;
     }
     let out = std::process::Command::new("git")
